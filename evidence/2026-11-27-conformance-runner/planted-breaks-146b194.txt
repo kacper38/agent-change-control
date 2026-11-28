@@ -1,5 +1,7 @@
-head db3741f184ca694fc8ba8bc672164c45beb4a297
-the conformance folder last changed in 146b1946e36b6c6ec4b4ac71d718c0d826fa86f7
+head de61da9803efd7a23336d6f346bdc1a2e7c12cfc
+tools/guard last changed in 146b1946e36b6c6ec4b4ac71d718c0d826fa86f7
+changes under tools/guard that are not committed: none
+this script, sha256 444ecce2e640267bc9774e9c738dc851c11bc9a4bbe6cdea99dce8624a26b6bb
 python 3.13.13
 a rule stays silent: 22 of 36 differ, exit 1 (expected 1) | cases run: fixture:secret-write/
 an ask turned into a deny: 77 of 131 differ, exit 1 (expected 1) | cases run: fixture:delete-guard/claude/

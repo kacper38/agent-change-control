@@ -5,17 +5,28 @@ tools/guard/tests/conformance/test_conformance_breaks.py, how many of the cases 
   uv run --offline --no-project --with pytest python evidence/2026-11-27-conformance-runner/planted-breaks.py <checkout>
 
 pytest is needed only because the test module and its conftest import it; nothing is run through pytest. The
-script writes nothing into the checkout: every copy of the guard and every case root lies in a temporary folder.
-The last row is no break: a copy that adds `build` to each log line must differ in no case.
+script writes nothing into the checkout: every copy of the guard and every case root lies in a temporary folder,
+and bytecode writing is switched off before the test modules are loaded.
+The last row is no break: a copy that adds `build` to each log line must differ in no case. It is the row of the
+test named in NO_BREAK_TEST, and the script stops when that test no longer holds the same text and the same cases.
+The first lines of the output say what was counted: the commit, the last commit that changed tools/guard (the guard
+and its tests), whether that folder holds a change that is not committed, and the hash of this script.
 """
 import contextlib
+import hashlib
 import importlib.util
+import inspect
 import io
+import json
 import pathlib
 import re
 import subprocess
 import sys
 import tempfile
+
+NO_BREAK_TEST = "test_a_build_member_in_a_log_line_is_no_difference"
+NO_BREAK_TEXT = '        "build": "abc123",\n'
+NO_BREAK_ONLY = ["knob:", "cli:post"]
 
 
 def load(name: str, path: pathlib.Path):
@@ -26,22 +37,30 @@ def load(name: str, path: pathlib.Path):
 
 
 def git(checkout: pathlib.Path, *args: str) -> str:
-    return subprocess.run(["git", "-C", str(checkout), *args], capture_output=True, text=True).stdout.strip()
+    done = subprocess.run(["git", "-C", str(checkout), *args], capture_output=True, text=True, check=True)
+    return done.stdout.strip()
 
 
 def main(argv: list) -> int:
+    sys.dont_write_bytecode = True
     checkout = pathlib.Path(argv[0]).resolve()
     folder = checkout / "tools" / "guard" / "tests" / "conformance"
     sys.path.insert(0, str(folder))
     conftest = load("conformance_conftest", folder / "conftest.py")
     breaks = load("conformance_breaks", folder / "test_conformance_breaks.py")
     runner = breaks.cr
+    source = inspect.getsource(getattr(breaks, NO_BREAK_TEST))
+    if repr(NO_BREAK_TEXT) not in source or f"only = {json.dumps(NO_BREAK_ONLY)}" not in source:
+        sys.exit(f"{NO_BREAK_TEST} no longer holds the text and the cases of the last row")
     print("head", git(checkout, "rev-parse", "HEAD"))
-    print("the conformance folder last changed in", git(checkout, "log", "-1", "--format=%H", "--", str(folder)))
+    print("tools/guard last changed in", git(checkout, "log", "-1", "--format=%H", "--", "tools/guard"))
+    print("changes under tools/guard that are not committed:",
+          git(checkout, "status", "--porcelain", "--", "tools/guard") or "none")
+    print("this script, sha256", hashlib.sha256(pathlib.Path(__file__).read_bytes()).hexdigest())
     print("python", sys.version.split()[0])
     rows = [(what, old, new, only, 1) for what, old, new, only in breaks.BREAKS]
     rows.append(("no break: `build` added to each log line", breaks.GUARD_FIELD,
-                 breaks.GUARD_FIELD + '        "build": "abc123",\n', ["knob:", "cli:post"], 0))
+                 breaks.GUARD_FIELD + NO_BREAK_TEXT, NO_BREAK_ONLY, 0))
     bad = 0
     with tempfile.TemporaryDirectory(prefix="planted-") as tmp:
         for n, (what, old, new, only, expected) in enumerate(rows):

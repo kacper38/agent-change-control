@@ -19,7 +19,9 @@
 #      `held.<pid>` while a call holds it. Taking it, giving it back (on EXIT, HUP, INT, TERM) and taking over a
 #      token whose holder is gone are each one rename of that token, so one rename decides who holds it and nothing
 #      is ever deleted. The lock saves work: a second call waits, then finds the work done. What keeps a reader from
-#      a half-written program is the rename of step 6.
+#      a half-written program is the rename of step 6. A token with the caller's own pid is the caller's (an earlier
+#      process of that number left it). The wait ends after lock_wait seconds: a token whose pid is alive but no build
+#      (the numbers repeat in a container and wrap on a host) is refused, with the one mv that frees it by hand.
 #   4. Refused when anything under guard/ (every verb) or vendor/ (build, test, clippy) is neither a regular file
 #      nor a folder: cargo follows a link, which find -type f and so the hashes below do not see.
 #      build, test, clippy: every file under vendor/ is compared with vendor.sha256; a changed, missing or extra
@@ -130,18 +132,27 @@ if [ ! -d "$lock" ]; then
     mkdir -p "$lock.new.$$" && : > "$lock.new.$$/free" && mv -- "$lock.new.$$" "$lock" || :
 fi
 [ -d "$lock" ] || refuse "cannot make the lock $lock"
-waiting=''
+lock_wait=300
+waited=0
 while ! mv -- "$lock/free" "$held" 2> /dev/null; do
+    if [ -e "$held" ]; then
+        say "the lock's token carries this call's pid $$, left by an earlier process: going on as its holder"
+        break
+    fi
+    token="$lock/held.<pid>"
     for name in "$lock"/held.*; do
         pid=${name##*/held.}
         case $pid in '' | *[!0-9]*) continue ;; esac
+        token=$name
         if ! kill -0 "$pid" 2> /dev/null && mv -- "$name" "$held" 2> /dev/null; then
             say "the lock's holder (pid $pid) is gone: took the lock over"
             break 2
         fi
     done
-    [ -n "$waiting" ] || say "waiting for the lock $lock"
-    waiting=1
+    [ "$waited" -lt "$lock_wait" ] || refuse "no lock after $lock_wait s: $token names a live pid. If no build is \
+running, free the lock by hand: mv '$token' '$lock/free'"
+    [ "$waited" -gt 0 ] || say "waiting for the lock $lock"
+    waited=$((waited + 1))
     sleep 1
 done
 locked=1

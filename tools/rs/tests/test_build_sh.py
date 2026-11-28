@@ -372,3 +372,31 @@ def test_the_guard_asks_on_a_script_that_deletes(tmp_path):
     script.write_text("rm -f x\n", encoding="utf-8")
     result = guard_answer(tmp_path, f"sh {script}")
     assert result.returncode == 0 and json.loads(result.stdout)["permissionDecision"] == "ask"
+
+
+def test_a_token_with_the_callers_own_pid_is_the_callers(tree):
+    rs, home, tc = tree
+    lock = rs / "target" / "build.lock"
+    lock.mkdir(parents=True)
+    # the planting shell becomes the script by exec, so held.$$ carries the pid build.sh runs with
+    plant = f': > "{lock}/held.$$" && exec sh "{rs / "build.sh"}" build'
+    result = subprocess.run(["sh", "-c", plant], env={"PATH": "/usr/bin:/bin", "HOME": str(home)},
+                            capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stderr
+    assert "carries this call's pid" in result.stderr and len(calls(tc)) == 1
+    assert tokens(rs) == ["free"]
+
+
+def test_a_token_of_a_live_process_that_is_no_build_is_refused_after_the_wait(tree):
+    rs, home, tc = tree
+    text = (rs / "build.sh").read_text(encoding="utf-8")
+    assert text.count("\nlock_wait=300\n") == 1
+    (rs / "build.sh").write_text(text.replace("\nlock_wait=300\n", "\nlock_wait=2\n"), encoding="utf-8")
+    lock = rs / "target" / "build.lock"
+    lock.mkdir(parents=True)
+    token = lock / f"held.{os.getpid()}"  # this test's own process: alive, and no build
+    token.touch()
+    result = run(rs, home)
+    assert result.returncode == 1 and "no lock after 2 s" in result.stderr
+    assert f"mv '{token}' '{lock}/free'" in result.stderr
+    assert token.exists() and calls(tc) == []

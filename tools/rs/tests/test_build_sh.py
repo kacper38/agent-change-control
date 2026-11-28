@@ -277,12 +277,14 @@ def test_a_cargo_configuration_above_tools_rs_is_refused(tree):
     assert calls(tc) == []
 
 
-@pytest.mark.parametrize("entry", ["config", ".extra.toml"])
+@pytest.mark.parametrize("entry", ["config", ".extra.toml", "..x", "sub"])
 def test_anything_but_config_toml_in_tools_rs_cargo_is_refused(tree, entry):
     """cargo 1.100.0 prefers .cargo/config to config.toml beside it, and the digest covers config.toml only."""
     rs, home, tc = tree
-    if entry == "config":
+    if entry in ("config", "..x"):  # `..x` is a name only the glob .cargo/..?* finds
         (rs / ".cargo" / entry).write_text('[build]\ntarget-dir = "elsewhere"\n', encoding="utf-8")
+    elif entry == "sub":  # an empty folder
+        (rs / ".cargo" / entry).mkdir()
     else:  # a link of another name
         (rs.parent / "outside.toml").write_text("[build]\n", encoding="utf-8")
         os.symlink(rs.parent / "outside.toml", rs / ".cargo" / entry)

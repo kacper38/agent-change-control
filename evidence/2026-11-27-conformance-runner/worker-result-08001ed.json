@@ -1,0 +1,37 @@
+{
+  "schema": "worker-result/1",
+  "branch": "feat/guard-conformance",
+  "head": "08001edf5574e402b27a0dd81a8b6c69ad7b0c94",
+  "checks": [
+    {
+      "command": "uv run --offline --no-project --with pytest --python 3.13 python -m pytest -o addopts= --rootdir <worktree> <worktree>/tools/guard/tests/conformance",
+      "exit_code": 0
+    },
+    {
+      "command": "uv run --offline --no-project --with pytest --python 3.9 python -m pytest -o addopts= --rootdir <worktree> <worktree>/tools/guard/tests/conformance",
+      "exit_code": 0
+    },
+    {
+      "command": "uv run --offline --no-project --with pytest --python 3.13 python -m pytest -o addopts= --rootdir <worktree> <worktree>/tools/guard/tests",
+      "exit_code": 0
+    },
+    {
+      "command": "ruff check <worktree>/tools",
+      "exit_code": 0
+    },
+    {
+      "command": "python3 <worktree>/tools/guard/tests/conformance/conformance_runner.py run --guard \"python3 <worktree>/tools/guard/guard.py\"",
+      "exit_code": 0
+    },
+    {
+      "command": "git -C <worktree> status --short tools/guard/guard.py tools/guard/tests/fixtures",
+      "exit_code": 0
+    }
+  ],
+  "not_verified": [
+    "byte-identical answers on Linux: only macOS (Darwin 25.6.0, git 2.55.0) was run",
+    "a pytest run with 127.0.0.1:8012 listening: the refusal of run_cases was checked in a scratch script only",
+    "a box, and the hook budget path (HOOK_BUDGET_S, guard.py:6022): no case reaches either",
+    "a link into a folder outside the case: other_files records the link by its target and does not follow folder links, so files written through such a link are not listed (checked on 3.9 and 3.13 in a scratch script)"
+  ]
+}

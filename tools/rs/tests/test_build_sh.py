@@ -1,0 +1,277 @@
+"""build.sh in copies of a small tree, with a fake toolchain: no Rust compiler is needed (tracker item #119).
+
+The fake `cargo` and `rustc` are sh scripts in a temporary toolchain folder: cargo numbers its calls, records the
+arguments and environment of each beside itself and acts on marker files there (`sleep`, `fail`); for `build` it
+puts the file `program` where cargo puts the release program.
+"""
+from __future__ import annotations
+
+import hashlib
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+BUILD_SH = Path(__file__).resolve().parents[1] / "build.sh"
+PIN = "1.100.0"
+FAKE_RUSTC = "#!/bin/sh\n" \
+    'here=$(cd "$(dirname "$0")" && pwd)\n' \
+    'echo ran >> "$here/rustc-ran"\n' \
+    "case ${1:-} in\n" \
+    '    --version) echo "rustc VERSION (fake 2026-11-09)" ;;\n' \
+    "    -vV) printf 'rustc VERSION (fake 2026-11-09)\\nhost: fake-triple\\n' ;;\n" \
+    "    *) exit 1 ;;\n" \
+    "esac\n"
+FAKE_CARGO = "#!/bin/sh\n" \
+    'here=$(cd "$(dirname "$0")" && pwd)\n' \
+    'case ${1:-} in --version) echo "cargo VERSION (fake 2026-11-09)"; exit 0 ;; esac\n' \
+    'n=$(($(cat "$here/count" 2> /dev/null || echo 0) + 1)) && echo "$n" > "$here/count"\n' \
+    "n=$(printf '%04d' \"$n\")\n" \
+    "printf '%s\\n' \"$@\" > \"$here/args.$n\"\n" \
+    'env > "$here/env.$n"\n' \
+    'echo "start $$" >> "$here/events"\n' \
+    'if [ -f "$here/sleep" ]; then sleep 1; fi\n' \
+    'echo "end $$" >> "$here/events"\n' \
+    'if [ -f "$here/fail" ]; then exit 101; fi\n' \
+    'if [ "$1" = build ]; then\n' \
+    '    mkdir -p "$CARGO_TARGET_DIR/release" && cp "$here/program" "$CARGO_TARGET_DIR/release/guard"\n' \
+    "fi\n"
+TREE = {
+    "toolchain": PIN + "\n",
+    "Cargo.toml": '[workspace]\nmembers = ["guard"]\n',
+    "Cargo.lock": "version = 4\n",
+    ".cargo/config.toml": "[net]\noffline = true\n",
+    "guard/Cargo.toml": '[package]\nname = "guard"\n',
+    "guard/src/main.rs": "fn main() {}\n",
+    "guard/tests/cli.rs": "#[test]\nfn t() {}\n",
+    "vendor/demo-1.0.0/Cargo.toml": '[package]\nname = "demo"\n',
+    "vendor/demo-1.0.0/src/lib.rs": "pub fn demo() {}\n",
+    "vendor/demo-1.0.0/.cargo-checksum.json": '{"files":{},"package":"00"}\n',
+}
+# variables a shell sets for itself in the fake cargo's process, not handed over by build.sh
+SHELL_OWN = {"PWD", "OLDPWD", "SHLVL", "_"}
+LIB_VAR = "DYLD_FALLBACK_LIBRARY_PATH" if sys.platform == "darwin" else "LD_LIBRARY_PATH"
+
+
+def sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def sum_lines(rs: Path, names) -> str:
+    """'<sha256>  <path>' per file, sorted by path in byte order: the form of vendor.sha256 and the digest."""
+    return "".join(f"{sha((rs / n).read_bytes())}  {n}\n" for n in sorted(names, key=lambda n: n.encode()))
+
+
+def files_under(rs: Path, folder: str) -> list:
+    return [p.relative_to(rs).as_posix() for p in (rs / folder).rglob("*") if p.is_file()]
+
+
+def source_digest(rs: Path) -> str:
+    """The definition: over the files the build reads outside vendor/, with vendor.sha256 standing for vendor/."""
+    names = ["Cargo.toml", "Cargo.lock", "toolchain", ".cargo/config.toml", "build.sh", "vendor.sha256"]
+    return sha(sum_lines(rs, names + files_under(rs, "guard")).encode())
+
+
+def write_vendor_sha256(rs: Path) -> None:
+    (rs / "vendor.sha256").write_text(sum_lines(rs, files_under(rs, "vendor")), encoding="utf-8")
+
+
+def fake_toolchain(folder: Path, version: str = PIN) -> Path:
+    folder.mkdir(parents=True)
+    for name, text in (("cargo", FAKE_CARGO), ("rustc", FAKE_RUSTC)):
+        (folder / name).write_text(text.replace("VERSION", version), encoding="utf-8")
+        (folder / name).chmod(0o755)
+    (folder / "program").write_text("#!/bin/sh\necho one\n", encoding="utf-8")
+    return folder
+
+
+@pytest.fixture
+def tree(tmp_path):
+    """A copy of build.sh in tools/rs of a small tree, and a fake toolchain of the pin under HOME/.rustup."""
+    tmp = tmp_path.resolve()
+    rs = tmp / "repo" / "tools" / "rs"
+    for name, text in TREE.items():
+        (rs / name).parent.mkdir(parents=True, exist_ok=True)
+        (rs / name).write_text(text, encoding="utf-8")
+    (rs / "build.sh").write_bytes(BUILD_SH.read_bytes())
+    write_vendor_sha256(rs)
+    home = tmp / "home"
+    tc = fake_toolchain(home / ".rustup" / "toolchains" / "fake" / "bin")
+    return rs, home, tc
+
+
+def run(rs: Path, home: Path, verb: str = "build", path=(), extra=None) -> subprocess.CompletedProcess:
+    env = {"PATH": os.pathsep.join([*map(str, path), "/usr/bin", "/bin"]), "HOME": str(home), **(extra or {})}
+    return subprocess.run(["sh", str(rs / "build.sh"), verb], env=env, capture_output=True, text=True, timeout=60)
+
+
+def calls(tc: Path) -> list:
+    """(arguments, environment) of each recorded cargo call."""
+    out = []
+    for args in sorted(tc.glob("args.*")):
+        lines = (tc / f"env.{args.suffix[1:]}").read_text(encoding="utf-8").splitlines()
+        out.append((args.read_text(encoding="utf-8").splitlines(), dict(ln.split("=", 1) for ln in lines if "=" in ln)))
+    return out
+
+
+def test_cargo_runs_offline_locked_in_an_environment_built_from_nothing(tree, tmp_path):
+    rs, home, tc = tree
+    planted = {"RUSTFLAGS": "-C opt-level=0", "RUSTUP_TOOLCHAIN": "nightly",
+               "CARGO_BUILD_TARGET": "x86_64-pc-windows-gnu", "HTTPS_PROXY": "http://proxy.invalid:3128",
+               "CARGO_HOME": str(tmp_path / "elsewhere"),
+               "CARGO_TARGET_DIR": str(tmp_path / "elsewhere"), "RUSTC": "/bin/false"}
+    result = run(rs, home, extra=planted)
+    assert result.returncode == 0, result.stderr
+    [(args, env)] = calls(tc)
+    assert args == ["build", "--offline", "--locked", "--release"]
+    assert set(env) - SHELL_OWN - {LIB_VAR} == {"PATH", "HOME", "CARGO_HOME", "CARGO_TARGET_DIR", "RUSTC", "TMPDIR",
+                                                "GUARD_LOCK_SHA256", "GUARD_RUSTC", "GUARD_SOURCE_SHA256",
+                                                "GUARD_TARGET"}
+    # macOS drops DYLD_* when it starts the protected /bin/sh, so a sh script sees the loader path only elsewhere
+    assert env.get(LIB_VAR) == (None if sys.platform == "darwin" else f"{tc.parent}/lib")
+    for name in ("RUSTFLAGS", "RUSTUP_TOOLCHAIN", "CARGO_BUILD_TARGET", "HTTPS_PROXY"):
+        assert name not in env
+    assert env["CARGO_HOME"] == env["HOME"] == str(rs / ".cargo-home")
+    assert env["CARGO_TARGET_DIR"] == str(rs / "target")
+    assert env["TMPDIR"].startswith(str(rs / "target") + "/")
+    assert env["RUSTC"] == f"{tc}/rustc"
+    assert env["PATH"] == f"{tc}:/usr/bin:/bin"
+
+
+def test_the_source_digest_follows_its_definition(tree):
+    rs, home, tc = tree
+    assert run(rs, home).returncode == 0
+    (rs / "guard" / "src" / "main.rs").write_text("fn main() { }\n", encoding="utf-8")
+    assert run(rs, home).returncode == 0
+    first, second = (env for _, env in calls(tc))
+    assert second["GUARD_SOURCE_SHA256"] == source_digest(rs) != first["GUARD_SOURCE_SHA256"]
+    assert second["GUARD_LOCK_SHA256"] == sha((rs / "Cargo.lock").read_bytes())
+    assert second["GUARD_RUSTC"] == f"rustc {PIN} (fake 2026-11-09)"
+    assert second["GUARD_TARGET"] == "fake-triple"
+
+
+def test_the_program_appears_by_a_rename_and_a_reader_keeps_the_old_one(tree):
+    rs, home, tc = tree
+    assert run(rs, home).returncode == 0
+    program = rs / "bin" / "guard"
+    first = program.stat().st_ino
+    with program.open("rb") as reader:
+        (tc / "program").write_text("#!/bin/sh\necho two\n", encoding="utf-8")
+        result = run(rs, home)
+        assert result.returncode == 0, result.stderr
+        assert reader.read() == b"#!/bin/sh\necho one\n"
+    assert program.stat().st_ino != first
+    assert program.read_bytes() == b"#!/bin/sh\necho two\n"
+    assert os.access(program, os.X_OK)
+    assert sorted(p.name for p in program.parent.iterdir()) == ["guard"]
+
+
+def test_a_failing_cargo_leaves_the_old_program_and_exits_non_zero(tree):
+    rs, home, tc = tree
+    assert run(rs, home).returncode == 0
+    (tc / "fail").touch()
+    (tc / "program").write_text("#!/bin/sh\necho two\n", encoding="utf-8")
+    result = run(rs, home)
+    assert result.returncode == 1
+    assert "cargo build failed" in result.stderr
+    assert (rs / "bin" / "guard").read_bytes() == b"#!/bin/sh\necho one\n"
+
+
+def test_two_calls_at_once_do_not_run_cargo_at_the_same_time(tree):
+    rs, home, tc = tree
+    (tc / "sleep").touch()
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(home)}
+    procs = [subprocess.Popen(["sh", str(rs / "build.sh"), "build"], env=env, stderr=subprocess.PIPE, text=True)
+             for _ in range(2)]
+    errs = [p.communicate(timeout=60)[1] for p in procs]
+    assert [p.returncode for p in procs] == [0, 0], errs
+    events = (tc / "events").read_text(encoding="utf-8").split()
+    assert events[0::4] == ["start", "start"] and events[2::4] == ["end", "end"]
+    assert events[1::4] == events[3::4] and events[1] != events[5]  # each call ends before the next starts
+    assert any("waiting for the lock" in e and "up to date" in e for e in errs), errs
+    assert not (rs / "target" / "build.lock").exists()
+
+
+def test_another_compiler_in_the_toolchain_folder_and_on_path_is_refused(tree):
+    rs, home, tc = tree
+    other = fake_toolchain(home / ".rustup" / "toolchains" / "old" / "bin", "1.99.0")
+    for name in ("cargo", "rustc"):
+        (tc / name).write_text((other / name).read_text(encoding="utf-8"), encoding="utf-8")
+    on_path = fake_toolchain(home / "path-bin", "1.101.0")
+    result = run(rs, home, path=[on_path])
+    assert result.returncode == 1
+    assert f"of the pin {PIN}" in result.stderr
+    assert "rustc 1.99.0" in result.stderr and "rustc 1.101.0" in result.stderr
+    assert calls(tc) == calls(other) == calls(on_path) == []
+
+
+@pytest.mark.parametrize("proxy", ["rustup beside it", "cargo and rustc are one file"])
+def test_a_rustup_proxy_folder_on_path_is_never_run(tree, proxy):
+    rs, home, tc = tree
+    folder = fake_toolchain(home / "proxies", PIN)
+    if proxy == "rustup beside it":
+        (folder / "rustup").write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+    else:
+        (folder / "cargo").write_bytes((folder / "rustc").read_bytes())
+    result = run(rs, home, path=[folder])
+    assert result.returncode == 0, result.stderr
+    assert not (folder / "rustc-ran").exists() and calls(folder) == []
+    assert len(calls(tc)) == 1
+
+
+def change_one_byte(path: Path) -> None:
+    data = bytearray(path.read_bytes())
+    data[0] ^= 1
+    path.write_bytes(bytes(data))
+
+
+@pytest.mark.parametrize("damage", ["changed byte", "changed byte and checksum file", "missing file", "extra file"])
+def test_a_vendored_tree_that_differs_from_vendor_sha256_is_refused(tree, damage):
+    rs, home, tc = tree
+    crate = rs / "vendor" / "demo-1.0.0"
+    named = "vendor/demo-1.0.0/src/lib.rs"
+    if damage.startswith("changed byte"):
+        change_one_byte(crate / "src" / "lib.rs")
+    if damage == "changed byte and checksum file":
+        files = {"src/lib.rs": sha((crate / "src" / "lib.rs").read_bytes())}
+        (crate / ".cargo-checksum.json").write_text(f'{{"files":{files},"package":"00"}}\n', encoding="utf-8")
+    if damage == "missing file":
+        (crate / "src" / "lib.rs").unlink()
+    if damage == "extra file":
+        named = "vendor/demo-1.0.0/src/extra.rs"
+        (rs / named).write_text("pub fn extra() {}\n", encoding="utf-8")
+    for verb in ("build", "test", "clippy"):
+        result = run(rs, home, verb)
+        assert result.returncode == 1
+        assert "refused: vendor/ differs from vendor.sha256" in result.stderr and named in result.stderr
+    assert calls(tc) == []
+
+
+def test_fmt_and_clippy_hand_over_their_checks(tree):
+    rs, home, tc = tree
+    assert run(rs, home, "clippy").returncode == 0
+    change_one_byte(rs / "vendor" / "demo-1.0.0" / "src" / "lib.rs")
+    assert run(rs, home, "fmt").returncode == 0  # fmt reads no vendored file, so it does not compare them
+    (clippy, _), (fmt, _) = calls(tc)
+    assert clippy == ["clippy", "--offline", "--locked", "--all-targets", "--", "-D", "warnings"]
+    assert fmt == ["fmt", "--all", "--check"]
+
+
+def test_a_cargo_configuration_above_tools_rs_is_refused(tree):
+    rs, home, tc = tree
+    (rs.parents[1] / ".cargo").mkdir()
+    (rs.parents[1] / ".cargo" / "config.toml").write_text("[build]\nrustflags = []\n", encoding="utf-8")
+    result = run(rs, home)
+    assert result.returncode == 1 and str(rs.parents[1] / ".cargo" / "config.toml") in result.stderr
+    assert calls(tc) == []
+
+
+@pytest.mark.parametrize("verb", ["", "install", "build test"])
+def test_a_wrong_call_is_a_usage_error(tree, verb):
+    rs, home, tc = tree
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(home)}
+    result = subprocess.run(["sh", str(rs / "build.sh"), *verb.split()], env=env, capture_output=True, text=True)
+    assert result.returncode == 2 and "usage" in result.stderr
+    assert calls(tc) == []

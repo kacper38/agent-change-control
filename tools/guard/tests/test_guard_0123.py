@@ -2,12 +2,14 @@
 whatever its verb, a version or help probe too: the rustup proxy may download a toolchain on any call, cargo without
 --offline crates. This repository's Rust code builds with `tools/rs/build.sh build|test|clippy|fmt`, which needs no
 answer (the rule reads the command, not the script). The rows join host-install as the rule reads a head today; its
-modes, the box and a disposable environment hold for them as for its other rows; the asks of 0.12.2 keep their reason.
+modes and a disposable environment hold for them as for its other rows; the asks of 0.12.2 keep their reason. Round 2:
+the other rustup proxies and rustup-init ask too; the reason names the head and a `+<toolchain>`, no verb; an install
+anywhere in the line wins over a Rust call; in a box a Rust call is logged, an install stays denied.
 
 The rows were written before the code; the commands are data, nothing runs. Row ids: N a head alone, with a verb or a
 probe; P a `+<toolchain>`, a path; W a wrapper or a runner, nesting, a list; C capitals; O the asks of 0.12.2; S the
 neighbours that stay silent (S3: behind a wrapper, where the guard's command-word reader names no command word); B
-tools/rs/build.sh and vendor.sh.
+tools/rs/build.sh and vendor.sh; N4 the heads of round 2; I a Rust call and an install in one line.
 """
 import importlib.util
 import json
@@ -33,8 +35,9 @@ BP = G.BP
 judge = G.judge  # the fixtures of 0.12.0: a judge folder and a work clone on feat/x
 work = G.work
 
-# id | expected (ask: the new ask, old: the ask of 0.12.2, silent) | the command the new reason names, or the old
-# reason in full | command (one that starts with `"` is a JSON string)
+# id | expected (ask: the new ask, old: the ask of 0.12.2, silent) | the command as round 1 named it, of which the
+# reason names the head and a `+<toolchain>` right behind it (_shown), or the old reason in full | command (one that
+# starts with `"` is a JSON string)
 ROWS = r"""
 N1 | ask | cargo | cargo
 N1 | ask | rustup | rustup
@@ -79,6 +82,7 @@ P2 | ask | rustc --version | /usr/local/bin/rustc --version
 P2 | ask | rustup show | /opt/homebrew/bin/rustup show
 P2 | ask | cargo-clippy | ~/.cargo/bin/cargo-clippy
 P2 | ask | cargo +nightly build | /usr/local/bin/cargo +nightly build
+P3 | ask | cargo | cargo --config x.toml build
 W1 | ask | cargo build | sudo cargo build
 W1 | ask | cargo build | sudo -u builder cargo build
 W1 | ask | cargo build | env RUSTFLAGS=-Dwarnings cargo build
@@ -127,6 +131,34 @@ C1 | ask | rustc --version | RUSTC --version
 C1 | ask | rustup show | Rustup show
 C1 | ask | cargo-clippy | CARGO-CLIPPY
 C1 | ask | cargo build | /USR/LOCAL/BIN/CARGO build
+N4 | ask | rustdoc | rustdoc src/lib.rs
+N4 | ask | rustfmt | rustfmt --check src/main.rs
+N4 | ask | clippy-driver | clippy-driver --version
+N4 | ask | rust-analyzer | rust-analyzer --version
+N4 | ask | rust-gdb | rust-gdb target/debug/guard
+N4 | ask | rust-gdbgui | rust-gdbgui target/debug/guard
+N4 | ask | rust-lldb | rust-lldb target/debug/guard
+N4 | ask | rls | rls --version
+N4 | ask | rustup-init | rustup-init -y --default-toolchain none
+N4 | ask | rustfmt +nightly | rustfmt +nightly src/main.rs
+N4 | ask | rustup-init | ./rustup-init -y
+N4 | ask | rustfmt | sudo rustfmt src/main.rs
+N4 | ask | rust-analyzer | ~/.cargo/bin/rust-analyzer --version
+N4 | ask | rustfmt | sh -c 'rustfmt src/main.rs'
+N4 | ask | rustfmt | RUSTFMT --check src/main.rs
+N4 | ask | rust-analyzer | RUST-ANALYZER --version
+N4 | ask | rustup-init | Rustup-Init -y
+# an install anywhere in the line wins over a Rust call, with the reason of 0.12.2; so does a nest not read
+I1 | old | `cargo install` installs packages | cargo build && cargo install ripgrep
+I1 | old | `npm ci` installs packages | cargo test; npm ci
+I1 | old | `pip install` installs packages | cargo build && sh -c 'pip install x'
+I1 | old | `npm ci` installs packages | npm ci && cargo build
+I1 | old | `npm ci` installs packages | rustfmt src/main.rs; bash -c 'cargo build && npm ci'
+I1 | old | `pip install` installs packages | echo "$(cargo -V)" && pip install x
+I1 | old | `pip install` installs packages | cargo build && PIP install x
+I1 | old | `cargo install` installs packages | rustc -V | cargo install ripgrep
+I1 | old | `npm ci` installs packages | "cargo build && bash <<'EOF'\nnpm ci\nEOF"
+I1 | old | the command nests deeper than 5 levels and was not read | eval eval eval eval eval eval eval cargo build
 O1 | old | `cargo install` installs packages | cargo install ripgrep
 O1 | old | `cargo binstall` installs packages | cargo binstall ripgrep
 O1 | old | `cargo add` installs packages | cargo add serde
@@ -159,6 +191,9 @@ S1 | silent | - | echo "run cargo build first"
 S1 | silent | - | ./cargo.sh build
 S1 | silent | - | ./cargo-build.sh
 S1 | silent | - | "cat > notes.md <<'EOF'\ncargo build\nEOF"
+S1 | silent | - | cat rustfmt.toml
+S1 | silent | - | echo rustup-init
+S1 | silent | - | grep -rn rls docs/
 # the word as an argument behind a wrapper: the guard's reader names no command word there
 S3 | silent | - | xargs grep -l cargo
 S3 | silent | - | find . -name '*.rs' | xargs grep -l rustc
@@ -188,6 +223,12 @@ B1 | silent | - | sh tools/rs/vendor.sh check
 """  # noqa: E501
 
 
+def _shown(named: str) -> str:
+    """What a Rust ask names (round 2): the head and a `+<toolchain>` directly behind it, no verb."""
+    head, *rest = named.split()
+    return " ".join([head, rest[0]] if rest[:1] and rest[0].startswith("+") else [head])
+
+
 def _rows(text: str) -> list:
     out = []
     for line in text.splitlines():
@@ -204,7 +245,7 @@ TABLE = _rows(ROWS)
 def test_the_row(guard, rid, expected, named, command):
     ev = guard.Event({"hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": "/nonexistent-scratch",
                       "tool_input": {"command": command}})
-    what = {"ask": WHAT.format(named), "old": named, "silent": None}[expected]
+    what = {"ask": WHAT.format(_shown(named)), "old": named, "silent": None}[expected]
     want = None if what is None else ("ask", guard.HOST_INSTALL_MSG.format(what=what))
     assert guard.RULES["host-install"](ev, {"host_install": "ask"}) == want, command
 
@@ -231,7 +272,7 @@ def test_the_reason_of_a_new_ask_in_full(guard):
     ev = guard.Event({"hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": "/w",
                       "tool_input": {"command": "cargo build"}})
     assert guard.RULES["host-install"](ev, {}) == ("ask", (
-        "Host install: `cargo build` may download a toolchain or crates; use tools/rs/build.sh build|test|clippy|fmt, "
+        "Host install: `cargo` may download a toolchain or crates; use tools/rs/build.sh build|test|clippy|fmt, "
         "which needs no answer, and a container for everything else. AGENTS.md: an agent installs nothing on the "
         "developer machine; run checks offline from the cache (uv run --offline, npx --no-install) and anything that "
         "needs a download in a container. Needs the owner's explicit yes."))
@@ -264,14 +305,36 @@ def test_the_modes_hold_as_for_the_rules_other_rows(guard, monkeypatch, judge, t
 
 
 @pytest.mark.parametrize("command, expected", [
-    ("cargo build", "deny"), ("rustc --version", "deny"), ("cargo-clippy", "deny"), ("npm ci", "deny"),
+    ("cargo build", "logged"), ("rustc --version", "logged"), ("cargo-clippy", "logged"), ("rustfmt x.rs", "logged"),
+    ("RUSTC -V && cargo build", "logged"), ("npm ci", "deny"), ("cargo build && cargo install ripgrep", "deny"),
     ("sh tools/rs/build.sh build", "silent"), ("tools/rs/vendor.sh", "silent")])
-def test_in_a_box_a_rust_call_is_denied_as_the_rules_other_rows(guard, monkeypatch, judge, work, command, expected):
+def test_in_a_box_a_rust_call_is_logged_and_an_install_denied(guard, monkeypatch, judge, work, command, expected):
     G._profile(guard, monkeypatch, judge, "box")
     final, rows = BP._hook(guard, monkeypatch, BP._bash(work, command))
     assert BP._answer(final, rows) == expected, (final, rows)
-    if expected == "deny":
-        assert rows[-1]["rules"] == {"host-install": "deny"}, rows
+    if expected != "silent":
+        assert rows[-1]["rules"] == {"host-install": expected}, rows
+
+
+def test_every_row_in_a_box(guard, monkeypatch, judge, work):
+    """A new ask is logged; an old ask (an install in the line, a nest not read included) is denied."""
+    G._profile(guard, monkeypatch, judge, "box")
+    bad = []
+    for rid, expected, _named, command in TABLE:
+        final, rows = BP._hook(guard, monkeypatch, BP._bash(work, command))
+        fired = rows[-1]["rules"].get("host-install") if rows else None
+        if fired != {"ask": "logged", "old": "deny", "silent": None}[expected]:
+            bad.append(f"{rid} {command!r}: {final} {rows}")
+    assert bad == [], "\n".join(bad)
+
+
+@pytest.mark.parametrize("command", ["cargo build", "npm ci"])
+@pytest.mark.parametrize("mode, expected", [("auto", "skipped"), ("ask", "deny"), ("off", "skipped")])
+def test_a_cloud_session_answers_a_rust_call_as_an_install(guard, monkeypatch, judge, work, mode, expected, command):
+    G._profile(guard, monkeypatch, judge, "cloud")
+    monkeypatch.setenv("KZ_HOST_INSTALL", mode)
+    final, rows = BP._hook(guard, monkeypatch, BP._bash(work, command))
+    assert G._word(final, rows) == expected, (final, rows)
 
 
 # --- never weaker: the corpus answers as before but for the Rust calls it had silent
@@ -290,7 +353,7 @@ def test_every_change_of_0123_is_a_rust_call_and_none_is_left_out():
     nw = BP.NW
     assert _listed(nw._changes()) == _rust(nw._baseline()) and len(_rust(nw._baseline())) == 6
     assert _listed(G._changed()) == _rust(G._baseline()) == _rust(BP._baseline())
-    assert len(_rust(G._baseline())) == 20  # ROWS_B:99 and :210, the nine Rust asks of each harness' corpus
+    assert len(_rust(G._baseline())) == 24  # ROWS_B:99 and :210, the eleven Rust asks of each harness' corpus
 
 
 def test_the_version_is_0_12_3(guard):

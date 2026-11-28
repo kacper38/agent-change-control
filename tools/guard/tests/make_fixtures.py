@@ -569,6 +569,7 @@ CASES: dict = {
                "rustup which cargo", "cargo-fmt --check", "~/.cargo/bin/cargo build"),
         *shell("allow", "tools/rs/build.sh clippy", "/work/repo/tools/rs/build.sh fmt", "tools/rs/vendor.sh",
                "echo cargo build", "ls ~/.cargo", "docker run --rm -v \"$PWD\":/w -w /w rust:1.100.0 cargo vendor"),
+        *shell("ask", "rustfmt --check src/main.rs", "rustup-init -y"),  # round 2: the other proxies, the installer
     ],
     # guard 0.10.0 (D3): every way a session starts cloud work, as shell form and as tool call
     "cloud-launch": [

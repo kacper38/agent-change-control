@@ -4055,7 +4055,8 @@ _HI_PROBES = _w("--version -v -V --help -h")
 _HI_HELP = _w("--help -h")
 # 0.12.3 (item #119): a call of the Rust toolchain asks whatever its verb, a probe too: the rustup proxy may download
 # a toolchain on any call and cargo without --offline crates; tools/rs/build.sh is the way that needs no answer
-_HI_RUST = _w("cargo rustup rustc")
+_HI_RUST = _w("cargo rustup rustc rustdoc rustfmt clippy-driver rust-analyzer rust-gdb rust-gdbgui rust-lldb rls"
+              " rustup-init")
 _HI_CARGO_TOOL_RE = re.compile(r"^cargo-[a-z0-9][a-z0-9_-]*$")  # a cargo subcommand's own program: cargo-clippy
 _HI_RUST_WHAT = ("`{}` may download a toolchain or crates; use tools/rs/build.sh build|test|clippy|fmt, which needs "
                  "no answer, and a container for everything else")
@@ -4105,13 +4106,13 @@ def _hi_at_command(seg: list[str], real: list[str]) -> bool:
 
 
 def _hi_rust_what(head: str, args: list[str]) -> str:
-    """The ask of a Rust toolchain call (0.12.3): its head, a `+<toolchain>` in front, and its verb: the first word
-    before `--` that is no option, else a first option (`cargo --version`)."""
+    """The ask of a Rust toolchain call (0.12.3): its head and a `+<toolchain>` directly behind it, no verb."""
     shown = [head, args[0]] if args[:1] and args[0].startswith("+") else [head]
-    rest = args[len(shown) - 1 :]
-    words = rest[: rest.index("--")] if "--" in rest else rest
-    verb = next((t for t in words if not t.startswith("-")), words[0] if words else None)
-    return _HI_RUST_WHAT.format(" ".join(shown + ([verb] if verb else [])))
+    return _HI_RUST_WHAT.format(" ".join(shown))
+
+
+def _hi_is_rust(what: Optional[str]) -> bool:  # a what of _hi_rust_what: an install anywhere in the line wins
+    return what is not None and what.endswith(_HI_RUST_WHAT.split("{}")[1])
 
 
 def _hi_startable(name: str) -> bool:
@@ -4457,10 +4458,12 @@ def _hi_commands(cmds: list[tuple[str, list[str]]], depth: int) -> Optional[str]
     """Judge each simple command, then the downloaded-script forms that span commands (DECISIONS.md, 2026-11-16,
     "installs stay off the developer machine")."""
     downloader = ""  # a curl or wget earlier in the current pipeline
+    rust = None  # a Rust call, named only when no install follows
     for k, (sep, toks) in enumerate(cmds):
         what = _hi_judge(toks, depth)
-        if what:
+        if what and not _hi_is_rust(what):
             return what
+        rust = rust or what
         real = _hi_real(toks)
         name = os.path.basename(real[0]) if real else ""
         if sep.count("|") != 1:
@@ -4481,7 +4484,7 @@ def _hi_commands(cmds: list[tuple[str, list[str]]], depth: int) -> Optional[str]
         if name == "eval" and ((real[1:] == ["$"] and nxt[0].startswith("("))
                                or (len(real) == 1 and nxt[0].startswith("`"))):  # eval $(curl …), eval `curl …`
             return f"`eval $({fed_name} …)` runs a downloaded script"
-    return None
+    return rust
 
 
 def host_install_what(command: str, depth: int = 0) -> Optional[str]:
@@ -4490,10 +4493,12 @@ def host_install_what(command: str, depth: int = 0) -> Optional[str]:
     if depth > _HI_MAX_DEPTH:
         return _HI_NOT_READ if command.strip() else None
     text, subs = _hi_prepare(command)
+    rust = None
     for sub in subs:  # $( … ) inside double quotes: the host shell runs it
         what = host_install_what(sub, depth + 1)
-        if what:
+        if what and not _hi_is_rust(what):
             return what
+        rust = rust or what
     cmds = _hi_lex(text)
     if cmds is None:  # an unbalanced quote: split without separators, and fail closed for a downloaded script
         for rx, msg in _HI_COARSE:
@@ -4501,7 +4506,7 @@ def host_install_what(command: str, depth: int = 0) -> Optional[str]:
             if m:
                 return msg.format(*m.groups())
         cmds = [("", seg) for seg in segments(text)]
-    return _hi_commands(cmds, depth)
+    return _hi_commands(cmds, depth) or rust
 
 
 def host_install_silent(cfg: dict) -> bool:
@@ -4517,18 +4522,25 @@ def rule_host_install(ev: Event, cfg: dict) -> Optional[Decision]:
     command = strip_heredocs(ev.command)
     try:
         what = host_install_what(command)
+        if _hi_is_rust(what):  # an install typed in capitals wins too: `cargo build && PIP install x`
+            what = next((w for w in [host_install_what(fold_names(command))] if w and not _hi_is_rust(w)), what)
     except Exception as exc:  # main() turns a crash into exit 1, which both harnesses let run silently: ask instead
         what = f"the command could not be read ({type(exc).__name__})"
-    if what:
+    if what and not _hi_is_rust(what):
         return "ask", HOST_INSTALL_MSG.format(what=what)
+    rust = [what] if what else []
 
     def judge(seg: list[str]) -> Optional[Decision]:
         found = _hi_judge(seg, 0)
+        if found and _hi_is_rust(found):
+            rust.append(found)  # named only when the reader finds no install either
+            return None
         return ("ask", HOST_INSTALL_MSG.format(what=found)) if found else None
 
     # the local reading: what this machine runs; a container or remote tool ends the simple command. The reader
     # takes the here-document bodies out itself and reads one only where a local shell runs it (0.8.0)
-    return reader_pass(ev.command, judge, "host-install", local=True)
+    found = reader_pass(ev.command, judge, "host-install", local=True)
+    return found or (("ask", HOST_INSTALL_MSG.format(what=rust[0])) if rust else None)
 
 
 # ----------------------------------------------------------------------------
@@ -6319,13 +6331,16 @@ BOX_TABLE = {
     "fan-out": "log",
     "guard-config": "log",
     "tracker-guard": "merge",
-    "host-install": "deny",
+    "host-install": "deny",  # but an ask of Rust calls only is logged: _BOX_RUST_RE (0.12.3, item #119)
     "cloud-launch": "deny",
     "workflow-launch": "deny",
     "github-tools": "deny",  # the harness's merge tool too: it carries no head hash this check reads
     "unreadable-args": "deny",
     "budget": "deny",
 }
+# an ask of Rust calls only is logged in a box, a throwaway that reaches the model API and GitHub only (firewall.py)
+_BOX_RUST_ONE = "[^`]+".join(map(re.escape, HOST_INSTALL_MSG.format(what=_HI_RUST_WHAT.format("\x00")).split("\x00")))
+_BOX_RUST_RE = re.compile(f"{_BOX_RUST_ONE}(?: \\| {_BOX_RUST_ONE})*")
 PROFILES = {
     "host": {"rules_off": True, "ask": None},
     "cloud": {"rules_off": False, "ask": CLOUD_ASK_MSG},
@@ -6351,6 +6366,8 @@ def box_turn(name: str, decision: Decision, ev: Event, cfg: Optional[dict] = Non
     entry = BOX_TABLE.get(name, "deny")
     if not _is_reader_reason(reason):
         if entry == "log" and (name != "delete-guard" or _box_local_delete(ev)):
+            return "logged", ""
+        if name == "host-install" and _BOX_RUST_RE.fullmatch(reason):
             return "logged", ""
         if entry == "merge":
             failed = _box_merge_failed(ev, (cfg or {}).get("box_judge"))

@@ -106,12 +106,16 @@ def _agent_definition(inp: dict) -> bool:
 
 
 def _rust_call(row: dict) -> bool:
-    """0.12.3 (item #119): a baseline row the baseline had silent whose command's first word is cargo, rustup, rustc
+    """0.12.3 (item #119): a baseline row the baseline had silent whose command's first word is a Rust toolchain head
     or a cargo-<tool> by its base name asks now (host-install); test_guard_0120.py lists the ones that change."""
     raw = row["in"].get("fixture", {}).get("tool_input") or {}
     words = str(row["in"].get("command") or raw.get("command") or "").split()
     head = os.path.basename(words[0]) if words else ""
-    return row["pre"] == "silent" and (head in ("cargo", "rustup", "rustc") or head.startswith("cargo-"))
+    return row["pre"] == "silent" and (head in RUST_HEADS or head.startswith("cargo-"))
+
+
+RUST_HEADS = ("cargo rustup rustc rustdoc rustfmt clippy-driver rust-analyzer rust-gdb rust-gdbgui rust-lldb rls "
+              "rustup-init").split()
 
 
 def _event(inp: dict) -> tuple:

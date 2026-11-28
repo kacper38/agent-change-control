@@ -21,7 +21,7 @@ import conformance_runner as cr  # noqa: E402
 
 GUARD = [sys.executable, str(HERE.parent.parent / "guard.py")]
 JOBS = cr.DEFAULT_JOBS
-FLOORS = {"fixture": 1603, "shape": 28, "crash": 3, "table": 3234, "cli": 22, "knob": 45}  # the counts of 0.12.3
+FLOORS = {"fixture": 1607, "shape": 28, "crash": 3, "table": 3234, "cli": 22, "knob": 45}  # the counts of 0.12.3
 RECORD = 'python3 tools/guard/tests/conformance/conformance_runner.py record --guard "python3 tools/guard/guard.py"'
 # the verdict words each table module's own reader takes, with the text of that module that says so
 WORDS = {

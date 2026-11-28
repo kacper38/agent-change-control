@@ -360,9 +360,18 @@ def test_after_a_killed_build_and_after_a_failed_one_the_next_call_runs(tree):
 
 
 def guard_answer(tmp: Path, command: str) -> subprocess.CompletedProcess:
-    """The guard of this checkout on one Bash call, its folder the repository's root, nothing inherited."""
+    """The guard of this checkout on one Bash call, nothing inherited. The event's folder is a repository of the
+    test's own (the checkout's guard.json and copies of the two scripts, no guard.local.json), so a local override
+    of the checkout that runs the suite cannot decide the answer."""
+    repo = tmp / "repo"
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    (repo / ".claude").mkdir()
+    (repo / ".claude" / "guard.json").write_bytes((REPO / ".claude" / "guard.json").read_bytes())
+    (repo / "tools" / "rs").mkdir(parents=True)
+    for name in ("build.sh", "vendor.sh"):
+        (repo / "tools" / "rs" / name).write_bytes((BUILD_SH.parent / name).read_bytes())
     event = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": command},
-             "cwd": str(REPO), "session_id": "test-build-sh", "tool_use_id": "test-build-sh"}
+             "cwd": str(repo), "session_id": "test-build-sh", "tool_use_id": "test-build-sh"}
     env = {"PATH": "/usr/bin:/bin", "HOME": str(tmp / "home"), "KZ_TELEMETRY_DIR": str(tmp / "telemetry"),
            "KZ_HOST_INSTALL": "ask"}
     return subprocess.run([sys.executable, str(REPO / "tools" / "guard" / "guard.py"), "hook", "pre"],

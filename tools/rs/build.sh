@@ -15,9 +15,11 @@
 #      and what was found.
 #   2. Refused when a .cargo/config.toml or .cargo/config lies in a folder above tools/rs, or a config.toml or
 #      config in cargo's home tools/rs/.cargo-home: cargo would read it, and the source digest does not cover it.
-#   3. The lock tools/rs/target/build.lock (a folder holding the holder's pid): it saves work, a second call waits,
-#      then finds the work done. A lock whose holder is gone is taken over, so after a take-over two calls may run
-#      at once; what keeps a reader from a half-written program is the rename (step 6), not the lock.
+#   3. The lock tools/rs/target/build.lock: a folder holding one token, named `free` while the lock is free and
+#      `held.<pid>` while a call holds it. Taking it, giving it back (on EXIT, HUP, INT, TERM) and taking over a
+#      token whose holder is gone are each one rename of that token, so one rename decides who holds it and nothing
+#      is ever deleted. The lock saves work: a second call waits, then finds the work done. What keeps a reader from
+#      a half-written program is the rename of step 6.
 #   4. Refused when anything under guard/ (every verb) or vendor/ (build, test, clippy) is neither a regular file
 #      nor a folder: cargo follows a link, which find -type f and so the hashes below do not see.
 #      build, test, clippy: every file under vendor/ is compared with vendor.sha256; a changed, missing or extra
@@ -115,32 +117,34 @@ done
 # --- 3. the lock -----------------------------------------------------------------------------------------------
 mkdir -p "$target" "$cargo_home"
 lock=$target/build.lock
+held=$lock/held.$$
 locked=''
-release() {
-    if [ -n "$locked" ]; then
-        rm -f -- "$lock/pid"
-        rmdir -- "$lock" 2> /dev/null || :
-    fi
-}
+release() { [ -z "$locked" ] || mv -f -- "$held" "$lock/free" 2> /dev/null || :; }
 trap release EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
+# The first call in a tree makes the folder with its token under a name of its own and renames it into place; the
+# folder of a second first call lands inside build.lock, where no token is looked for.
+if [ ! -d "$lock" ]; then
+    mkdir -p "$lock.new.$$" && : > "$lock.new.$$/free" && mv -- "$lock.new.$$" "$lock" || :
+fi
+[ -d "$lock" ] || refuse "cannot make the lock $lock"
 waiting=''
-while ! mkdir -- "$lock" 2> /dev/null; do
-    holder=$(cat "$lock/pid" 2> /dev/null) || holder=''
-    if [ -n "$holder" ] && ! kill -0 "$holder" 2> /dev/null; then
-        say "the lock's holder (pid $holder) is gone: taking the lock over"
-        rm -f -- "$lock/pid"
-        rmdir -- "$lock" 2> /dev/null || :
-        continue
-    fi
-    [ -n "$waiting" ] || say "waiting for the lock $lock (held by pid ${holder:-unknown})"
+while ! mv -- "$lock/free" "$held" 2> /dev/null; do
+    for name in "$lock"/held.*; do
+        pid=${name##*/held.}
+        case $pid in '' | *[!0-9]*) continue ;; esac
+        if ! kill -0 "$pid" 2> /dev/null && mv -- "$name" "$held" 2> /dev/null; then
+            say "the lock's holder (pid $pid) is gone: took the lock over"
+            break 2
+        fi
+    done
+    [ -n "$waiting" ] || say "waiting for the lock $lock"
     waiting=1
     sleep 1
 done
 locked=1
-printf '%s\n' "$$" > "$lock/pid"
 mkdir -p "$work" "$target/tmp"
 for f in "$cargo_home/config.toml" "$cargo_home/config"; do
     if [ -e "$f" ] || [ -L "$f" ]; then

@@ -116,6 +116,12 @@ def test_a_vendored_rust_toolchain_file_names_neither_a_channel_nor_a_path():
         assert "[toolchain]" in text or not text.strip(), path
 
 
+def test_both_scripts_are_executable_in_git():
+    lines = git("ls-files", "-s", "--", "tools/rs/build.sh", "tools/rs/vendor.sh").splitlines()
+    assert sorted((ln.split("\t")[1], ln.split(" ")[0]) for ln in lines) == [
+        ("tools/rs/build.sh", "100755"), ("tools/rs/vendor.sh", "100755")]
+
+
 def test_every_vendored_file_is_tracked_as_cargo_wrote_it():
     """No vendored .gitignore hides a file, and no checkout converts one (.gitattributes: -text)."""
     tracked = git("ls-files", "-z", "--", "tools/rs/vendor").split("\0")

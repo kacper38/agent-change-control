@@ -7,14 +7,17 @@ puts the file `program` where cargo puts the release program.
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
 
 BUILD_SH = Path(__file__).resolve().parents[1] / "build.sh"
+REPO = BUILD_SH.parents[2]
 PIN = "1.100.0"
 FAKE_RUSTC = "#!/bin/sh\n" \
     'here=$(cd "$(dirname "$0")" && pwd)\n' \
@@ -191,7 +194,7 @@ def test_two_calls_at_once_do_not_run_cargo_at_the_same_time(tree):
     assert events[0::4] == ["start", "start"] and events[2::4] == ["end", "end"]
     assert events[1::4] == events[3::4] and events[1] != events[5]  # each call ends before the next starts
     assert any("waiting for the lock" in e and "up to date" in e for e in errs), errs
-    assert not (rs / "target" / "build.lock").exists()
+    assert tokens(rs) == ["free"]
 
 
 def test_another_compiler_in_the_toolchain_folder_and_on_path_is_refused(tree):
@@ -219,6 +222,12 @@ def test_a_rustup_proxy_folder_on_path_is_never_run(tree, proxy):
     assert result.returncode == 0, result.stderr
     assert not (folder / "rustc-ran").exists() and calls(folder) == []
     assert len(calls(tc)) == 1
+
+
+def tokens(rs: Path) -> list:
+    """The lock's token names; the folder of a second first call may lie beside them, unused."""
+    names = (p.name for p in (rs / "target" / "build.lock").iterdir())
+    return sorted(n for n in names if n == "free" or n.startswith("held."))
 
 
 def change_one_byte(path: Path) -> None:
@@ -306,9 +315,60 @@ def test_a_lock_left_by_a_process_that_is_gone_is_taken_over(tree):
     rs, home, tc = tree
     gone = subprocess.run(["sh", "-c", "echo $$"], capture_output=True, text=True, check=True).stdout.strip()
     (rs / "target" / "build.lock").mkdir(parents=True)
-    (rs / "target" / "build.lock" / "pid").write_text(gone + "\n", encoding="utf-8")
+    (rs / "target" / "build.lock" / f"held.{gone}").touch()
     result = run(rs, home)
     assert result.returncode == 0, result.stderr
     assert f"the lock's holder (pid {gone}) is gone" in result.stderr and len(calls(tc)) == 1
-    assert not (rs / "target" / "build.lock").exists()
+    assert tokens(rs) == ["free"]
     assert sorted(p.name for p in (rs / "bin").iterdir()) == ["guard"]
+
+
+def test_after_a_killed_build_and_after_a_failed_one_the_next_call_runs(tree):
+    rs, home, tc = tree
+    (tc / "sleep").touch()
+    killed = subprocess.Popen(["sh", str(rs / "build.sh"), "build"], env={"PATH": "/usr/bin:/bin", "HOME": str(home)},
+                              stderr=subprocess.DEVNULL)
+    deadline = time.monotonic() + 30
+    while not (tc / "events").exists() and time.monotonic() < deadline:  # cargo runs: the lock is held
+        time.sleep(0.05)
+    killed.kill()
+    killed.wait()
+    (tc / "sleep").unlink()
+    after_kill = run(rs, home)
+    assert after_kill.returncode == 0 and f"(pid {killed.pid}) is gone" in after_kill.stderr
+    (tc / "fail").touch()
+    assert run(rs, home).returncode == 1
+    (tc / "fail").unlink()
+    after_fail = run(rs, home)
+    assert after_fail.returncode == 0 and "waiting" not in after_fail.stderr
+    assert tokens(rs) == ["free"]
+
+
+def guard_answer(tmp: Path, command: str) -> subprocess.CompletedProcess:
+    """The guard of this checkout on one Bash call, its folder the repository's root, nothing inherited."""
+    event = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": command},
+             "cwd": str(REPO), "session_id": "test-build-sh", "tool_use_id": "test-build-sh"}
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(tmp / "home"), "KZ_TELEMETRY_DIR": str(tmp / "telemetry"),
+           "KZ_HOST_INSTALL": "ask"}
+    return subprocess.run([sys.executable, str(REPO / "tools" / "guard" / "guard.py"), "hook", "pre"],
+                          input=json.dumps(event), env=env, capture_output=True, text=True, timeout=60)
+
+
+SCRIPT_CALLS = [f"{shell}{script} {verb}" for verb in ("build", "test", "clippy", "fmt")
+                for shell, script in (("sh ", "tools/rs/build.sh"), ("bash ", "tools/rs/build.sh"),
+                                      ("", "tools/rs/build.sh"), ("", "./tools/rs/build.sh"), ("", str(BUILD_SH)),
+                                      ("sh ", str(BUILD_SH)))] + ["sh tools/rs/vendor.sh check"]
+
+
+@pytest.mark.parametrize("command", SCRIPT_CALLS)
+def test_the_guard_is_silent_on_the_scripts(tmp_path, command):
+    result = guard_answer(tmp_path, command)
+    assert (result.returncode, result.stdout, result.stderr) == (0, "", "")
+
+
+def test_the_guard_asks_on_a_script_that_deletes(tmp_path):
+    """The control: without it, a guard that is switched off would pass the test above."""
+    script = tmp_path / "deletes.sh"
+    script.write_text("rm -f x\n", encoding="utf-8")
+    result = guard_answer(tmp_path, f"sh {script}")
+    assert result.returncode == 0 and json.loads(result.stdout)["permissionDecision"] == "ask"

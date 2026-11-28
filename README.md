@@ -277,13 +277,15 @@ variables (`KZ_TRACKER_REPO`, `KZ_TRACKER_AREA`, `KZ_TRACKER_ADO_MODE`,
   is no sandbox, and `DECISIONS.md` (2026-11-16, 2026-11-17, 2026-11-18 and
   2026-11-19) lists the forms it does not see.
 - Since guard 0.12.3 (item #119) `host-install` also asks before a host call
-  whose command is `cargo`, `rustup`, `rustc`, a `cargo-<tool>`, another
+  whose command is `cargo`, `rustup`, `rustc`, a `cargo-<tool>` or another
   `rustup` proxy (`rustdoc`, `rustfmt`, `clippy-driver`, `rust-analyzer`,
-  `rust-gdb`, `rust-gdbgui`, `rust-lldb`, `rls`) or `rustup-init`, whatever
-  follows it, a version probe included: a proxy may download a toolchain on
-  any call, and cargo without `--offline` may download crates.
-  `tools/rs/build.sh` is the way that needs no answer. `host_install` holds
-  for these rows as for the rule's others. In a box such a call runs and is
+  `rust-gdb`, `rust-gdbgui`, `rust-lldb`, `rls`), whatever follows it, a
+  version probe included: a proxy may download a toolchain on any call, and
+  cargo without `--offline` may download crates. In this repository
+  `tools/rs/build.sh` is the way that needs no answer. An installer called
+  by its own name (`rustup-init`, `cargo-install`, `cargo-binstall`,
+  `cargo-add`) is an install, as `cargo install` is. `host_install` holds
+  for these rows as for the rule's others. In a box a Rust call runs and is
   logged; an install stays a deny there, and an install anywhere in a
   command line wins over a Rust call in it. A repository that builds its own
   Rust code meets this ask on every host call of cargo; the ways out are a
@@ -611,7 +613,7 @@ or gap, 2 usage):
   missing or extra against `vendor.sha256`; a link under `guard/` or
   `vendor/`; a cargo configuration in a folder above `tools/rs` (a
   `~/.cargo/config.toml` counts when the clone lies under the home folder)
-  or in `.cargo-home/`.
+  or in `.cargo-home/`; anything but `config.toml` in `tools/rs/.cargo/`.
 - `tools/rs/vendor.sh` is the one place a crate is downloaded, in a container
   of the Rust image that the script pins by digest; `vendor.sh check` vendors
   again there and compares `vendor/`, `vendor.sha256` and `Cargo.lock` byte
@@ -624,9 +626,10 @@ or gap, 2 usage):
   `tools/guard/guard.py` stays the guard in force until the switch (Phase 3
   step 3.7).
 - It is not: compiled in CI (step 3.2b; until then CI runs the Python tests
-  of `build.sh` with a fake toolchain and holds `vendor.sha256` against
-  `vendor/`), in the box image (step 3.2c), in `kit.manifest`, or run on
-  x86_64 or Windows.
+  of both scripts, with a fake toolchain and a fake docker, and holds
+  `vendor.sha256` against `vendor/`; nothing in CI compares `vendor/` with
+  the registry, which `vendor.sh check` does), in the box image (step
+  3.2c), in `kit.manifest`, or run on x86_64 or Windows.
 
 ### Evidence pack
 

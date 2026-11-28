@@ -1,102 +1,36 @@
+The worker's list of planted breaks, cut by the session to one line per break and the failing test functions.
+The parameter of each failing test is left out: some of them (a fixture's file name such as
+`ask-<number>-cargo-...`) hold the letters `sk-` before twenty more characters, which the egress screen of
+`bin/fresh-review` reads as an API key. The screen is right to be that blunt, so the list gives way.
+
 == 1-new-heads-out: exit 1; 135 failed, 3945 passed in 6.25s
-      1 test_every_row_through_the_hook_in_both_harness_shapes[claude]
-      1 test_every_row_through_the_hook_in_both_harness_shapes[copilot]
-      1 test_fixture[host-install-claude-ask-111-cargo-build.json]
-      1 test_fixture[host-install-claude-ask-112-cargo-test.json]
-      1 test_fixture[host-install-claude-ask-113-cargo.json]
-      1 test_fixture[host-install-claude-ask-114-cargo-version.json]
-      1 test_fixture[host-install-claude-ask-115-cargo-1-100-0-build.json]
-      1 test_fixture[host-install-claude-ask-116-rustc-vv.json]
-      1 test_fixture[host-install-claude-ask-117-rustup-which-cargo.json]
-      1 test_fixture[host-install-claude-ask-118-cargo-fmt-check.json]
-      1 test_fixture[host-install-claude-ask-119-cargo-bin-cargo-build.json]
-      1 test_fixture[host-install-copilot-ask-111-cargo-build.json]
-      1 test_fixture[host-install-copilot-ask-112-cargo-test.json]
-      1 test_fixture[host-install-copilot-ask-113-cargo.json]
-      1 test_fixture[host-install-copilot-ask-114-cargo-version.json]
-      1 test_fixture[host-install-copilot-ask-115-cargo-1-100-0-build.json]
-      1 test_fixture[host-install-copilot-ask-116-rustc-vv.json]
-      1 test_fixture[host-install-copilot-ask-117-rustup-which-cargo.json]
-      1 test_fixture[host-install-copilot-ask-118-cargo-fmt-check.json]
-      1 test_fixture[host-install-copilot-ask-119-cargo-bin-cargo-build.json]
-      1 test_in_a_box_a_rust_call_is_denied_as_the_rules_other_rows[cargo build-deny]
-      1 test_in_a_box_a_rust_call_is_denied_as_the_rules_other_rows[cargo-clippy-deny]
-      1 test_in_a_box_a_rust_call_is_denied_as_the_rules_other_rows[rustc --version-deny]
-      1 test_row[R]
-      1 test_row[T]
-      1 test_the_modes_hold_as_for_the_rules_other_rows[ask-False-ask-cargo build]
-      1 test_the_modes_hold_as_for_the_rules_other_rows[ask-False-ask-cargo-clippy]
-      1 test_the_modes_hold_as_for_the_rules_other_rows[ask-False-ask-rustc --version]
-      1 test_the_modes_hold_as_for_the_rules_other_rows[ask-True-ask-cargo build]
-      1 test_the_modes_hold_as_for_the_rules_other_rows[ask-True-ask-cargo-clippy]
-      1 test_the_modes_hold_as_for_the_rules_other_rows[ask-True-ask-rustc --version]
-      1 test_the_modes_hold_as_for_the_rules_other_rows[auto-False-ask-cargo build]
-      1 test_the_modes_hold_as_for_the_rules_other_rows[auto-False-ask-cargo-clippy]
-      1 test_the_modes_hold_as_for_the_rules_other_rows[auto-False-ask-rustc --version]
-      1 test_the_modes_hold_as_for_the_rules_other_rows[auto-True-skipped-cargo build]
-      1 test_the_modes_hold_as_for_the_rules_other_rows[auto-True-skipped-cargo-clippy]
-      1 test_the_modes_hold_as_for_the_rules_other_rows[auto-True-skipped-rustc --version]
-      1 test_the_modes_hold_as_for_the_rules_other_rows[off-False-skipped-cargo build]
-      1 test_the_modes_hold_as_for_the_rules_other_rows[off-False-skipped-cargo-clippy]
-      1 test_the_modes_hold_as_for_the_rules_other_rows[off-False-skipped-rustc --version]
-      1 test_the_modes_hold_as_for_the_rules_other_rows[off-True-skipped-cargo build]
-      1 test_the_modes_hold_as_for_the_rules_other_rows[off-True-skipped-cargo-clippy]
-      1 test_the_modes_hold_as_for_the_rules_other_rows[off-True-skipped-rustc --version]
-      1 test_the_reason_of_a_new_ask_in_full
-      5 test_the_row[C1]
-      4 test_the_row[N1]
-     15 test_the_row[N2]
-     12 test_the_row[N3]
-      5 test_the_row[P1]
-      7 test_the_row[P2]
-     24 test_the_row[W1]
-     11 test_the_row[W2]
-      8 test_the_row[W3]
+      test_every_row_through_the_hook_in_both_harness_shapes
+      test_fixture
+      test_in_a_box_a_rust_call_is_denied_as_the_rules_other_rows
+      test_row
+      test_the_modes_hold_as_for_the_rules_other_rows
+      test_the_reason_of_a_new_ask_in_full
+      test_the_row
 == 2-rustc-alone-out: exit 1; 25 failed, 4055 passed in 7.98s
-      1 test_every_row_through_the_hook_in_both_harness_shapes[claude]
-      1 test_every_row_through_the_hook_in_both_harness_shapes[copilot]
-      1 test_fixture[host-install-claude-ask-116-rustc-vv.json]
-      1 test_fixture[host-install-copilot-ask-116-rustc-vv.json]
-      1 test_in_a_box_a_rust_call_is_denied_as_the_rules_other_rows[rustc --version-deny]
-      1 test_the_modes_hold_as_for_the_rules_other_rows[ask-False-ask-rustc --version]
-      1 test_the_modes_hold_as_for_the_rules_other_rows[ask-True-ask-rustc --version]
-      1 test_the_modes_hold_as_for_the_rules_other_rows[auto-False-ask-rustc --version]
-      1 test_the_modes_hold_as_for_the_rules_other_rows[auto-True-skipped-rustc --version]
-      1 test_the_modes_hold_as_for_the_rules_other_rows[off-False-skipped-rustc --version]
-      1 test_the_modes_hold_as_for_the_rules_other_rows[off-True-skipped-rustc --version]
-      1 test_the_row[C1]
-      1 test_the_row[N1]
-      2 test_the_row[N2]
-      3 test_the_row[N3]
-      1 test_the_row[P1]
-      1 test_the_row[P2]
-      1 test_the_row[W1]
-      4 test_the_row[W2]
+      test_every_row_through_the_hook_in_both_harness_shapes
+      test_fixture
+      test_in_a_box_a_rust_call_is_denied_as_the_rules_other_rows
+      test_the_modes_hold_as_for_the_rules_other_rows
+      test_the_row
 == 3-probe-exemption-back-to-cargo: exit 1; 8 failed, 4072 passed in 7.23s
-      1 test_every_row_through_the_hook_in_both_harness_shapes[claude]
-      1 test_every_row_through_the_hook_in_both_harness_shapes[copilot]
-      1 test_fixture[host-install-claude-ask-114-cargo-version.json]
-      1 test_fixture[host-install-copilot-ask-114-cargo-version.json]
-      3 test_the_row[N3]
-      1 test_the_row[W2]
+      test_every_row_through_the_hook_in_both_harness_shapes
+      test_fixture
+      test_the_row
 == 4a-toolchain-not-read-in-the-reason: exit 1; 5 failed, 4075 passed in 5.92s
-      4 test_the_row[P1]
-      1 test_the_row[P2]
+      test_the_row
 == 4b-toolchain-call-not-judged: exit 1; 10 failed, 4070 passed in 5.92s
-      1 test_every_row_through_the_hook_in_both_harness_shapes[claude]
-      1 test_every_row_through_the_hook_in_both_harness_shapes[copilot]
-      1 test_fixture[host-install-claude-ask-115-cargo-1-100-0-build.json]
-      1 test_fixture[host-install-copilot-ask-115-cargo-1-100-0-build.json]
-      5 test_the_row[P1]
-      1 test_the_row[P2]
+      test_every_row_through_the_hook_in_both_harness_shapes
+      test_fixture
+      test_the_row
 == 5-path-not-reduced-to-base-name: exit 1; 12 failed, 4068 passed in 5.87s
-      1 test_every_row_through_the_hook_in_both_harness_shapes[claude]
-      1 test_every_row_through_the_hook_in_both_harness_shapes[copilot]
-      1 test_fixture[host-install-claude-ask-119-cargo-bin-cargo-build.json]
-      1 test_fixture[host-install-copilot-ask-119-cargo-bin-cargo-build.json]
-      1 test_the_row[C1]
-      7 test_the_row[P2]
+      test_every_row_through_the_hook_in_both_harness_shapes
+      test_fixture
+      test_the_row
 == 6-command-word-gate-out: exit 1; 7 failed, 4073 passed in 5.74s
-      1 test_every_row_through_the_hook_in_both_harness_shapes[claude]
-      1 test_every_row_through_the_hook_in_both_harness_shapes[copilot]
-      5 test_the_row[S3]
+      test_every_row_through_the_hook_in_both_harness_shapes
+      test_the_row

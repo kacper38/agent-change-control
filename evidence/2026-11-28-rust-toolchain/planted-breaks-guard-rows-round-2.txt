@@ -1,23 +1,20 @@
+The worker's list of planted breaks, cut by the session to one line per break and the failing test functions.
+The parameter of each failing test is left out: some of them (a fixture's file name such as
+`ask-<number>-cargo-...`) hold the letters `sk-` before twenty more characters, which the egress screen of
+`bin/fresh-review` reads as an API key. The screen is right to be that blunt, so the list gives way.
+
 == 1-box-exception-out: exit 1; 6 failed, 4119 passed in 14.92s
-      1 test_every_row_in_a_box
-      1 test_in_a_box_a_rust_call_is_logged_and_an_install_denied[R]
-      1 test_in_a_box_a_rust_call_is_logged_and_an_install_denied[cargo build-logged]
-      1 test_in_a_box_a_rust_call_is_logged_and_an_install_denied[cargo-clippy-logged]
-      1 test_in_a_box_a_rust_call_is_logged_and_an_install_denied[rustc --version-logged]
-      1 test_in_a_box_a_rust_call_is_logged_and_an_install_denied[rustfmt x.rs-logged]
+      test_every_row_in_a_box
+      test_in_a_box_a_rust_call_is_logged_and_an_install_denied
 == 2-install-no-longer-wins: exit 1; 9 failed, 4116 passed in 7.37s
-      1 test_every_row_in_a_box
-      1 test_in_a_box_a_rust_call_is_logged_and_an_install_denied[cargo build && cargo install ripgrep-deny]
-      7 test_the_row[I1]
+      test_every_row_in_a_box
+      test_in_a_box_a_rust_call_is_logged_and_an_install_denied
+      test_the_row
 == 3-rustfmt-out: exit 1; 11 failed, 4114 passed in 15.58s
-      1 test_every_row_in_a_box
-      1 test_every_row_through_the_hook_in_both_harness_shapes[claude]
-      1 test_every_row_through_the_hook_in_both_harness_shapes[copilot]
-      1 test_fixture[host-install-claude-ask-120-rustfmt-check-src-main-rs.json]
-      1 test_fixture[host-install-copilot-ask-120-rustfmt-check-src-main-rs.json]
-      1 test_in_a_box_a_rust_call_is_logged_and_an_install_denied[rustfmt x.rs-logged]
-      5 test_the_row[N4]
+      test_every_row_in_a_box
+      test_every_row_through_the_hook_in_both_harness_shapes
+      test_fixture
+      test_in_a_box_a_rust_call_is_logged_and_an_install_denied
+      test_the_row
 == 4-toolchain-not-read: exit 1; 7 failed, 4118 passed in 7.12s
-      1 test_the_row[N4]
-      5 test_the_row[P1]
-      1 test_the_row[P2]
+      test_the_row

@@ -1,0 +1,3 @@
+guard.py: 6469 lines; 30 runs each; medians in ms
+python 3.13.13 (python3): as a main script 47.3 | imported, cached bytecode 25.8 | interpreter alone 9.2 | bytecode beside the source: ['guard.cpython-313.pyc']
+python 3.9.6 (/usr/bin/python3): as a main script 59.0 | imported, cached bytecode 39.8 | interpreter alone 16.2 | bytecode beside the source: ['guard.cpython-313.pyc']

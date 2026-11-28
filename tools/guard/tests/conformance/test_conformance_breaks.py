@@ -55,6 +55,8 @@ BREAKS = [
     ("a file left in the working folder", "def main(argv: list[str]) -> int:\n    args = list(argv)",
      'def main(argv: list[str]) -> int:\n    open("left-behind.txt", "w").close()\n    args = list(argv)',
      ["cli:version", "crash:"]),
+    ("a prepared file removed", "def main(argv: list[str]) -> int:\n    args = list(argv)",
+     'def main(argv: list[str]) -> int:\n    os.remove(".claude/guard.json")\n    args = list(argv)', ["cli:version"]),
 ]
 
 

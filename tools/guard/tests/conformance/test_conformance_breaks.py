@@ -50,6 +50,11 @@ BREAKS = [
     ("`ts` left out of the decision log", LOG_TS, '        "verdict": decision[0],', ["knob:"]),
     ("a changed indent of a capture file", "json.dump(redact(raw), fh, indent=2, sort_keys=True)",
      "json.dump(redact(raw), fh, indent=1, sort_keys=True)", ["cli:capture"]),
+    ("`ts` written as an epoch number", LOG_TS, '        "ts": int(time.time()),\n        "verdict": decision[0],',
+     ["knob:"]),
+    ("a file left in the working folder", "def main(argv: list[str]) -> int:\n    args = list(argv)",
+     'def main(argv: list[str]) -> int:\n    open("left-behind.txt", "w").close()\n    args = list(argv)',
+     ["cli:version", "crash:"]),
 ]
 
 

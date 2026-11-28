@@ -275,3 +275,40 @@ def test_a_wrong_call_is_a_usage_error(tree, verb):
     result = subprocess.run(["sh", str(rs / "build.sh"), *verb.split()], env=env, capture_output=True, text=True)
     assert result.returncode == 2 and "usage" in result.stderr
     assert calls(tc) == []
+
+
+@pytest.mark.parametrize("name", ["config.toml", "config"])
+def test_a_cargo_configuration_in_the_cargo_home_is_refused(tree, name):
+    rs, home, tc = tree
+    planted = rs / ".cargo-home" / name
+    planted.parent.mkdir()
+    planted.write_text("[build]\nrustflags = []\n", encoding="utf-8")
+    result = run(rs, home)
+    assert result.returncode == 1 and str(planted) in result.stderr
+    assert calls(tc) == []
+
+
+@pytest.mark.parametrize("folder, link, verb", [
+    ("vendor", "vendor/demo-1.0.0/src/linked.rs", "build"),
+    ("guard", "guard/src/linked.rs", "fmt"),  # guard/ is checked for every verb, fmt too
+])
+def test_a_link_under_vendor_or_guard_is_refused(tree, folder, link, verb):
+    rs, home, tc = tree
+    (rs.parent / "outside.rs").write_text("pub fn outside() {}\n", encoding="utf-8")
+    os.symlink(rs.parent / "outside.rs", rs / link)
+    result = run(rs, home, verb)
+    assert result.returncode == 1
+    assert f"tools/rs/{folder}/ holds what is neither" in result.stderr and link in result.stderr
+    assert calls(tc) == []
+
+
+def test_a_lock_left_by_a_process_that_is_gone_is_taken_over(tree):
+    rs, home, tc = tree
+    gone = subprocess.run(["sh", "-c", "echo $$"], capture_output=True, text=True, check=True).stdout.strip()
+    (rs / "target" / "build.lock").mkdir(parents=True)
+    (rs / "target" / "build.lock" / "pid").write_text(gone + "\n", encoding="utf-8")
+    result = run(rs, home)
+    assert result.returncode == 0, result.stderr
+    assert f"the lock's holder (pid {gone}) is gone" in result.stderr and len(calls(tc)) == 1
+    assert not (rs / "target" / "build.lock").exists()
+    assert sorted(p.name for p in (rs / "bin").iterdir()) == ["guard"]

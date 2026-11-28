@@ -13,10 +13,14 @@
 #      ${RUSTUP_HOME:-$HOME/.rustup}/toolchains/*/bin. A folder of rustup proxies (it holds rustup, or its cargo
 #      and rustc are the same file) is never run: a proxy may download. No such folder: refused, naming the pin
 #      and what was found.
-#   2. Refused when a .cargo/config.toml or .cargo/config lies in a folder above tools/rs: cargo would read it.
-#   3. The lock tools/rs/target/build.lock (a folder holding the holder's pid): a second call waits, then finds
-#      the work done. A lock whose holder is gone is taken over.
-#   4. build, test, clippy: every file under vendor/ is compared with vendor.sha256; a changed, missing or extra
+#   2. Refused when a .cargo/config.toml or .cargo/config lies in a folder above tools/rs, or a config.toml or
+#      config in cargo's home tools/rs/.cargo-home: cargo would read it, and the source digest does not cover it.
+#   3. The lock tools/rs/target/build.lock (a folder holding the holder's pid): it saves work, a second call waits,
+#      then finds the work done. A lock whose holder is gone is taken over, so after a take-over two calls may run
+#      at once; what keeps a reader from a half-written program is the rename (step 6), not the lock.
+#   4. Refused when anything under guard/ (every verb) or vendor/ (build, test, clippy) is neither a regular file
+#      nor a folder: cargo follows a link, which find -type f and so the hashes below do not see.
+#      build, test, clippy: every file under vendor/ is compared with vendor.sha256; a changed, missing or extra
 #      file is refused, the first ones named.
 #   5. cargo runs with --offline --locked (fmt: cargo-fmt takes neither; offline comes from .cargo/config.toml)
 #      in an environment built from nothing: PATH (the toolchain folder, /usr/bin, /bin), HOME and CARGO_HOME
@@ -25,6 +29,7 @@
 #      sets it (rust-objcopy, which strips the release program on macOS, finds libLLVM so), and the build facts
 #      the program holds: GUARD_LOCK_SHA256 (of Cargo.lock), GUARD_RUSTC (the line
 #      `rustc --version` gave), GUARD_SOURCE_SHA256 (the source digest) and GUARD_TARGET (the host triple).
+#   6. build: the program is copied to a temporary name of this process in tools/rs/bin, then renamed to guard.
 #
 # The source digest: the SHA-256 of the lines "<sha256 of the file>  <path relative to tools/rs>", sorted by path
 # in byte order, over Cargo.toml, Cargo.lock, toolchain, .cargo/config.toml, build.sh, vendor.sha256 (it stands
@@ -101,7 +106,7 @@ fi
 dir=$(dirname -- "$root")
 while :; do
     for f in "$dir/.cargo/config.toml" "$dir/.cargo/config"; do
-        [ ! -e "$f" ] || refuse "cargo would read $f, which lies outside the repository; move it away"
+        [ ! -e "$f" ] || refuse "cargo would read $f, which lies above tools/rs; move it away"
     done
     [ "$dir" != / ] || break
     dir=$(dirname -- "$dir")
@@ -137,6 +142,20 @@ done
 locked=1
 printf '%s\n' "$$" > "$lock/pid"
 mkdir -p "$work" "$target/tmp"
+for f in "$cargo_home/config.toml" "$cargo_home/config"; do
+    if [ -e "$f" ] || [ -L "$f" ]; then
+        refuse "cargo would read $f, which the source digest does not cover; move it away"
+    fi
+done
+
+# Refuses when anything under the folder $1 is neither a regular file nor a folder, naming the first ones.
+only_files() {
+    find "$1" ! -type f ! -type d > "$work/$1.odd" || refuse "cannot list tools/rs/$1/"
+    [ -s "$work/$1.odd" ] || return 0
+    refuse "tools/rs/$1/ holds what is neither a regular file nor a folder (cargo follows a link, the hashes do not):
+$(LC_ALL=C sort "$work/$1.odd" | head -n 5 | sed 's/^/    /')"
+}
+only_files guard
 
 # --- 4. the vendored crates ------------------------------------------------------------------------------------
 # "<sha256>  <path>" per file, sorted by path in byte order; $SHA is a command and its flags, split on purpose.
@@ -148,6 +167,7 @@ vendor_sums() {
 check_vendor() {
     [ -f vendor.sha256 ] || refuse "tools/rs/vendor.sha256 is missing"
     [ -d vendor ] || refuse "tools/rs/vendor/ is missing"
+    only_files vendor
     vendor_sums "$work/vendor.now"
     cmp -s vendor.sha256 "$work/vendor.now" && return 0
     awk 'NR == FNR { want[substr($0, 67)] = substr($0, 1, 64); next }
@@ -204,9 +224,10 @@ if [ "$verb" = build ]; then
     if cmp -s "$built" bin/guard; then
         say "tools/rs/bin/guard is up to date"
     else
-        cp -- "$built" bin/.guard.new
-        chmod 755 bin/.guard.new
-        mv -f -- bin/.guard.new bin/guard
+        new=bin/.guard.new.$$
+        cp -- "$built" "$new"
+        chmod 755 "$new"
+        mv -f -- "$new" bin/guard
         say "built tools/rs/bin/guard"
     fi
 fi

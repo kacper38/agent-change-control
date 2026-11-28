@@ -4,6 +4,8 @@
 //! Built only by `tools/rs/build.sh`, which hands the build facts below to the compiler as environment
 //! variables; a build without them fails, so no other build can claim these facts.
 
+#![forbid(unsafe_code)]
+
 use std::ffi::OsString;
 use std::io::{self, Write};
 use std::process::ExitCode;

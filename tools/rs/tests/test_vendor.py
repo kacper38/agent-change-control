@@ -13,6 +13,7 @@ from pathlib import Path
 RS = Path(__file__).resolve().parents[1]
 REPO = RS.parents[1]
 DIRECT = {"regex", "serde_json", "sha2"}
+TOOLCHAIN_FILES = ("rust-toolchain", "rust-toolchain.toml")
 # SPDX terms a vendored crate may carry (the brief of #119): MIT, Apache-2.0, BSD, ISC, Zlib, Unicode, Unlicense
 LICENCE_TERMS = {"MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib", "Unicode-3.0",
                  "Unicode-DFS-2016", "Unlicense", "LLVM-exception"}
@@ -100,10 +101,19 @@ def test_the_version_constant_equals_the_python_guards():
     assert rust == python
 
 
-def test_the_compiler_pin_is_one_version_and_no_rust_toolchain_file_is_tracked():
+def test_the_compiler_pin_is_one_version_and_no_rust_toolchain_file_is_tracked_outside_vendor():
     assert re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+\n", (RS / "toolchain").read_text(encoding="utf-8"))
-    tracked = git("ls-files", "-z").split("\0")
-    assert [p for p in tracked if p.rsplit("/", 1)[-1] in ("rust-toolchain", "rust-toolchain.toml")] == []
+    tracked = [p for p in git("ls-files", "-z").split("\0") if not p.startswith("tools/rs/vendor/")]
+    assert [p for p in tracked if p.rsplit("/", 1)[-1] in TOOLCHAIN_FILES] == []
+
+
+def test_a_vendored_rust_toolchain_file_names_neither_a_channel_nor_a_path():
+    """vendor/ stays as cargo wrote it, so a crate's own file stays too; it must not pin a toolchain (#119)."""
+    for path in sorted(p for p in (RS / "vendor").rglob("*") if p.name in TOOLCHAIN_FILES):
+        text = path.read_text(encoding="utf-8")
+        assert not re.search(r"^\s*(channel|path)\s*=", text, re.MULTILINE), path
+        # without a [toolchain] table, rustup reads the file's one line as a channel name
+        assert "[toolchain]" in text or not text.strip(), path
 
 
 def test_every_vendored_file_is_tracked_as_cargo_wrote_it():

@@ -13,8 +13,9 @@
 #      ${RUSTUP_HOME:-$HOME/.rustup}/toolchains/*/bin. A folder of rustup proxies (it holds rustup, or its cargo
 #      and rustc are the same file) is never run: a proxy may download. No such folder: refused, naming the pin
 #      and what was found.
-#   2. Refused when a .cargo/config.toml or .cargo/config lies in a folder above tools/rs, or a config.toml or
-#      config in cargo's home tools/rs/.cargo-home: cargo would read it, and the source digest does not cover it.
+#   2. Refused when a .cargo/config.toml or .cargo/config lies in a folder above tools/rs, a config.toml or config
+#      in cargo's home tools/rs/.cargo-home, or anything but config.toml in tools/rs/.cargo (cargo 1.100.0 prefers a
+#      `config` there and drops config.toml): cargo would read it, and the source digest does not cover it.
 #   3. The lock tools/rs/target/build.lock: a folder holding one token, named `free` while the lock is free and
 #      `held.<pid>` while a call holds it. Taking it, giving it back (on EXIT, HUP, INT, TERM) and taking over a
 #      token whose holder is gone are each one rename of that token, so one rename decides who holds it and nothing
@@ -114,6 +115,10 @@ while :; do
     done
     [ "$dir" != / ] || break
     dir=$(dirname -- "$dir")
+done
+for f in .cargo/* .cargo/.[!.]* .cargo/..?*; do
+    [ "$f" = .cargo/config.toml ] || { [ ! -e "$f" ] && [ ! -L "$f" ]; } ||
+        refuse "tools/rs/$f: tools/rs/.cargo may hold config.toml only; cargo would read what lies beside it"
 done
 
 # --- 3. the lock -----------------------------------------------------------------------------------------------

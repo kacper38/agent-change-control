@@ -4,6 +4,7 @@ unpatched copy at that place passes every case: the control, and proof that the 
 guard file lies nor on its start through the launcher (the copy, the launcher and the run are conftest.py's)."""
 import pathlib
 import re
+import shlex
 import sys
 
 import pytest
@@ -17,6 +18,8 @@ LOG_WRITE = '            fh.write(json.dumps(entry, sort_keys=True) + "\\n")\n  
 LOG_TS = '        "ts": _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),\n' \
          '        "verdict": decision[0],'
 GUARD_FIELD = '        "guard": VERSION,\n'
+LINK = ("def main(argv: list[str]) -> int:\n    args = list(argv)",  # a dangling link left in the working folder
+        'def main(argv: list[str]) -> int:\n    os.symlink("nowhere", "dangling")\n    args = list(argv)')
 
 # what is changed | the text, which must stand exactly once | its replacement | the cases run (the counts each
 # break catches are in the worker's report, not here: a new fixture moves them)
@@ -57,6 +60,7 @@ BREAKS = [
      ["cli:version", "crash:"]),
     ("a prepared file removed", "def main(argv: list[str]) -> int:\n    args = list(argv)",
      'def main(argv: list[str]) -> int:\n    os.remove(".claude/guard.json")\n    args = list(argv)', ["cli:version"]),
+    ("a dangling link left in the working folder", *LINK, ["cli:version"]),
 ]
 
 
@@ -80,6 +84,13 @@ def test_a_build_member_in_a_log_line_is_no_difference(guard_copy, golden, tmp_p
     guard = guard_copy(tmp_path / "copy", GUARD_FIELD, GUARD_FIELD + '        "build": "abc123",\n')
     code, out = _run(capsys, guard, tmp_path / "root", only)
     assert code == 0 and ", 0 differ" in out, out
+
+
+def test_a_link_left_behind_is_named_by_its_target(guard_copy, tmp_path):
+    """Neither followed nor dropped: the dangling link stands in other_files by its target."""
+    guard = shlex.split(guard_copy(tmp_path / "copy", *LINK))
+    got = cr.run_cases(cr.select(["cli:version"]), guard, tmp_path / "root", 1)["cli:version"]
+    assert got.get("other_files") == [["repo/dangling", {"link": "nowhere"}]], got
 
 
 def test_the_unpatched_copy_passes_every_case(golden, control):

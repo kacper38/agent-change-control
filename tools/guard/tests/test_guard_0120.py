@@ -124,9 +124,9 @@ fixture:host-install/claude/ask/119-cargo-bin-cargo-build.json | box | silent | 
 fixture:host-install/claude/ask/120-rustfmt-check-src-main-rs.json | pre | silent | ask | #119: a Rust toolchain call
 fixture:host-install/claude/ask/120-rustfmt-check-src-main-rs.json | rule | silent | ask | #119: a Rust toolchain call
 fixture:host-install/claude/ask/120-rustfmt-check-src-main-rs.json | box | silent | logged | #119: a Rust toolchain call
-fixture:host-install/claude/ask/121-rustup-init-y.json | pre | silent | ask | #119: a Rust toolchain call
-fixture:host-install/claude/ask/121-rustup-init-y.json | rule | silent | ask | #119: a Rust toolchain call
-fixture:host-install/claude/ask/121-rustup-init-y.json | box | silent | logged | #119: a Rust toolchain call
+fixture:host-install/claude/ask/121-rustup-init-y.json | pre | silent | ask | #119: an installer
+fixture:host-install/claude/ask/121-rustup-init-y.json | rule | silent | ask | #119: an installer
+fixture:host-install/claude/ask/121-rustup-init-y.json | box | silent | deny | #119: an installer
 fixture:host-install/copilot/ask/111-cargo-build.json | pre | silent | ask | #119: a Rust toolchain call
 fixture:host-install/copilot/ask/111-cargo-build.json | rule | silent | ask | #119: a Rust toolchain call
 fixture:host-install/copilot/ask/111-cargo-build.json | box | silent | logged | #119: a Rust toolchain call
@@ -157,9 +157,9 @@ fixture:host-install/copilot/ask/119-cargo-bin-cargo-build.json | box | silent |
 fixture:host-install/copilot/ask/120-rustfmt-check-src-main-rs.json | pre | silent | ask | #119: a Rust toolchain call
 fixture:host-install/copilot/ask/120-rustfmt-check-src-main-rs.json | rule | silent | ask | #119: a Rust toolchain call
 fixture:host-install/copilot/ask/120-rustfmt-check-src-main-rs.json | box | silent | logged | #119: a Rust toolchain call
-fixture:host-install/copilot/ask/121-rustup-init-y.json | pre | silent | ask | #119: a Rust toolchain call
-fixture:host-install/copilot/ask/121-rustup-init-y.json | rule | silent | ask | #119: a Rust toolchain call
-fixture:host-install/copilot/ask/121-rustup-init-y.json | box | silent | logged | #119: a Rust toolchain call
+fixture:host-install/copilot/ask/121-rustup-init-y.json | pre | silent | ask | #119: an installer
+fixture:host-install/copilot/ask/121-rustup-init-y.json | rule | silent | ask | #119: an installer
+fixture:host-install/copilot/ask/121-rustup-init-y.json | box | silent | deny | #119: an installer
 """  # noqa: E501
 
 

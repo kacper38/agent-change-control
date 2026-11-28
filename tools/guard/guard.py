@@ -4054,12 +4054,16 @@ _HI_SELF_FETCH: dict = {"npx": _w("--no-install --no --offline"), "pnpx": _HI_NO
 _HI_PROBES = _w("--version -v -V --help -h")
 _HI_HELP = _w("--help -h")
 # 0.12.3 (item #119): a call of the Rust toolchain asks whatever its verb, a probe too: the rustup proxy may download
-# a toolchain on any call and cargo without --offline crates; tools/rs/build.sh is the way that needs no answer
+# a toolchain on any call and cargo without --offline crates; where a repository has tools/rs/build.sh, it needs no
+# answer. An installer by its own name is an install (_HI_INSTALLERS); a help or version probe of one is a Rust call
 _HI_RUST = _w("cargo rustup rustc rustdoc rustfmt clippy-driver rust-analyzer rust-gdb rust-gdbgui rust-lldb rls"
               " rustup-init")
 _HI_CARGO_TOOL_RE = re.compile(r"^cargo-[a-z0-9][a-z0-9_-]*$")  # a cargo subcommand's own program: cargo-clippy
-_HI_RUST_WHAT = ("`{}` may download a toolchain or crates; use tools/rs/build.sh build|test|clippy|fmt, which needs "
-                 "no answer, and a container for everything else")
+_HI_RUST_WHAT = ("`{}` may download a toolchain or crates; where the repository has tools/rs/build.sh, its "
+                 "build|test|clippy|fmt needs no answer; everything else belongs in a container")
+_HI_INSTALLERS = {"cargo-install": "cargo install", "cargo-binstall": "cargo binstall", "cargo-add": "cargo add",
+                  "rustup-init": "rustup-init"}  # the cargo form's reason; rustup-init installs rustup, a toolchain
+_HI_INSTALLER_PROBES = _w("--help -h --version -V")  # not -v: rustup-init's --verbose
 _HI_SHELLS = _w("sh bash zsh dash ksh")
 _HI_DOWNLOADERS = _w("curl wget")
 _HI_SHELL_WORDS = _w("! { then do else elif if while until time")
@@ -4439,6 +4443,8 @@ def _hi_judge(toks: list[str], depth: int) -> Optional[str]:
         return _hi_python(args, depth)
     key = _hi_key(head)
     rust = _hi_rust(head) and _hi_at_command(seg, toks)  # 0.12.3: a Rust head asks whatever follows it
+    if rust and head in _HI_INSTALLERS and not (_hi_options_only(args) and _HI_INSTALLER_PROBES & set(args)):
+        return f"`{_HI_INSTALLERS[head]}` installs packages"
     if key is None:  # not a tool of the table: never inspected past its head (the container route)
         return _hi_rust_what(head, args) if rust else None  # rustc, a cargo-<tool>
     if key in _HI_SELF_FETCH:

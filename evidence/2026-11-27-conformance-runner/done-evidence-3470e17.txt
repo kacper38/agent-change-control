@@ -1,0 +1,7 @@
+head 3470e171eecb34e9272a920e568bbf14dd779964
+suite313: exit 0, 6941 s | ======================= 8439 passed in 170.38s (0:02:50) =======================
+conf39: exit 0, 10537 s | ======================== 28 passed in 230.88s (0:03:50) ========================
+runner: exit 0, 3208 s | conformance: 4902 cases, 0 differ (56.3 s; slowest: fixture:host-install/claude/ask/21-venv-bin-pip-install-py
+ruff: exit 0, 0 s | All checks passed!
+untouched: exit 0, 0 s | 
+head after 3470e171eecb34e9272a920e568bbf14dd779964

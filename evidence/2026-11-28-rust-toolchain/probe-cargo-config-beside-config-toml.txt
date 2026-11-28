@@ -1,0 +1,58 @@
+commit 520f1f02394a7797bfa744058fa0ddaa4f1c1af2
+
+=== as committed: .cargo/config.toml only
+files in .cargo: config.toml 
+cargo metadata exit=0
+"target_directory":"/src/tools/rs/target"
+      157 "source":"registry+https://github.com/rust-lang/crates.io-index"
+
+=== a .cargo/config beside it, setting build.target-dir = "from-config"
+files in .cargo: config config.toml 
+cargo metadata exit=101
+  stderr: warning: both `/src/tools/rs/.cargo/config` and `/src/tools/rs/.cargo/config.toml` exist. Using `/src/tools/rs/.cargo/config`
+  stderr:     Updating crates.io index
+  stderr: warning: spurious network error (3 tries remaining): [6] Could not resolve hostname (Could not resolve host: index.crates.io)
+  stderr: warning: spurious network error (2 tries remaining): [6] Could not resolve hostname (Could not resolve host: index.crates.io)
+  stderr: warning: spurious network error (1 try remaining): [6] Could not resolve hostname (Could not resolve host: index.crates.io)
+  stderr: warning: spurious network error (3 tries remaining): [6] Could not resolve hostname (Could not resolve host: index.crates.io)
+  stderr: warning: spurious network error (2 tries remaining): [6] Could not resolve hostname (Could not resolve host: index.crates.io)
+  stderr: warning: spurious network error (1 try remaining): [6] Could not resolve hostname (Could not resolve host: index.crates.io)
+  stderr: warning: spurious network error (3 tries remaining): [6] Could not resolve hostname (Could not resolve host: index.crates.io)
+  stderr: warning: spurious network error (2 tries remaining): [6] Could not resolve hostname (Could not resolve host: index.crates.io)
+  stderr: warning: spurious network error (1 try remaining): [6] Could not resolve hostname (Could not resolve host: index.crates.io)
+  stderr: error: failed to get `regex` as a dependency of package `guard v0.0.0 (/src/tools/rs/guard)`
+  stderr: 
+  stderr: Caused by:
+  stderr:   failed to load source for dependency `regex`
+  stderr: 
+  stderr: Caused by:
+  stderr:   unable to update registry `crates-io`
+  stderr: 
+  stderr: Caused by:
+  stderr:   download of config.json failed
+  stderr: 
+  stderr: Caused by:
+  stderr:   [6] Could not resolve hostname (Could not resolve host: index.crates.io)
+  (no metadata printed)
+
+=== a .cargo/config beside it, holding a broken line
+files in .cargo: config config.toml 
+cargo metadata exit=101
+  stderr: warning: both `/src/tools/rs/.cargo/config` and `/src/tools/rs/.cargo/config.toml` exist. Using `/src/tools/rs/.cargo/config`
+  stderr: warning: both `/src/tools/rs/.cargo/config` and `/src/tools/rs/.cargo/config.toml` exist. Using `/src/tools/rs/.cargo/config`
+  stderr: warning: both `/src/tools/rs/.cargo/config` and `/src/tools/rs/.cargo/config.toml` exist. Using `/src/tools/rs/.cargo/config`
+  stderr: warning: both `/src/tools/rs/.cargo/config` and `/src/tools/rs/.cargo/config.toml` exist. Using `/src/tools/rs/.cargo/config`
+  stderr: warning: both `/src/tools/rs/.cargo/config` and `/src/tools/rs/.cargo/config.toml` exist. Using `/src/tools/rs/.cargo/config`
+  stderr: warning: both `/src/tools/rs/.cargo/config` and `/src/tools/rs/.cargo/config.toml` exist. Using `/src/tools/rs/.cargo/config`
+  stderr: error: could not load Cargo configuration
+  stderr: 
+  stderr: Caused by:
+  stderr:   could not parse TOML configuration in `/src/tools/rs/.cargo/config`
+  stderr: 
+  stderr: Caused by:
+  stderr:   TOML parse error at line 1, column 6
+  stderr:     |
+  stderr:   1 | this line is not toml
+  stderr:     |      ^
+  stderr:   key with no value, expected `=`
+  (no metadata printed)

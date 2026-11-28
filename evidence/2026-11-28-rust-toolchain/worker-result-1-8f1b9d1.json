@@ -1,0 +1,64 @@
+{
+  "schema": "worker-result/1",
+  "branch": "feat/rust-toolchain",
+  "head": "8f1b9d1bc3d06550821277398601a1745b849e07",
+  "checks": [
+    {
+      "command": "ruff check <worktree>/tools",
+      "exit_code": 0
+    },
+    {
+      "command": "uv run --offline --no-project --with pytest --python 3.13 python -m pytest -o addopts= --rootdir <worktree> <worktree>/tools",
+      "exit_code": 0
+    },
+    {
+      "command": "uv run --offline --no-project --with pytest --python 3.9 python -m pytest -o addopts= --rootdir <worktree> <worktree>/tools/rs",
+      "exit_code": 0
+    },
+    {
+      "command": "sh <worktree>/tools/rs/build.sh build",
+      "exit_code": 0
+    },
+    {
+      "command": "sh <worktree>/tools/rs/build.sh test",
+      "exit_code": 0
+    },
+    {
+      "command": "sh <worktree>/tools/rs/build.sh clippy",
+      "exit_code": 0
+    },
+    {
+      "command": "sh <worktree>/tools/rs/build.sh fmt",
+      "exit_code": 0
+    },
+    {
+      "command": "docker run --rm --network none ... rust:1.100.0-slim-bookworm@sha256:bb87... sh tools/rs/build.sh build (git archive of HEAD)",
+      "exit_code": 0
+    },
+    {
+      "command": "docker run --rm --network none ... rust:1.100.0-slim-bookworm@sha256:bb87... sh tools/rs/build.sh test (git archive of HEAD)",
+      "exit_code": 0
+    },
+    {
+      "command": "sh <worktree>/tools/rs/vendor.sh check",
+      "exit_code": 0
+    },
+    {
+      "command": "python3 <worktree>/tools/guard/tests/conformance/conformance_runner.py run --guard \"<worktree>/tools/rs/bin/guard\" --only cli:version",
+      "exit_code": 0
+    },
+    {
+      "command": "python3 tools/scan/latest_tag.py scan (working directory W)",
+      "exit_code": 0
+    },
+    {
+      "command": "git -C <worktree> status --porcelain; git -C <worktree> diff --name-only ecf3fd0..HEAD",
+      "exit_code": 0
+    }
+  ],
+  "not_verified": [
+    "build.sh under dash in CI on Linux x86_64: dash was run on the macOS host and in the aarch64 container only",
+    "the Python tests on Linux, where the fake cargo also sees LD_LIBRARY_PATH: run on macOS only",
+    "an x86_64 host or container: every build ran on aarch64 (macOS host, OrbStack linux/arm64 container)"
+  ]
+}

@@ -1,0 +1,30 @@
+cargo build
+cargo --version
+cargo +nightly test
+rustc -vV
+rustfmt --check src/main.rs
+rustup-init -y
+rustup show
+/opt/rust/toolchains/stable-aarch64-apple-darwin/bin/cargo build --offline --locked
+RUSTC --version
+cargo build && cargo install ripgrep
+cargo test; npm ci
+cargo install ripgrep
+sh tools/rs/build.sh build
+tools/rs/build.sh test
+sh tools/rs/vendor.sh check
+docker run --rm rust:1 cargo vendor
+echo cargo
+sudo grep -rn rustc .
+git commit -m "cargo build"
+ls ~/.cargo
+make build
+bash tools/rs/build.sh clippy
+./tools/rs/build.sh fmt
+cargo-clippy --all-targets
+rustdoc --version
+rustup-init --help
+cargo-binstall ripgrep
+cargo-add serde
+cargo-deny check
+cargo build && rustup-init -y

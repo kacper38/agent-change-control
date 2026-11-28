@@ -1,0 +1,24 @@
+head 359968c1d0ef412742948e5d5a4c3688874d122d
+01-ruff: exit 0, 0s | All checks passed!
+02-guard-version: exit 0, 0s | 0.12.3
+03a-host-build: exit 0, 4s | build.sh: built tools/rs/bin/guard
+03b-host-test: exit 0, 3s | 
+03c-host-clippy: exit 0, 2s |     Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.31s
+03d-host-fmt: exit 0, 0s | build.sh: cargo fmt with <home>/.rustup/toolchains/stable-aarch64-apple-darwin/bin (rustc 1.100.0 (0ef
+03e-program: exit 0, 0s | {"lock":"5f29d35099e048ad76fa0905c8813fbe1fd9fd003749a0409cf87e0ecdbd99b4","rustc":"rustc 1.100.0 (0ef1bc386 2
+04-container-no-network: exit 0, 24s | {"lock":"5f29d35099e048ad76fa0905c8813fbe1fd9fd003749a0409cf87e0ecdbd99b4","rustc":"rustc 1.100.0 (0ef1bc386 2
+05-vendor-check: exit 0, 1s | vendor.sh: no difference: vendor/, vendor.sha256 and Cargo.lock are as a fresh vendor makes them
+06-conformance-rust-version: exit 0, 1s | conformance: 1 cases, 0 differ (0.0 s; slowest: cli:version 0.00s)
+07-latest-tag: exit 0, 0s | latest-tag: 0 finding(s) in 16 file(s) scanned
+08-modes: exit 0, 0s | 100755 1a95f0e1697393e87600db25cc41451a78c601c8 0	tools/rs/vendor.sh
+08b-tampering: exit 0, 0s | 
+08c-commit-msg: exit 0, 0s | commit-msg: 21 commit(s) checked, 0 rejected
+09a-git-status: exit 0, 0s | 
+09b-git-paths: exit 0, 0s | 
+10-guard-probe: exit 0, 2s |    decision log:    2 "rules": {"host-install": "deny"} 
+11a-clone: exit 0, 1s | 359968c1d0ef412742948e5d5a4c3688874d122d
+11b-rs-py-linux: exit 0, 13s | 70 passed, 1 skipped in 11.53s
+12-conformance-python: exit 0, 56s | conformance: 4939 cases, 0 differ (53.0 s; slowest: cli:fan-out-six-agents 0.56s, cli:fan-out-after-starts 0.5
+13-suite-py39: exit 0, 520s | ================ 10140 passed, 10 skipped in 518.75s (0:08:38) =================
+14-suite-py313: exit 0, 320s | ================ 10140 passed, 10 skipped in 319.20s (0:05:19) =================
+any line failed: 0

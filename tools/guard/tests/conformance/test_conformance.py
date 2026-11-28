@@ -6,6 +6,7 @@ the file is what the guard answers now and that neither the case root, nor the g
 started changes an answer. When the guard or its corpus changes, recording
 the file again is the only act needed: the numbers below are floors or derived from the file."""
 import ast
+import importlib.util
 import json
 import pathlib
 import sys
@@ -19,7 +20,7 @@ import conformance_runner as cr  # noqa: E402
 
 GUARD = [sys.executable, str(HERE.parent.parent / "guard.py")]
 JOBS = cr.DEFAULT_JOBS
-FLOORS = {"fixture": 1573, "shape": 28, "crash": 3, "table": 3234, "cli": 22, "knob": 42}  # the counts of 0.12.2
+FLOORS = {"fixture": 1573, "shape": 28, "crash": 3, "table": 3234, "cli": 22, "knob": 45}  # the counts of 0.12.2
 RECORD = 'python3 tools/guard/tests/conformance/conformance_runner.py record --guard "python3 tools/guard/guard.py"'
 
 # Faithfulness (scope item 5). A fixture's answer has its folder's verdict (allow = silent); a table row's `hook pre`
@@ -96,8 +97,10 @@ def test_two_false_programs_fail_the_run(cases, golden, tmp_path):
         assert set(cr.differing(golden, got)) == fails, argv
 
 
-def test_the_command_line_exit_codes(tmp_path, capsys):
+def test_the_command_line_exit_codes(tmp_path, capsys, monkeypatch):
     root = ["--root", str(tmp_path), "--only", "cli:version", "--only", "crash:"]
+    assert cr.main(["run", "--guard", " ".join(GUARD), "--root", str(tmp_path), "--only", "no-such-prefix"]) == 2
+    assert "holds no case" in capsys.readouterr().err
     assert cr.main(["run", "--guard", " ".join(GUARD), *root]) == 0
     assert " cases, 0 differ" in capsys.readouterr().out
     assert cr.main(["run", "--guard", " ".join(_program(tmp_path, "silent", "")), *root]) == 1
@@ -108,6 +111,22 @@ def test_the_command_line_exit_codes(tmp_path, capsys):
     (tmp_path / "repo" / ".git").mkdir(parents=True)
     assert cr.main(["run", "--guard", " ".join(GUARD), "--root", str(below), "--only", "cli:version"]) == 2
     assert ".git lies above the case root" in capsys.readouterr().err
+    monkeypatch.setattr(cr, "select", lambda only: [])  # record takes no --only: an empty corpus
+    monkeypatch.setattr(cr, "GOLDEN", tmp_path / "golden.jsonl")
+    assert cr.main(["record", "--guard", " ".join(GUARD)]) == 2 and not cr.GOLDEN.exists()
+    assert "holds no case" in capsys.readouterr().err
+
+
+def test_the_table_rows_are_the_rows_test_never_weaker_reads():
+    spec = importlib.util.spec_from_file_location("_conformance_never_weaker", HERE.parent / "test_never_weaker.py")
+    nw = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(nw)
+    theirs, ours = nw._table_inputs(), cc.table_rows()
+    assert [rid for rid, _ in theirs] == [row[0] for row in ours]
+    for (rid, inp), (_, event, branch, boundary, _expected) in zip(theirs, ours):
+        raw, nw_branch, nw_boundary, _rule, _extra = nw._event(inp)
+        assert (event["tool_name"], event["tool_input"], branch, boundary) == (
+            raw["tool_name"], raw["tool_input"], nw_branch, nw_boundary), rid
 
 
 def test_bytes_that_are_not_utf_8_survive_the_golden_file(tmp_path):

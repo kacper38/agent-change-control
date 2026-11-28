@@ -87,6 +87,67 @@ fixture:guard-config/copilot/ask/21-claude-agents-x-md.json | box | silent | log
 fixture:guard-config/copilot/ask/22-claude-agents-x-md.json | pre | silent | ask | #90: an agent definition
 fixture:guard-config/copilot/ask/22-claude-agents-x-md.json | rule | silent | ask | #90: an agent definition
 fixture:guard-config/copilot/ask/22-claude-agents-x-md.json | box | silent | logged | #90: an agent definition
+# 0.12.3 (item #119): a Rust toolchain call asks whatever its verb, in a box a deny (test_guard_0123.py checks these)
+test_table_forms.ROWS_B:99 | pre | silent | ask | #119: a Rust toolchain call
+test_table_forms.ROWS_B:99 | rule | silent | ask | #119: a Rust toolchain call
+test_table_forms.ROWS_B:99 | box | silent | deny | #119: a Rust toolchain call
+test_table_forms.ROWS_B:210 | pre | silent | ask | #119: a Rust toolchain call
+test_table_forms.ROWS_B:210 | rule | silent | ask | #119: a Rust toolchain call
+test_table_forms.ROWS_B:210 | box | silent | deny | #119: a Rust toolchain call
+fixture:host-install/claude/ask/111-cargo-build.json | pre | silent | ask | #119: a Rust toolchain call
+fixture:host-install/claude/ask/111-cargo-build.json | rule | silent | ask | #119: a Rust toolchain call
+fixture:host-install/claude/ask/111-cargo-build.json | box | silent | deny | #119: a Rust toolchain call
+fixture:host-install/claude/ask/112-cargo-test.json | pre | silent | ask | #119: a Rust toolchain call
+fixture:host-install/claude/ask/112-cargo-test.json | rule | silent | ask | #119: a Rust toolchain call
+fixture:host-install/claude/ask/112-cargo-test.json | box | silent | deny | #119: a Rust toolchain call
+fixture:host-install/claude/ask/113-cargo.json | pre | silent | ask | #119: a Rust toolchain call
+fixture:host-install/claude/ask/113-cargo.json | rule | silent | ask | #119: a Rust toolchain call
+fixture:host-install/claude/ask/113-cargo.json | box | silent | deny | #119: a Rust toolchain call
+fixture:host-install/claude/ask/114-cargo-version.json | pre | silent | ask | #119: a Rust toolchain call
+fixture:host-install/claude/ask/114-cargo-version.json | rule | silent | ask | #119: a Rust toolchain call
+fixture:host-install/claude/ask/114-cargo-version.json | box | silent | deny | #119: a Rust toolchain call
+fixture:host-install/claude/ask/115-cargo-1-100-0-build.json | pre | silent | ask | #119: a Rust toolchain call
+fixture:host-install/claude/ask/115-cargo-1-100-0-build.json | rule | silent | ask | #119: a Rust toolchain call
+fixture:host-install/claude/ask/115-cargo-1-100-0-build.json | box | silent | deny | #119: a Rust toolchain call
+fixture:host-install/claude/ask/116-rustc-vv.json | pre | silent | ask | #119: a Rust toolchain call
+fixture:host-install/claude/ask/116-rustc-vv.json | rule | silent | ask | #119: a Rust toolchain call
+fixture:host-install/claude/ask/116-rustc-vv.json | box | silent | deny | #119: a Rust toolchain call
+fixture:host-install/claude/ask/117-rustup-which-cargo.json | pre | silent | ask | #119: a Rust toolchain call
+fixture:host-install/claude/ask/117-rustup-which-cargo.json | rule | silent | ask | #119: a Rust toolchain call
+fixture:host-install/claude/ask/117-rustup-which-cargo.json | box | silent | deny | #119: a Rust toolchain call
+fixture:host-install/claude/ask/118-cargo-fmt-check.json | pre | silent | ask | #119: a Rust toolchain call
+fixture:host-install/claude/ask/118-cargo-fmt-check.json | rule | silent | ask | #119: a Rust toolchain call
+fixture:host-install/claude/ask/118-cargo-fmt-check.json | box | silent | deny | #119: a Rust toolchain call
+fixture:host-install/claude/ask/119-cargo-bin-cargo-build.json | pre | silent | ask | #119: a Rust toolchain call
+fixture:host-install/claude/ask/119-cargo-bin-cargo-build.json | rule | silent | ask | #119: a Rust toolchain call
+fixture:host-install/claude/ask/119-cargo-bin-cargo-build.json | box | silent | deny | #119: a Rust toolchain call
+fixture:host-install/copilot/ask/111-cargo-build.json | pre | silent | ask | #119: a Rust toolchain call
+fixture:host-install/copilot/ask/111-cargo-build.json | rule | silent | ask | #119: a Rust toolchain call
+fixture:host-install/copilot/ask/111-cargo-build.json | box | silent | deny | #119: a Rust toolchain call
+fixture:host-install/copilot/ask/112-cargo-test.json | pre | silent | ask | #119: a Rust toolchain call
+fixture:host-install/copilot/ask/112-cargo-test.json | rule | silent | ask | #119: a Rust toolchain call
+fixture:host-install/copilot/ask/112-cargo-test.json | box | silent | deny | #119: a Rust toolchain call
+fixture:host-install/copilot/ask/113-cargo.json | pre | silent | ask | #119: a Rust toolchain call
+fixture:host-install/copilot/ask/113-cargo.json | rule | silent | ask | #119: a Rust toolchain call
+fixture:host-install/copilot/ask/113-cargo.json | box | silent | deny | #119: a Rust toolchain call
+fixture:host-install/copilot/ask/114-cargo-version.json | pre | silent | ask | #119: a Rust toolchain call
+fixture:host-install/copilot/ask/114-cargo-version.json | rule | silent | ask | #119: a Rust toolchain call
+fixture:host-install/copilot/ask/114-cargo-version.json | box | silent | deny | #119: a Rust toolchain call
+fixture:host-install/copilot/ask/115-cargo-1-100-0-build.json | pre | silent | ask | #119: a Rust toolchain call
+fixture:host-install/copilot/ask/115-cargo-1-100-0-build.json | rule | silent | ask | #119: a Rust toolchain call
+fixture:host-install/copilot/ask/115-cargo-1-100-0-build.json | box | silent | deny | #119: a Rust toolchain call
+fixture:host-install/copilot/ask/116-rustc-vv.json | pre | silent | ask | #119: a Rust toolchain call
+fixture:host-install/copilot/ask/116-rustc-vv.json | rule | silent | ask | #119: a Rust toolchain call
+fixture:host-install/copilot/ask/116-rustc-vv.json | box | silent | deny | #119: a Rust toolchain call
+fixture:host-install/copilot/ask/117-rustup-which-cargo.json | pre | silent | ask | #119: a Rust toolchain call
+fixture:host-install/copilot/ask/117-rustup-which-cargo.json | rule | silent | ask | #119: a Rust toolchain call
+fixture:host-install/copilot/ask/117-rustup-which-cargo.json | box | silent | deny | #119: a Rust toolchain call
+fixture:host-install/copilot/ask/118-cargo-fmt-check.json | pre | silent | ask | #119: a Rust toolchain call
+fixture:host-install/copilot/ask/118-cargo-fmt-check.json | rule | silent | ask | #119: a Rust toolchain call
+fixture:host-install/copilot/ask/118-cargo-fmt-check.json | box | silent | deny | #119: a Rust toolchain call
+fixture:host-install/copilot/ask/119-cargo-bin-cargo-build.json | pre | silent | ask | #119: a Rust toolchain call
+fixture:host-install/copilot/ask/119-cargo-bin-cargo-build.json | rule | silent | ask | #119: a Rust toolchain call
+fixture:host-install/copilot/ask/119-cargo-bin-cargo-build.json | box | silent | deny | #119: a Rust toolchain call
 """  # noqa: E501
 
 
@@ -167,7 +228,7 @@ def test_every_0110_answer_holds(guard):
 def test_every_changed_input_is_a_workflow_call():
     rows = {row["id"]: row["in"] for row in _baseline()}
     for (rid, _which), (_old, _new, why) in _changed().items():
-        if why.startswith("#90"):  # 0.12.2: test_guard_0122.py checks these
+        if why.startswith(("#90", "#119")):  # 0.12.2, 0.12.3: test_guard_0122.py, test_guard_0123.py check these
             continue
         inp = rows[rid]
         tool = inp.get("call") or inp.get("fixture", {}).get("tool_name")

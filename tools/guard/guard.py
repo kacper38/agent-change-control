@@ -37,7 +37,7 @@ import time
 from collections.abc import Mapping
 from typing import Callable, Optional
 
-VERSION = "0.12.2"
+VERSION = "0.12.3"
 
 # ----------------------------------------------------------------------------
 # Harness normalization
@@ -4053,6 +4053,12 @@ _HI_SELF_FETCH: dict = {"npx": _w("--no-install --no --offline"), "pnpx": _HI_NO
                         "uvx": _w("--offline")}
 _HI_PROBES = _w("--version -v -V --help -h")
 _HI_HELP = _w("--help -h")
+# 0.12.3 (item #119): a call of the Rust toolchain asks whatever its verb, a probe too: the rustup proxy may download
+# a toolchain on any call and cargo without --offline crates; tools/rs/build.sh is the way that needs no answer
+_HI_RUST = _w("cargo rustup rustc")
+_HI_CARGO_TOOL_RE = re.compile(r"^cargo-[a-z0-9][a-z0-9_-]*$")  # a cargo subcommand's own program: cargo-clippy
+_HI_RUST_WHAT = ("`{}` may download a toolchain or crates; use tools/rs/build.sh build|test|clippy|fmt, which needs "
+                 "no answer, and a container for everything else")
 _HI_SHELLS = _w("sh bash zsh dash ksh")
 _HI_DOWNLOADERS = _w("curl wget")
 _HI_SHELL_WORDS = _w("! { then do else elif if while until time")
@@ -4085,8 +4091,31 @@ def _hi_key(name: str) -> Optional[str]:
     return name if name in _HI_TABLE or name in _HI_SELF_FETCH or name in _HI_PAIRS_ONLY else None
 
 
+def _hi_rust(name: str) -> bool:
+    return name in _HI_RUST or bool(_HI_CARGO_TOOL_RE.match(name))
+
+
+def _hi_at_command(seg: list[str], real: list[str]) -> bool:
+    """The head the wrapper scan reached stands where the guard's reader reads a command word: `sudo cargo build`
+    yes, `sudo grep rustc f` no (0.12.3, for the Rust asks only). A line too long to read counts as one."""
+    try:
+        return len(seg) - len(real) in command_word_indexes(seg)
+    except CommandNotRead:
+        return True
+
+
+def _hi_rust_what(head: str, args: list[str]) -> str:
+    """The ask of a Rust toolchain call (0.12.3): its head, a `+<toolchain>` in front, and its verb: the first word
+    before `--` that is no option, else a first option (`cargo --version`)."""
+    shown = [head, args[0]] if args[:1] and args[0].startswith("+") else [head]
+    rest = args[len(shown) - 1 :]
+    words = rest[: rest.index("--")] if "--" in rest else rest
+    verb = next((t for t in words if not t.startswith("-")), words[0] if words else None)
+    return _HI_RUST_WHAT.format(" ".join(shown + ([verb] if verb else [])))
+
+
 def _hi_startable(name: str) -> bool:
-    return name in _HI_SHELLS or bool(_PYTHON_RE.match(name)) or _hi_key(name) is not None
+    return name in _HI_SHELLS or bool(_PYTHON_RE.match(name)) or _hi_key(name) is not None or _hi_rust(name)
 
 
 def _hi_sub_end(text: str, i: int) -> int:
@@ -4395,7 +4424,7 @@ def _hi_judge(toks: list[str], depth: int) -> Optional[str]:
     """What one simple command would install or fetch-and-run on the host, or None."""
     if depth > _HI_MAX_DEPTH:
         return _HI_NOT_READ if toks else None
-    toks = _hi_real(toks)
+    seg, toks = toks, _hi_real(toks)
     if not toks:
         return None
     head = os.path.basename(toks[0])
@@ -4408,8 +4437,9 @@ def _hi_judge(toks: list[str], depth: int) -> Optional[str]:
     if _PYTHON_RE.match(head):
         return _hi_python(args, depth)
     key = _hi_key(head)
-    if key is None:
-        return None  # not a tool of the table: never inspected past its head (the container route)
+    rust = _hi_rust(head) and _hi_at_command(seg, toks)  # 0.12.3: a Rust head asks whatever follows it
+    if key is None:  # not a tool of the table: never inspected past its head (the container route)
+        return _hi_rust_what(head, args) if rust else None  # rustc, a cargo-<tool>
     if key in _HI_SELF_FETCH:
         if _hi_options_only(args) and _HI_PROBES & set(args):
             return None  # `npx --version`: a version or help probe
@@ -4419,7 +4449,8 @@ def _hi_judge(toks: list[str], depth: int) -> Optional[str]:
     pair = _hi_pair(head, key, args)
     if pair or key in _HI_PAIRS_ONLY:
         return pair  # az, gh: the pairs only, nothing else of the command is read
-    return _hi_walk(head, key, args, depth)
+    found = _hi_walk(head, key, args, depth)  # 0.12.3: cargo and rustup keep the asks of their table, and ask anyway
+    return found or (_hi_rust_what(head, args) if rust else None)
 
 
 def _hi_commands(cmds: list[tuple[str, list[str]]], depth: int) -> Optional[str]:
@@ -5855,15 +5886,16 @@ _FOLD_NAMES = frozenset(
         _OTHER_LLM_CLIS, _HI_TABLE, _HI_PAIRS, _HI_PAIRS_ONLY, _HI_BARE, _HI_SELF_FETCH, _HI_SHELLS, _HI_DOWNLOADERS,
         _HI_WRAPPERS, _HI_REMOTE, _NC_SHELLS, _NC_WRAPPERS, _NC_SUB_WRAPPERS, _NC_OPTION_RUNNERS, _NC_SCRIPT_OPTIONS,
         _NC_FD, _NC_ELSEWHERE, _NC_SCRIPT_WORDS, _NC_STDIN_SHELLS, _NC_AFTER_OPTION, _GNU_G_NAMES, _SECRET_STORES,
-        _NAMES_IN_CODE, _CLOUD_CLIS,
+        _NAMES_IN_CODE, _CLOUD_CLIS, _HI_RUST,
     ) for k in table if k == k.lower()
 )
 _FOLD_RUN_RE = re.compile(r"[^\s;|&()<>`]+")  # a candidate: a run of characters between the shell's separators
 
 
 def _known_name(name: str) -> bool:
-    """A tool name the rules compare with, or a form _PIP_RE and _PYTHON_RE accept (`pip3.12`, `python3`)."""
-    return name in _FOLD_NAMES or bool(_PIP_RE.match(name) or _PYTHON_RE.match(name))
+    """A tool name the rules compare with, or a form _PIP_RE, _PYTHON_RE or _HI_CARGO_TOOL_RE accepts (`pip3.12`,
+    `python3`, `cargo-clippy`)."""
+    return name in _FOLD_NAMES or bool(_PIP_RE.match(name) or _PYTHON_RE.match(name) or _HI_CARGO_TOOL_RE.match(name))
 
 
 def fold_names(text: str) -> str:

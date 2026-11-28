@@ -138,6 +138,19 @@ fixture:guard-config/copilot/allow/02-claude-agents-x-md.json | pre | silent | a
 fixture:guard-config/copilot/allow/02-claude-agents-x-md.json | rule | silent | ask | #90
 fixture:guard-config/copilot/allow/06-claude-agents-x-md.json | pre | silent | ask | #90
 fixture:guard-config/copilot/allow/06-claude-agents-x-md.json | rule | silent | ask | #90
+# 0.12.3 (item #119): a call of cargo, rustup, rustc or a cargo-<tool> asks whatever its verb (host-install)
+test_table_forms.ROWS_B:99 | pre | silent | ask | #119
+test_table_forms.ROWS_B:99 | rule | silent | ask | #119
+test_table_forms.ROWS_B:210 | pre | silent | ask | #119
+test_table_forms.ROWS_B:210 | rule | silent | ask | #119
+fixture:host-install/claude/allow/26-cargo-build.json | pre | silent | ask | #119
+fixture:host-install/claude/allow/26-cargo-build.json | rule | silent | ask | #119
+fixture:host-install/claude/allow/27-cargo-test.json | pre | silent | ask | #119
+fixture:host-install/claude/allow/27-cargo-test.json | rule | silent | ask | #119
+fixture:host-install/copilot/allow/26-cargo-build.json | pre | silent | ask | #119
+fixture:host-install/copilot/allow/26-cargo-build.json | rule | silent | ask | #119
+fixture:host-install/copilot/allow/27-cargo-test.json | pre | silent | ask | #119
+fixture:host-install/copilot/allow/27-cargo-test.json | rule | silent | ask | #119
 """  # noqa: E501
 
 

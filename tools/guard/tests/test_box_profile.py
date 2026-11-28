@@ -105,6 +105,15 @@ def _agent_definition(inp: dict) -> bool:
     return inp.get("rule") == "guard-config" and "/.claude/agents/" in "/" + path.lower()
 
 
+def _rust_call(row: dict) -> bool:
+    """0.12.3 (item #119): a baseline row the baseline had silent whose command's first word is cargo, rustup, rustc
+    or a cargo-<tool> by its base name asks now (host-install); test_guard_0120.py lists the ones that change."""
+    raw = row["in"].get("fixture", {}).get("tool_input") or {}
+    words = str(row["in"].get("command") or raw.get("command") or "").split()
+    head = os.path.basename(words[0]) if words else ""
+    return row["pre"] == "silent" and (head in ("cargo", "rustup", "rustc") or head.startswith("cargo-"))
+
+
 def _event(inp: dict) -> tuple:
     """(raw event, branch, boundary, rule, extra config): test_never_weaker's reading, and a tool row of 0.10.0."""
     if "call" in inp:
@@ -172,7 +181,7 @@ def test_the_baseline_covers_the_corpus_of_090_and_the_tables_of_0100():
 def _differences(guard, facts) -> list:
     out = []
     for row in _baseline():
-        if _workflow_call(row["in"]) or _agent_definition(row["in"]):
+        if _workflow_call(row["in"]) or _agent_definition(row["in"]) or _rust_call(row):
             continue
         pre, rule = answers(guard, row["in"], facts)
         if (pre, rule) != (row["pre"], row["rule"]):
@@ -204,7 +213,7 @@ def test_in_a_box_no_deny_changes_and_no_ask_remains(guard):
     profile (criterion 2): it answers as 0.10.0, its asks stay asks."""
     bad = []
     for row in _baseline():
-        if _workflow_call(row["in"]) or _agent_definition(row["in"]):
+        if _workflow_call(row["in"]) or _agent_definition(row["in"]) or _rust_call(row):
             continue
         pre, _rule = answers(guard, row["in"], VALID)
         allowed = {"deny": ("deny",), "ask": ("deny", "logged"), "silent": ("silent",)}[row["pre"]]

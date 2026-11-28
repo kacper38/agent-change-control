@@ -11,11 +11,12 @@ answers of a copy elsewhere, from another case root, so one equality covers the 
   conformance_runner.py list [--only PREFIX]...
 
 A case's arguments are appended to the command line; the event goes on standard input. Compared per call: exit
-code, stdout and stderr; per case: every file under its telemetry folder, and every file the calls left or changed
-under repo/, home/ and claude-config/ (`other_files`, left out when empty). Taken out first: the case folder's path
+code, stdout and stderr; per case: every file under its telemetry folder, and every file the calls left, changed
+or removed under repo/, home/ and claude-config/ (`other_files`, left out when empty; a removed file as null, a
+symbolic link as {"link": its target}). Taken out first: the case folder's path
 (`<CASE>`), in a JSON log line the value of `ts` when it has the guard's form (YYYY-MM-DDTHH:MM:SSZ) and the member
-`build` whole (the Python guard writes none), and the time stamp in a capture file's name. A selection of no case
-exits 2.
+`build` whole (the Python guard writes none), and the time stamp in a capture file's name. A selection of no case,
+or an --only prefix that matches none, exits 2.
 Exit codes: 0 every case matches (record: written); 1 a case differs; 2 the run cannot start (usage, a git or
 Claude folder above the case root, a listener on the fan-out rule's llama port, a program that cannot start).
 Standard library only, Python 3.9 and later.
@@ -146,9 +147,15 @@ def telemetry(case_dir: pathlib.Path) -> list:
 
 
 def _others(case_dir: pathlib.Path) -> dict:
-    """{name: bytes} of the files under repo/, home/ and claude-config/."""
-    return {p.relative_to(case_dir).as_posix(): p.read_bytes() for sub in ("repo", "home", "claude-config")
-            for p in sorted((case_dir / sub).rglob("*")) if p.is_file()}
+    """{name: content} under repo/, home/ and claude-config/, the case path taken out; a link as {"link": target}."""
+    here, out = str(case_dir), {}
+    for p in (p for sub in ("repo", "home", "claude-config") for p in (case_dir / sub).rglob("*")):
+        name = p.relative_to(case_dir).as_posix()
+        if p.is_symlink():  # by its target, dangling or not
+            out[name] = {"link": os.readlink(p).replace(here, "<CASE>")}
+        elif p.is_file():
+            out[name] = _text(p.read_bytes().replace(here.encode(), b"<CASE>"))
+    return out
 
 
 def run_case(argv: list[str], case: "cases_mod.Case", case_dir: pathlib.Path) -> dict:
@@ -169,8 +176,9 @@ def run_case(argv: list[str], case: "cases_mod.Case", case_dir: pathlib.Path) ->
         out, err = (b.replace(str(case_dir).encode(), b"<CASE>") for b in (out, err))
         calls.append({"args": call.args, "exit": code, "stdout": _text(out), "stderr": _text(err)})
     answer = {"id": case.id, "calls": calls, "files": telemetry(case_dir)}
-    others = [[name, _text(data.replace(str(case_dir).encode(), b"<CASE>"))]
-              for name, data in _others(case_dir).items() if prepared.get(name) != data]
+    after = _others(case_dir)  # a prepared file that is gone shows as None (null); no prepared value is None
+    others = [[name, after.get(name)] for name in sorted(set(prepared) | set(after))
+              if prepared.get(name) != after.get(name)]
     if others:  # left out when empty: a guard that writes only telemetry keeps its recorded lines
         answer["other_files"] = others
     return answer
@@ -224,9 +232,9 @@ def describe(case_id: str, expected: Optional[dict], got: Optional[dict]) -> str
         e_list, g_list = expected.get(key, []), got.get(key, [])
         e_files, g_files, before = dict(map(tuple, e_list)), dict(map(tuple, g_list)), len(lines)
         for name in sorted(set(e_files) | set(g_files)):
-            if e_files.get(name) != g_files.get(name):
-                lines += [f"  {key} {name}:", f"    expected {json.dumps(e_files.get(name))}",
-                          f"    got      {json.dumps(g_files.get(name))}"]
+            e, g = (json.dumps(f[name]) if name in f else "(no entry)" for f in (e_files, g_files))
+            if e != g:  # null is a file that is gone, {"link": ...} a symbolic link
+                lines += [f"  {key} {name}:", f"    expected {e}", f"    got      {g}"]
         if e_list != g_list and len(lines) == before:
             lines.append(f"  {key}: expected {e_list!r}, got {g_list!r}")
     return "\n".join(lines)
@@ -261,8 +269,10 @@ def main(argv: Optional[list[str]] = None) -> int:
     if args.jobs < 1:
         ap.error("--jobs must be at least 1")
     cases = select(args.only)
-    if not cases and args.command != "list":
-        print(f"conformance: cannot run: the selection {args.only} holds no case", file=sys.stderr)
+    unmatched = [p for p in args.only or [] if not any(c.id.startswith(p) for c in cases)]
+    if args.command != "list" and (unmatched or not cases):
+        why = f"no case starts with {', '.join(map(repr, unmatched))}" if unmatched else "the selection holds no case"
+        print(f"conformance: cannot run: {why}", file=sys.stderr)
         return 2
     if args.command == "list":
         for case in cases:

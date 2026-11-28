@@ -204,6 +204,8 @@ KNOBS = {
     "host-install-off-client": (("pip",), {"KZ_HOST_INSTALL": "off"}, {"boundary": "client"}, None, "feat/x"),
     "host-install-unknown": (("pip",), {"KZ_HOST_INSTALL": "sometimes"}, {}, None, "feat/x"),
     # without the variable, guard.json decides; never absent with no host_install, which is `auto` (machine-dependent)
+    # config-ask cannot tell a program that reads `host_install: ask` from one that ignores the key on a host, where
+    # `auto` asks too; it can in a container, where `auto` is silent. config-off tells the two apart everywhere.
     "host-install-config-ask": (("pip",), {"KZ_HOST_INSTALL": None}, {"host_install": "ask"}, None, "feat/x"),
     "host-install-config-off": (("pip", "rm"), {"KZ_HOST_INSTALL": None}, {"host_install": "off"}, None, "feat/x"),
     "protected-env-on-release": (("commit", "md"), {"KZ_PROTECTED_BRANCHES": "release, hotfix"}, {}, None, "release"),

@@ -10,3 +10,7 @@ uv.lock
 # written by `install.sh --into .`; meaningful in task repos, noise in the kit's own repo
 .claude/kit-version
 .claude/kit-manifest.sha256
+# tools/rs/build.sh: cargo's target folder, the built program and cargo's home (all inside the clone)
+tools/rs/target/
+tools/rs/bin/
+tools/rs/.cargo-home/

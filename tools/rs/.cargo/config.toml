@@ -1,0 +1,9 @@
+# Crates come only from the committed vendor/ folder (made by vendor.sh); cargo never goes to the network.
+[source.crates-io]
+replace-with = "vendored-sources"
+
+[source.vendored-sources]
+directory = "vendor"
+
+[net]
+offline = true

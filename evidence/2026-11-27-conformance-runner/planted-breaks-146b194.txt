@@ -1,0 +1,26 @@
+head db3741f184ca694fc8ba8bc672164c45beb4a297
+the conformance folder last changed in 146b1946e36b6c6ec4b4ac71d718c0d826fa86f7
+python 3.13.13
+a rule stays silent: 22 of 36 differ, exit 1 (expected 1) | cases run: fixture:secret-write/
+an ask turned into a deny: 77 of 131 differ, exit 1 (expected 1) | cases run: fixture:delete-guard/claude/
+a changed reason text: 154 of 262 differ, exit 1 (expected 1) | cases run: fixture:delete-guard/
+a wrong exit code on deny: 42 of 82 differ, exit 1 (expected 1) | cases run: fixture:git-guard/
+a crash swallowed into exit 0: 4 of 4 differ, exit 1 (expected 1) | cases run: crash: cli:unknown-rule
+a field dropped from the decision log: 5 of 5 differ, exit 1 (expected 1) | cases run: knob:cloud
+a lost stderr line on deny: 42 of 82 differ, exit 1 (expected 1) | cases run: fixture:git-guard/
+a changed spacing in the JSON answer: 20 of 26 differ, exit 1 (expected 1) | cases run: fixture:egress-guard/claude/
+a changed key order in the JSON answer: 20 of 26 differ, exit 1 (expected 1) | cases run: fixture:egress-guard/claude/
+a rule left out of hook pre: 39 of 66 differ, exit 1 (expected 1) | cases run: test_bypass_forms.FILES:
+a skipped line no longer written: 8 of 45 differ, exit 1 (expected 1) | cases run: knob:
+a changed key order in the decision log: 6 of 6 differ, exit 1 (expected 1) | cases run: knob:boundary-
+the fan-out threshold moved: 3 of 3 differ, exit 1 (expected 1) | cases run: cli:fan-out
+no `ran` line after an asked call: 2 of 4 differ, exit 1 (expected 1) | cases run: cli:post
+a Copilot event judged through the claude wrapper: 1 of 2 differ, exit 1 (expected 1) | cases run: cli:copilot
+`ts` left out of the decision log: 41 of 45 differ, exit 1 (expected 1) | cases run: knob:
+a changed indent of a capture file: 2 of 2 differ, exit 1 (expected 1) | cases run: cli:capture
+`ts` written as an epoch number: 41 of 45 differ, exit 1 (expected 1) | cases run: knob:
+a file left in the working folder: 4 of 4 differ, exit 1 (expected 1) | cases run: cli:version crash:
+a prepared file removed: 1 of 1 differ, exit 1 (expected 1) | cases run: cli:version
+a dangling link left in the working folder: 1 of 1 differ, exit 1 (expected 1) | cases run: cli:version
+no break: `build` added to each log line: 0 of 49 differ, exit 0 (expected 0) | cases run: knob: cli:post
+22 rows, 0 with another exit code than expected

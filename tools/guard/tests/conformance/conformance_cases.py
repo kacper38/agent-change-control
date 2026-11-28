@@ -37,7 +37,7 @@ FILE_INPUT = {
 class Call:
     args: list[str]  # appended to the program's command line
     stdin: bytes = b""  # REPO stands for the case's repo/ folder
-    env: dict[str, str] = field(default_factory=dict)  # on top of the runner's environment
+    env: dict[str, Optional[str]] = field(default_factory=dict)  # on top of the runner's; None takes one out
 
 
 @dataclass
@@ -203,6 +203,9 @@ KNOBS = {
     "host-install-off": (("pip", "rm"), {"KZ_HOST_INSTALL": "off"}, {}, None, "feat/x"),
     "host-install-off-client": (("pip",), {"KZ_HOST_INSTALL": "off"}, {"boundary": "client"}, None, "feat/x"),
     "host-install-unknown": (("pip",), {"KZ_HOST_INSTALL": "sometimes"}, {}, None, "feat/x"),
+    # without the variable, guard.json decides; never absent with no host_install, which is `auto` (machine-dependent)
+    "host-install-config-ask": (("pip",), {"KZ_HOST_INSTALL": None}, {"host_install": "ask"}, None, "feat/x"),
+    "host-install-config-off": (("pip", "rm"), {"KZ_HOST_INSTALL": None}, {"host_install": "off"}, None, "feat/x"),
     "protected-env-on-release": (("commit", "md"), {"KZ_PROTECTED_BRANCHES": "release, hotfix"}, {}, None, "release"),
     "protected-env-on-main": (("commit",), {"KZ_PROTECTED_BRANCHES": "release"}, {}, None, "main"),
     "protected-config-none": (("commit",), {}, {"protected_branches": []}, None, "main"),

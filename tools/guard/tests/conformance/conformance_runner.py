@@ -11,9 +11,11 @@ answers of a copy elsewhere, from another case root, so one equality covers the 
   conformance_runner.py list [--only PREFIX]...
 
 A case's arguments are appended to the command line; the event goes on standard input. Compared per call: exit
-code, stdout and stderr; per case: every file under its telemetry folder. Taken out first: the case folder's path
-(`<CASE>`), in a JSON log line the value of `ts` and the member `build` whole (the Python guard writes none),
-and the time stamp in a capture file's name.
+code, stdout and stderr; per case: every file under its telemetry folder, and every file the calls left or changed
+under repo/, home/ and claude-config/ (`other_files`, left out when empty). Taken out first: the case folder's path
+(`<CASE>`), in a JSON log line the value of `ts` when it has the guard's form (YYYY-MM-DDTHH:MM:SSZ) and the member
+`build` whole (the Python guard writes none), and the time stamp in a capture file's name. A selection of no case
+exits 2.
 Exit codes: 0 every case matches (record: written); 1 a case differs; 2 the run cannot start (usage, a git or
 Claude folder above the case root, a listener on the fan-out rule's llama port, a program that cannot start).
 Standard library only, Python 3.9 and later.
@@ -46,7 +48,7 @@ CALL_TIMEOUT_S = 30  # the guard answers within its 3.5 s hook budget; a hung pr
 LLAMA_PORT = 8012  # guard.py rule_fan_out adds a note to its ask when 127.0.0.1:8012 accepts a connection
 STAMP_RE = re.compile(r"-\d{8}T\d{6,}(\.json)$")  # guard.py capture(): <event>-<tool>-<UTC stamp>.json
 _VALUE = r'(?:"(?:[^"\\]|\\.)*"|[-+.0-9eE]+|true|false|null)'
-TS_RE = re.compile(r'("ts"\s*:\s*)' + _VALUE)  # the value goes, the key keeps its place
+TS_RE = re.compile(r'("ts"\s*:\s*)"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ"')  # only that form; the key stays
 BUILD_AFTER_RE = re.compile(r'\s*,\s*"build"\s*:\s*' + _VALUE)  # a member after another: its comma goes too
 BUILD_FIRST_RE = re.compile(r'(\{\s*)"build"\s*:\s*' + _VALUE + r'(\s*,\s*)?')  # the first or only member
 
@@ -73,7 +75,7 @@ def check_port() -> None:
     raise CannotRun(f"127.0.0.1:{LLAMA_PORT} accepts connections: the fan-out ask would name it; stop it first")
 
 
-def call_env(case_dir: pathlib.Path, extra: dict[str, str]) -> dict[str, str]:
+def call_env(case_dir: pathlib.Path, extra: dict[str, Optional[str]]) -> dict[str, str]:
     """The environment of a call, built from nothing: nothing of the runner's own reaches the program but PATH."""
     env = {
         "PATH": os.environ.get("PATH", os.defpath),  # git and the program's interpreter are found on it
@@ -86,8 +88,13 @@ def call_env(case_dir: pathlib.Path, extra: dict[str, str]) -> dict[str, str]:
         "GIT_CONFIG_GLOBAL": os.devnull,
         "LC_ALL": "C",
         "PYTHONUTF8": "1",  # the same stdio encoding on macOS and Linux, whatever the locale
+        "PYTHONDONTWRITEBYTECODE": "1",  # the interpreter writes nothing (Apple's 3.9 keeps bytecode under HOME)
     }
-    env.update(extra)
+    for name, value in extra.items():  # a value of None takes the variable out
+        if value is None:
+            env.pop(name, None)
+        else:
+            env[name] = value
     return env
 
 
@@ -138,8 +145,15 @@ def telemetry(case_dir: pathlib.Path) -> list:
     return out
 
 
+def _others(case_dir: pathlib.Path) -> dict:
+    """{name: bytes} of the files under repo/, home/ and claude-config/."""
+    return {p.relative_to(case_dir).as_posix(): p.read_bytes() for sub in ("repo", "home", "claude-config")
+            for p in sorted((case_dir / sub).rglob("*")) if p.is_file()}
+
+
 def run_case(argv: list[str], case: "cases_mod.Case", case_dir: pathlib.Path) -> dict:
     prepare(case, case_dir)
+    prepared = _others(case_dir)
     repo = str(case_dir / "repo")
     mark, here = cases_mod.REPO.encode(), json.dumps(repo)[1:-1].encode()
     calls = []
@@ -154,7 +168,12 @@ def run_case(argv: list[str], case: "cases_mod.Case", case_dir: pathlib.Path) ->
             raise CannotRun(f"{shlex.join(argv)}: {exc}") from exc
         out, err = (b.replace(str(case_dir).encode(), b"<CASE>") for b in (out, err))
         calls.append({"args": call.args, "exit": code, "stdout": _text(out), "stderr": _text(err)})
-    return {"id": case.id, "calls": calls, "files": telemetry(case_dir)}
+    answer = {"id": case.id, "calls": calls, "files": telemetry(case_dir)}
+    others = [[name, _text(data.replace(str(case_dir).encode(), b"<CASE>"))]
+              for name, data in _others(case_dir).items() if prepared.get(name) != data]
+    if others:  # left out when empty: a guard that writes only telemetry keeps its recorded lines
+        answer["other_files"] = others
+    return answer
 
 
 def run_cases(cases: list, argv: list[str], root: pathlib.Path, jobs: int, times: Optional[dict] = None) -> dict:
@@ -201,14 +220,15 @@ def describe(case_id: str, expected: Optional[dict], got: Optional[dict]) -> str
             if e.get(key) != g.get(key):
                 lines += [f"  call {n + 1} {key}:", f"    expected {json.dumps(e.get(key))}",
                           f"    got      {json.dumps(g.get(key))}"]
-    e_files, g_files = dict(map(tuple, expected["files"])), dict(map(tuple, got["files"]))
-    if expected["files"] != got["files"]:
+    for key in ("files", "other_files"):
+        e_list, g_list = expected.get(key, []), got.get(key, [])
+        e_files, g_files, before = dict(map(tuple, e_list)), dict(map(tuple, g_list)), len(lines)
         for name in sorted(set(e_files) | set(g_files)):
             if e_files.get(name) != g_files.get(name):
-                lines += [f"  file {name}:", f"    expected {json.dumps(e_files.get(name))}",
+                lines += [f"  {key} {name}:", f"    expected {json.dumps(e_files.get(name))}",
                           f"    got      {json.dumps(g_files.get(name))}"]
-        if lines[-1] == f"{case_id}:":
-            lines.append(f"  files: expected {expected['files']!r}, got {got['files']!r}")
+        if e_list != g_list and len(lines) == before:
+            lines.append(f"  {key}: expected {e_list!r}, got {g_list!r}")
     return "\n".join(lines)
 
 
@@ -241,6 +261,9 @@ def main(argv: Optional[list[str]] = None) -> int:
     if args.jobs < 1:
         ap.error("--jobs must be at least 1")
     cases = select(args.only)
+    if not cases and args.command != "list":
+        print(f"conformance: cannot run: the selection {args.only} holds no case", file=sys.stderr)
+        return 2
     if args.command == "list":
         for case in cases:
             print(case.id)

@@ -1,6 +1,6 @@
 #!/bin/sh
 # The done evidence of the brief for item #116, re-run by the orchestrating session at the worker's final head.
-# usage: sh done-evidence-116.sh <worktree> <output file>
+# usage: sh done-evidence.sh <worktree> <output file>
 W=$1
 OUT=$2
 : > "$OUT"

@@ -6,6 +6,7 @@ the file is what the guard answers now and that neither the case root, nor the g
 started changes an answer. When the guard or its corpus changes, recording
 the file again is the only act needed: the numbers below are floors or derived from the file."""
 import ast
+import collections
 import importlib.util
 import json
 import pathlib
@@ -22,6 +23,13 @@ GUARD = [sys.executable, str(HERE.parent.parent / "guard.py")]
 JOBS = cr.DEFAULT_JOBS
 FLOORS = {"fixture": 1573, "shape": 28, "crash": 3, "table": 3234, "cli": 22, "knob": 45}  # the counts of 0.12.2
 RECORD = 'python3 tools/guard/tests/conformance/conformance_runner.py record --guard "python3 tools/guard/guard.py"'
+# the verdict words each table module's own reader takes, with the text of that module that says so
+WORDS = {
+    "test_table_forms": ({"silent", "ask", "deny"}, 'or ("silent",))[0] == expected'),
+    "test_bypass_forms": ({"silent", "ask", "deny"}, 'or ("silent",))[0] == expected'),
+    "test_deploy_ask": ({"ask", "none"}, "Format: <rule> <ask|none> <command>"),
+}
+WORD_FLOORS = {"ask": 1741, "deny": 585}  # the table rows that expect each word at 0.12.2
 
 # Faithfulness (scope item 5). A fixture's answer has its folder's verdict (allow = silent); a table row's `hook pre`
 # answer is at least as strict as the row's own word. Every difference: id | source's word | answer | reason. An
@@ -99,8 +107,10 @@ def test_two_false_programs_fail_the_run(cases, golden, tmp_path):
 
 def test_the_command_line_exit_codes(tmp_path, capsys, monkeypatch):
     root = ["--root", str(tmp_path), "--only", "cli:version", "--only", "crash:"]
-    assert cr.main(["run", "--guard", " ".join(GUARD), "--root", str(tmp_path), "--only", "no-such-prefix"]) == 2
-    assert "holds no case" in capsys.readouterr().err
+    for only in (["no-such-prefix"], ["cli:version", "crash-typo"]):  # each prefix must match a case
+        assert cr.main(["run", "--guard", " ".join(GUARD), "--root", str(tmp_path), *(
+            a for prefix in only for a in ("--only", prefix))]) == 2
+        assert f"no case starts with '{only[-1]}'" in capsys.readouterr().err
     assert cr.main(["run", "--guard", " ".join(GUARD), *root]) == 0
     assert " cases, 0 differ" in capsys.readouterr().out
     assert cr.main(["run", "--guard", " ".join(_program(tmp_path, "silent", "")), *root]) == 1
@@ -118,6 +128,10 @@ def test_the_command_line_exit_codes(tmp_path, capsys, monkeypatch):
 
 
 def test_the_table_rows_are_the_rows_test_never_weaker_reads():
+    """The same ids in the same order, and per row the same tool and input, branch and boundary. The rule column is
+    not compared: a table case runs `hook pre`, which judges by every rule, and does not use it. test_never_weaker.py
+    throws the verdict word away, so there is no second reader of it: each row's word must be one its own module
+    uses (WORDS), and the rows that expect ask and deny may not fall below their counts at 0.12.2."""
     spec = importlib.util.spec_from_file_location("_conformance_never_weaker", HERE.parent / "test_never_weaker.py")
     nw = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(nw)
@@ -127,6 +141,11 @@ def test_the_table_rows_are_the_rows_test_never_weaker_reads():
         raw, nw_branch, nw_boundary, _rule, _extra = nw._event(inp)
         assert (event["tool_name"], event["tool_input"], branch, boundary) == (
             raw["tool_name"], raw["tool_input"], nw_branch, nw_boundary), rid
+    for module, (_words, says) in WORDS.items():
+        assert says in (HERE.parent / f"{module}.py").read_text(encoding="utf-8"), module
+    assert [row[0] for row in ours if row[4] not in WORDS[row[0].split(".")[0]][0]] == []
+    counts = collections.Counter(row[4] for row in ours)
+    assert all(counts[word] >= floor for word, floor in WORD_FLOORS.items()), dict(counts)
 
 
 def test_bytes_that_are_not_utf_8_survive_the_golden_file(tmp_path):

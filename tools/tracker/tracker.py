@@ -439,7 +439,17 @@ class GitHubBackend(Backend):
 
     def whoami(self) -> str:
         if self._login is None:
-            self._login = self._run(["api", "user", "--jq", ".login"]).strip()
+            try:
+                self._login = self._run(["api", "user", "--jq", ".login"]).strip()
+            except TrackerError as exc:
+                if "(HTTP 403)" not in str(exc):  # only a refusal: an installation token may not read `/user` (#106)
+                    raise
+                login = self._run(["api", "graphql", "-f", "query=query{viewer{login}}",
+                                   "--jq", ".data.viewer.login"]).strip()
+                if not login:
+                    raise TrackerError("gh gave no login: `/user` was refused and GraphQL `viewer.login` is empty") \
+                        from exc
+                self._login = login
         return self._login
 
     @staticmethod

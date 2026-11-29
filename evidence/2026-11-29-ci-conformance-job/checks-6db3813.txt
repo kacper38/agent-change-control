@@ -1,0 +1,26 @@
+checks.sh sha256 5f2df5c8967d41e3223fc502db5a70715f89ba89842d808071d141d9251f9ff9
+head 6db38137f134121930879f7d6a18ab16b3bab251 (docs(rules): name the conformance job beside the test jobs)
+clean: yes
+uname Darwin arm64
+
+== ruff (Python 3.13)
+ruff 0.17.3
+All checks passed!
+
+== actionlint
+1.7.12
+no finding
+
+== Python 3.9: 3.9.6 pytest 8.4.2
+collected, one full run:           10162 tests collected in 1.47s
+collected, test (--ignore=tools/guard/tests/conformance): 10128 tests collected in 1.45s
+collected, conformance (tools/guard/tests/conformance):   34 tests collected in 0.02s
+run, test job's call:        10118 passed, 10 skipped in 256.15s (0:04:16)
+run, conformance job's call: 34 passed in 144.36s (0:02:24)
+
+== Python 3.13: 3.13.13 pytest 9.2.0
+collected, one full run:           10162 tests collected in 1.17s
+collected, test (--ignore=tools/guard/tests/conformance): 10128 tests collected in 1.19s
+collected, conformance (tools/guard/tests/conformance):   34 tests collected in 0.02s
+run, test job's call:        10118 passed, 10 skipped in 191.12s (0:03:11)
+run, conformance job's call: 34 passed in 78.05s (0:01:18)

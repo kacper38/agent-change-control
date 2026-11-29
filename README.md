@@ -284,7 +284,11 @@ variables (`KZ_TRACKER_REPO`, `KZ_TRACKER_AREA`, `KZ_TRACKER_ADO_MODE`,
   cargo without `--offline` may download crates. In this repository
   `tools/rs/build.sh` is the way that needs no answer. An installer called
   by its own name (`rustup-init`, `cargo-install`, `cargo-binstall`,
-  `cargo-add`) is an install, as `cargo install` is. `host_install` holds
+  `cargo-add`) is an install, as `cargo install` is; a lone help or version
+  probe of one of them (`rustup-init --help`) stays a Rust call, as
+  `cargo install --help` is. The list is these four names: any other
+  `cargo-<tool>` is a Rust call, one that installs (`cargo-quickinstall`)
+  too. `host_install` holds
   for these rows as for the rule's others. In a box a Rust call runs and is
   logged; an install stays a deny there, and an install anywhere in a
   command line wins over a Rust call in it. A repository that builds its own

@@ -25,7 +25,9 @@ Verbs
   owner done N [N ...] [--waive I "reason"]... | --accept-all
                                          review -> done after the closing protocol; closes the issue; every item
                                          is checked first; --waive with one number only; --accept-all prints
-                                         each item, asks once and ticks every unchecked box
+                                         each item, asks once and ticks every unchecked box; a bot's merge passes
+                                         on GitHub only, for the head the owner approved before the merge: a
+                                         comment `/approve <40-hex SHA>` or an approving review of that head
   delegate ready N [N ...] --word TEXT   `owner ready` for a session (CLAUDE_CODE_SESSION_ID set, no box marker,
                                          KZ_BOUNDARY unset or own) where .claude/guard.json on the default branch
                                          says "boundary": "own" and "owner_verbs": "delegated"; TEXT = the owner's
@@ -56,7 +58,7 @@ import subprocess
 import sys
 from typing import Optional
 
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 BOX_MARKER = "/etc/agent-box/box.json"  # tools/box/marker.py: root-owned, 0444, written once by the box's entrypoint
 _SEAT_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}")  # marker.py's plain token
 DELEGATION_FILE = ".claude/guard.json"  # its copy on the default branch delegates the owner verbs, never the work tree
@@ -153,6 +155,8 @@ class PR:
     merge_sha: str
     files: list
     completion_options: dict = dataclasses.field(default_factory=dict)  # Azure Repos completionOptions
+    head_sha: str = ""  # the head commit; after the merge, the head that was merged
+    merged_at: str = ""
 
 
 @dataclasses.dataclass
@@ -161,6 +165,88 @@ class Check:
     status: str
     conclusion: str
     url: str
+
+
+@dataclasses.dataclass
+class Approval:
+    """A comment or an approving review on a pull request, as the forge reports it (#106)."""
+
+    form: str  # comment | review
+    login: str
+    bot: bool  # the forge's account type is not a user
+    at: str  # written (comment) or submitted (review)
+    url: str
+    body: str = ""  # comment
+    commit: str = ""  # review: the head it approves
+    edited: bool = False  # comment
+
+
+APPROVE_RE = re.compile(r"/approve ([0-9a-fA-F]{40})")
+APPROVALS_QUERY = (
+    "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){"
+    "comments(first:100){pageInfo{hasNextPage} nodes{author{login __typename} body createdAt lastEditedAt url}} "
+    "reviews(first:100,states:[APPROVED]){pageInfo{hasNextPage} nodes{author{login __typename} commit{oid} "
+    "submittedAt url}}}}}")
+_SHA_RE = re.compile(r"[0-9a-f]{40}")
+_LOGIN_RE = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?")  # a GitHub user's login
+
+
+def is_bot_login(login: str) -> bool:
+    return not login or login.endswith("[bot]") or login in bot_logins()
+
+
+def _forge_time(text: str) -> Optional[_dt.datetime]:
+    try:
+        return _dt.datetime.strptime(text or "", "%Y-%m-%dT%H:%M:%SZ")
+    except ValueError:
+        return None
+
+
+def counted_approval(pr: PR, found: list, can_write) -> tuple:
+    """(the approval of the merged head that counts, or None; why each candidate does not count).
+
+    It counts when it names the merged head in full: a comment whose whole text is `/approve <40-hex SHA>`, never
+    edited, or an approving review of that commit; by a login that is no bot and can write to the repository; and
+    written before the merge."""
+    head, merged_at = (pr.head_sha or "").lower(), _forge_time(pr.merged_at)
+    if not _SHA_RE.fullmatch(head):
+        return None, [f"the merged head is unknown ({pr.head_sha or 'empty'})"]
+    if merged_at is None:
+        return None, [f"the merge time is unknown ({pr.merged_at or 'empty'})"]
+    counted, why = [], []
+    for a in found:
+        if a.form == "comment":
+            text = a.body.strip()
+            if not text.startswith("/approve"):
+                continue  # an ordinary comment
+            m = APPROVE_RE.fullmatch(text)
+            sha = m.group(1).lower() if m else None
+        else:
+            sha = (a.commit or "").lower()
+        at = _forge_time(a.at)
+        if sha is None:
+            problem = "not `/approve <40-hex SHA>`"
+        elif sha != head:
+            problem = f"approves {sha[:10] or '?'}, not the merged head"
+        elif a.edited:
+            problem = "edited after it was written"
+        elif a.bot or is_bot_login(a.login):
+            problem = f"by a bot (`{a.login or '?'}`)"
+        elif at is None or at >= merged_at:
+            problem = f"not written before the merge ({a.at or '?'})"
+        elif not can_write(pr, a.login):
+            problem = f"`{a.login}` has no write access"
+        else:
+            counted.append((at, a))
+            continue
+        why.append(f"{a.form} {a.url}: {problem}")
+    if not counted:
+        return None, why or ["no `/approve` comment and no approving review"]
+    return max(counted, key=lambda pair: pair[0])[1], why
+
+
+def approval_line(a: dict) -> str:
+    return f"{a['form']} by {a['by']} at {a['at']} for head {a['head']} ({a['url']})"
 
 
 def status_of(issue: Issue) -> Optional[str]:
@@ -312,6 +398,13 @@ class Backend:
     def pr_checks(self, sha: str) -> list:
         raise NotImplementedError
 
+    def approvals(self, pr: PR) -> Optional[list]:
+        """The pull request's comments and its approving reviews, as Approval (#106); None: not read on this forge."""
+        return None
+
+    def can_write(self, pr: PR, login: str) -> bool:
+        return False
+
     def committed_file(self, path: str) -> Optional[tuple]:
         """(blob id, text) of a file on the forge's default branch; None when it is not there."""
         raise Refused(f"delegated verbs are not available on the {self.name} backend")
@@ -332,6 +425,8 @@ class FakeBackend(Backend):
         self.checks: dict = {}
         self.files: dict = {}  # path -> text, the default branch
         self.trees: dict = {}  # commit -> set of file paths in its tree
+        self.approvals_of: dict = {}  # pull request number -> list of Approval
+        self.writers: set = set()  # logins with write access
         self.log: list = []
         self._next = 1
 
@@ -399,6 +494,13 @@ class FakeBackend(Backend):
 
     def pr_checks(self, sha: str) -> list:
         return list(self.checks.get(sha, []))
+
+    def approvals(self, pr: PR) -> Optional[list]:
+        self.log.append(("approvals", pr.number))
+        return list(self.approvals_of.get(pr.number, []))
+
+    def can_write(self, pr: PR, login: str) -> bool:
+        return login in self.writers
 
     def committed_file(self, path: str) -> Optional[tuple]:
         if path not in self.files:
@@ -512,7 +614,7 @@ class GitHubBackend(Backend):
         return sorted(d["name"] for d in out)
 
     def pr(self, ref: str) -> Optional[PR]:
-        fields = "number,url,title,body,headRefName,baseRefName,state,mergedAt,mergedBy,mergeCommit,files"
+        fields = "number,url,title,body,headRefName,baseRefName,state,mergedAt,mergedBy,mergeCommit,files,headRefOid"
         repo = self._repo_args() if ref.isdigit() else []
         try:
             d = json.loads(self._run(["pr", "view", ref, *repo, "--json", fields]))
@@ -520,12 +622,57 @@ class GitHubBackend(Backend):
             if "no pull requests found" in str(exc).lower() or "could not resolve" in str(exc).lower():
                 return None
             raise
+        by = d.get("mergedBy") or {}
+        merged_by = by.get("login") or ""
+        if merged_by and (by.get("is_bot") or merged_by.startswith("app/")):  # gh names a bot `app/<slug>` (#106)
+            merged_by = merged_by[len("app/"):] if merged_by.startswith("app/") else merged_by
+            merged_by = merged_by if merged_by.endswith("[bot]") else merged_by + "[bot]"
         return PR(
             number=int(d["number"]), url=d.get("url", ""), title=d.get("title", ""), body=d.get("body") or "",
             head=d.get("headRefName", ""), base=d.get("baseRefName", ""), state=str(d.get("state", "")).lower(),
-            merged=bool(d.get("mergedAt")), merged_by=(d.get("mergedBy") or {}).get("login", ""),
+            merged=bool(d.get("mergedAt")), merged_by=merged_by,
             merge_sha=(d.get("mergeCommit") or {}).get("oid", ""), files=[f["path"] for f in d.get("files", [])],
+            head_sha=d.get("headRefOid") or "", merged_at=d.get("mergedAt") or "",
         )
+
+    @staticmethod
+    def _pr_repo(pr: PR) -> tuple:
+        m = re.fullmatch(r"https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)/pull/[0-9]+", pr.url or "")
+        if not m:
+            raise TrackerError(f"{pr.url or '(no address)'} is not a GitHub pull request address; "
+                               "no approval is read")
+        return m.group(1), m.group(2)
+
+    def approvals(self, pr: PR) -> Optional[list]:
+        owner, name = self._pr_repo(pr)
+        out = self._run(["api", "graphql", "-f", f"owner={owner}", "-f", f"name={name}", "-F", f"number={pr.number}",
+                         "-f", f"query={APPROVALS_QUERY}"])
+        try:
+            node = json.loads(out)["data"]["repository"]["pullRequest"]
+        except (ValueError, KeyError, TypeError):
+            node = None
+        if not isinstance(node, dict):
+            raise TrackerError(f"PR #{pr.number}: GraphQL gave no pull request; no approval is read")
+        found = []
+        for form, key, at in (("comment", "comments", "createdAt"), ("review", "reviews", "submittedAt")):
+            conn = node.get(key) or {}
+            if (conn.get("pageInfo") or {}).get("hasNextPage"):
+                raise TrackerError(f"PR #{pr.number} has more than 100 {key}; they are not read page by page, "
+                                   "so no approval is counted")
+            for n in conn.get("nodes") or []:
+                author = n.get("author") or {}
+                found.append(Approval(form, author.get("login") or "", author.get("__typename") != "User",
+                                      n.get(at) or "", n.get("url") or "", body=n.get("body") or "",
+                                      commit=(n.get("commit") or {}).get("oid") or "",
+                                      edited=n.get("lastEditedAt") is not None))
+        return found
+
+    def can_write(self, pr: PR, login: str) -> bool:
+        if not _LOGIN_RE.fullmatch(login or ""):  # never an odd string in an API path
+            return False
+        owner, name = self._pr_repo(pr)
+        perm = self._run(["api", f"repos/{owner}/{name}/collaborators/{login}/permission", "--jq", ".permission"])
+        return perm.strip() in ("admin", "write")
 
     def pr_checks(self, sha: str) -> list:
         jq = r'.check_runs[] | [.name, .status, (.conclusion // ""), .html_url] | @tsv'
@@ -967,8 +1114,18 @@ class Tracker:
                 problems.append(f"PR #{pr.number} is not merged")
             else:
                 facts["merge_sha"] = pr.merge_sha
-                if not pr.merged_by or pr.merged_by.endswith("[bot]") or pr.merged_by in bot_logins():
-                    problems.append(f"PR merged by `{pr.merged_by or '?'}`, not a human")
+                if not pr.merged_by:
+                    problems.append("PR merged by `?`, not a human")
+                elif is_bot_login(pr.merged_by):  # a bot merges only the head the owner approved (#106)
+                    found = self.b.approvals(pr)
+                    approval, why = (counted_approval(pr, found, self.b.can_write) if found is not None
+                                     else (None, [f"approvals are not read on the {self.b.name} backend"]))
+                    if approval is None:
+                        problems.append(f"PR merged by `{pr.merged_by}`, not a human, and no approval of the merged "
+                                        f"head {pr.head_sha[:10] or '?'} counts: " + "; ".join(why))
+                    else:
+                        facts["approval"] = {"by": approval.login, "form": approval.form, "head": pr.head_sha.lower(),
+                                             "at": approval.at, "url": approval.url}
                 facts["merged_by"] = pr.merged_by
                 checks = self.b.pr_checks(pr.merge_sha) if pr.merge_sha else []
                 if not checks:
@@ -1012,6 +1169,8 @@ class Tracker:
                 self.say(f"  {k}. [{'x' if checked else ' '}] {text}")
             self.say(f"  pull request: {facts['pr']}")
             self.say(f"  merge commit: {facts['merge_sha']}, merged by {facts['merged_by']}")
+            if facts.get("approval"):
+                self.say(f"  approved: {approval_line(facts['approval'])}")
             for c in facts["checks"]:
                 self.say(f"  {c['name']}: {c['conclusion']}")
         count = len(items)
@@ -1049,6 +1208,8 @@ class Tracker:
                 accepted += f"\nTicked by this confirmation: {word} {', '.join(map(str, ticked))}."
         me = self.b.whoami()
         merged = f"PR {facts['pr']} merged as {facts['merge_sha']} by {facts['merged_by']}."
+        if facts.get("approval"):
+            merged += f" The bot merged the approved head: {approval_line(facts['approval'])}."
         lines = [mark("done", by=me, ts=utcnow(), **{k: v for k, v in facts.items() if k != "checks"})]
         if facts.get("delegated"):  # the session is named first, so the record never reads as the owner's own act
             lines += [f"Done with the account {me}, by a session (next line). {merged}", delegation_note(facts)]

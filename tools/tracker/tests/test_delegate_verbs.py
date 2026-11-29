@@ -458,4 +458,4 @@ def test_help_names_both_verbs_and_delegate_alone_prints_the_usage(tracker, fb):
     assert code == 0 and "delegate ready N [N ...] --word TEXT" in out
     assert "delegate done N [N ...] --word TEXT --evidence FILE" in out
     assert run(tracker, fb, ["delegate"]) == (1, tracker.__doc__.strip() + "\n")
-    assert tracker.VERSION == "0.3.0"
+    assert tracker.VERSION == "0.4.0"  # 0.4.0 since #106 (test_bot_merge.py)

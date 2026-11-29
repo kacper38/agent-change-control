@@ -22,6 +22,11 @@ COMMENT_URL = "https://fake/pull/1#issuecomment-1"
 REVIEW_URL = "https://fake/pull/1#pullrequestreview-1"
 
 
+@pytest.fixture
+def fb(tracker):
+    return tracker.FakeBackend(user="agent")
+
+
 def comment(tracker, body, login=OWNER, at=BEFORE, bot=False, edited=False):
     return tracker.Approval("comment", login, bot, at, COMMENT_URL, body=body, edited=edited)
 
@@ -34,7 +39,7 @@ def bot_merged(tracker, fb, tmp_path, *found, head=HEAD, merged_at=MERGED_AT):
     in_review(tracker, fb, tmp_path, merged_by=APP)
     pr = fb.prs["https://fake/pull/1"]
     pr.head_sha, pr.merged_at = head, merged_at
-    fb.approvals[1] = list(found)
+    fb.approvals_of[1] = list(found)
     fb.writers = {OWNER}
     fb.log.clear()
     return pr
@@ -64,7 +69,7 @@ def test_a_bot_merge_of_the_approved_head_is_accepted(tracker, fb, tmp_path, for
     assert done["merged_by"] == APP
     assert done["approval"] == {"by": OWNER, "form": form, "head": HEAD, "at": BEFORE, "url": found.url}
     text = issue.comments[-1].body
-    assert f"merged by {APP}" in text and f"{form} by {OWNER}" in text and HEAD in text and found.url in text
+    assert f"merged as abc123 by {APP}." in text and f"{form} by {OWNER}" in text and HEAD in text and found.url in text
 
 
 def test_accept_all_shows_the_approval_before_it_asks(tracker, fb, tmp_path):
@@ -252,7 +257,7 @@ def test_approvals_reads_comments_and_approving_reviews(tracker, monkeypatch):
         tracker.Approval("comment", "", True, BEFORE, COMMENT_URL + "3", body="ghost"),
         tracker.Approval("review", "kacper38", False, BEFORE, REVIEW_URL, commit=OLDER)]
     call = fake.calls[0]
-    assert "owner=kacper38" in call and "name=agent-control-kacper" in call and "number=5" in call
+    assert "owner=kacper38" in call and "name=agent-change-control" in call and "number=5" in call
     assert "states:[APPROVED]" in " ".join(call).replace(" ", "")
 
 
@@ -287,3 +292,8 @@ def test_can_write_puts_no_odd_login_into_a_path(tracker, monkeypatch, login):
     backend, fake = gh(tracker, monkeypatch)
     assert backend.can_write(a_pr(tracker), login) is False
     assert fake.calls == []
+
+
+def test_the_version_is_0_4_0_and_the_help_names_the_bot_merge(tracker):
+    assert tracker.VERSION == "0.4.0"
+    assert "comment `/approve <40-hex SHA>` or an approving review of that head" in tracker.__doc__

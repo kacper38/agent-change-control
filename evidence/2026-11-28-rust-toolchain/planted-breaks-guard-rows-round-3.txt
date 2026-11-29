@@ -1,0 +1,22 @@
+== 1-rustup-init-a-rust-call-again: exit 1; 9 failed, 4137 passed in 7.07s
+      1 test_every_row_in_a_box
+      1 test_in_a_box_a_rust_call_is_logged_and_an_install_denied[rustup-init -y-deny]
+      7 test_the_row[R1]
+== 2-cargo-binstall-a-rust-call-again: exit 1; 6 failed, 4140 passed in 6.92s
+      1 test_every_row_in_a_box
+      1 test_in_a_box_a_rust_call_is_logged_and_an_install_denied[cargo-binstall ripgrep-deny]
+      4 test_the_row[R1]
+== 3-the-old-reason-text: exit 1; 113 failed, 4033 passed in 8.03s
+      1 test_the_reason_of_a_new_ask_in_full
+      5 test_the_row[C1]
+      4 test_the_row[N1]
+     15 test_the_row[N2]
+     12 test_the_row[N3]
+     14 test_the_row[N4]
+      5 test_the_row[P1]
+      7 test_the_row[P2]
+      1 test_the_row[P3]
+      6 test_the_row[R1]
+     24 test_the_row[W1]
+     11 test_the_row[W2]
+      8 test_the_row[W3]

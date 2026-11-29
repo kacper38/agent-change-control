@@ -1,0 +1,60 @@
+{
+  "base": "06046d0907f3ab75e15d289fe64504ecbc2e2763",
+  "base_sha": "06046d0907f3ab75e15d289fe64504ecbc2e2763",
+  "base_tree": "b03275d34564fcab7416248e09f85c040d26bc63",
+  "cost_usd": 2.979508,
+  "diff_command": "env -u GIT_CONFIG_PARAMETERS -u GIT_CONFIG_COUNT -u GIT_DIFF_OPTS GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null git diff --full-index --no-ext-diff --no-color --no-textconv --diff-algorithm=myers --src-prefix=a/ --dst-prefix=b/ --unified=3 --find-renames --no-relative --indent-heuristic --inter-hunk-context=0 --submodule=short --ignore-submodules=none -O/dev/null -l1000 06046d0907f3ab75e15d289fe64504ecbc2e2763...3a2a47acf46e8a7bedc188efcba5772ca7a71855",
+  "diff_sha256": "f513c88322f6e8c8b2eda2851b753b9338a53e9bea9c5388d1e74f9d29511a06",
+  "duration_ms": 598149,
+  "findings": [
+    {
+      "file": "tools/rs/build.sh",
+      "line": 110,
+      "severity": "MAJOR",
+      "summary": "Step 2 starts at `dir=$(dirname -- \"$root\")`, so `tools/rs/.cargo/config` (no extension) is never refused. When `.cargo/config` and `.cargo/config.toml` sit in one folder, cargo uses the file without the extension and only warns. Line 206 hashes only `.cargo/config.toml`, so the source digest does not cover that file either. One untracked file can therefore point `[source.crates-io]` at another directory, or set `build.rustc-wrapper` or a linker. The vendor.sha256 check still passes on the untouched vendor/, and the program bakes in the commit's source digest while it was built from code no review saw. Fix: refuse `$root/.cargo/config`, or any entry in `$root/.cargo/` other than config.toml, and add a case beside test_a_cargo_configuration_above_tools_rs_is_refused."
+    },
+    {
+      "file": "tools/guard/guard.py",
+      "line": 4059,
+      "severity": "MINOR",
+      "summary": "`rustup-init` (DECISIONS calls it \"the installer\") and `cargo-<tool>` heads such as `cargo-binstall` get the Rust reason, not an install reason. Through `_BOX_RUST_RE` (guard.py:6370) they are logged and run in a box, while `cargo binstall` and `rustup toolchain install` are denied there. That contradicts the recorded rule \"an install stays a deny there\". On the host, the ask for `rustup-init -y` says only that it \"may download a toolchain or crates\", not that it installs rustup and edits shell profiles. It is not weaker than 0.12.2, where these were silent. Class them as installs, or record the exception in DECISIONS.md."
+    },
+    {
+      "file": "tools/guard/guard.py",
+      "line": 4062,
+      "severity": "MINOR",
+      "summary": "`_HI_RUST_WHAT` tells the owner to use `tools/rs/build.sh build|test|clippy|fmt`. The kit ships this guard to task repos, and that path does not exist there, so the ask text is misleading in every repository except the kit itself."
+    },
+    {
+      "file": "tools/rs/tests/test_build_sh.py",
+      "line": 350,
+      "severity": "MINOR",
+      "summary": "`guard_answer` sets `\"cwd\": str(REPO)`, so the guard reads the untracked local override of whichever checkout runs the suite. DECISIONS.md says that in the main checkout the owner's local override hides this ask. There, test_the_guard_asks_on_a_script_that_deletes fails, and the 25 silence cases pass for a reason that has nothing to do with the scripts. Point the event at a temporary repository that holds a copy of the committed guard.json."
+    },
+    {
+      "file": "tools/rs/tests/test_vendor.py",
+      "line": 54,
+      "severity": "MINOR",
+      "summary": "CI checks vendor.sha256 only against vendor/, and both come from the same commit. A later change that edits a vendored file together with its vendor.sha256 line and the crate's .cargo-checksum.json passes every check. Only a manual `vendor.sh check` compares with the registry. vendor/ (18.9 MB), Cargo.lock and vendor.sha256 are also outside this review's diff. Record this as a named deferred gap in DECISIONS.md, or put `vendor.sh check` into step 3.2b."
+    },
+    {
+      "file": "tools/rs/vendor.sh",
+      "line": 95,
+      "severity": "MINOR",
+      "summary": "vendor.sh has no test in the suite. Several of its refusals run before `docker run` and could be tested without docker: an image tag that does not carry the pin, the `inside` mode outside a container, and a usage error. Today the only evidence for them is the session's manual runs."
+    }
+  ],
+  "head_tree": "6b7d7b66d956d7728b3311969563fafdc1efedea",
+  "merge_base": "06046d0907f3ab75e15d289fe64504ecbc2e2763",
+  "model_requested": "opus",
+  "models": [
+    "claude-opus-5-5"
+  ],
+  "prompt_file": "tools/review/prompt.md",
+  "prompt_sha256": "b070b8c7da7ab5a11edbab52a990e35da1bb884d54bad6dc19378a745335df18",
+  "sha": "3a2a47acf46e8a7bedc188efcba5772ca7a71855",
+  "summary": "Guard 0.12.3 adds the Rust rows to host-install and is never weaker: every silent-to-ask flip is listed in test_never_weaker.py and test_guard_0120.py. The rows that test_box_profile.py leaves out are tied to those lists by an equality and a count in test_guard_0123.py. The loosened 0.12.2 version test is replaced by an exact pin, and the floors only go up. No secrets were found. One MAJOR finding: build.sh never checks an extensionless `tools/rs/.cargo/config`. Cargo prefers that file over the committed `config.toml`, so it gets past the vendor check and the source digest. The MINOR findings cover where installers are classed, ask text that names a kit-only path, a test that depends on the checkout's local override, vendor integrity that CI does not check, and vendor.sh, which has no tests.",
+  "ts": "2026-11-28T21:09:32Z",
+  "verdict": "COMMENT",
+  "verdict_as_answered": "COMMENT"
+}

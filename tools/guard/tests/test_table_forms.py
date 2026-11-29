@@ -117,7 +117,7 @@ Rs | feat/x | shell | silent | conda env list
 Rs | feat/x | shell | silent | gem list
 Rs | feat/x | shell | silent | pip cache list
 Rs | feat/x | shell | silent | go clean
-Rs | feat/x | shell | silent | cargo clean
+Rt | feat/x | host-install | ask | cargo clean
 Rs | feat/x | shell | silent | brew list
 Rs | feat/x | shell | silent | apt list --installed
 Rs | feat/x | shell | silent | grep -rn "uv remove" docs
@@ -228,7 +228,7 @@ Ts | feat/x | shell | silent | taskset -c 0 python3 bench.py
 Ts | feat/x | shell | silent | unshare -n true
 Ts | feat/x | shell | silent | grep -- rm notes.txt
 Ts | feat/x | shell | silent | git log --oneline -- rm
-Ts | feat/x | shell | silent | cargo test -- --nocapture
+Tt | feat/x | host-install | ask | cargo test -- --nocapture
 Ts | feat/x | shell | silent | npm run build -- --watch
 Ts | feat/x | shell | silent | printf -- '-x\n'
 Ts | feat/x | shell | silent | echo noglob rm -rf build

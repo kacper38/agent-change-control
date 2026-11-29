@@ -516,7 +516,8 @@ CASES: dict = {
             "pnpm test", "yarn build", "yarn --version", "yarn run lint", "pip list", "pip show httpx", "pip freeze",
             "python3 -m pytest -q", "uv run --offline --no-project --with pytest --python 3.13 python -m pytest -q",
             "uvx --offline ruff check .", "uv pip list", "uv lock --check", "uv --version",
-            "brew list", "brew --prefix", "cargo build", "cargo test", "go build ./...", "go test ./...", "gem list",
+            "brew list", "brew --prefix", "sh tools/rs/build.sh build", "sh tools/rs/build.sh test",  # 0.12.3: below
+            "go build ./...", "go test ./...", "gem list",
             "apt list --installed", "pipx list", "command -v npm", "which pip",
             "docker run --rm -v \"$PWD\":/w -w /w node:22 npm ci",
             "docker run --rm node:22 sh -c 'cd /w && npm ci && npm test'",
@@ -563,6 +564,12 @@ CASES: dict = {
         # guard 0.7.0: runners are followed on this machine; a container or a remote host is the agreed route
         *shell("ask", "direnv exec . npm install", "mise exec node@20 -- npm install"),
         *shell("allow", "devcontainer exec npm install", "docker exec web bash <<< 'npm install'"),
+        # guard 0.12.3 (item #119): a Rust toolchain call asks whatever its verb (`cargo build`, `cargo test` came here)
+        *shell("ask", "cargo build", "cargo test", "cargo", "cargo --version", "cargo +1.100.0 build", "rustc -vV",
+               "rustup which cargo", "cargo-fmt --check", "~/.cargo/bin/cargo build"),
+        *shell("allow", "tools/rs/build.sh clippy", "/work/repo/tools/rs/build.sh fmt", "tools/rs/vendor.sh",
+               "echo cargo build", "ls ~/.cargo", "docker run --rm -v \"$PWD\":/w -w /w rust:1.100.0 cargo vendor"),
+        *shell("ask", "rustfmt --check src/main.rs", "rustup-init -y"),  # round 2: another proxy; an installer
     ],
     # guard 0.10.0 (D3): every way a session starts cloud work, as shell form and as tool call
     "cloud-launch": [

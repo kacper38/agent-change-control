@@ -1,0 +1,26 @@
+{
+  "schema": "worker-result/1",
+  "branch": "feat/rust-toolchain",
+  "head": "359968c1d0ef412742948e5d5a4c3688874d122d",
+  "checks": [
+    {
+      "command": "ruff check <worktree>/tools",
+      "exit_code": 0
+    },
+    {
+      "command": "uv run --offline --no-project --with pytest --python 3.13 python -m pytest -o addopts= --rootdir <worktree> <worktree>/tools/rs",
+      "exit_code": 0
+    },
+    {
+      "command": "uv run --offline --no-project --with pytest --python 3.9 python -m pytest -o addopts= --rootdir <worktree> <worktree>/tools/rs",
+      "exit_code": 0
+    },
+    {
+      "command": "git -C <worktree> status --porcelain; git -C <worktree> diff --name-only 580cf8d..HEAD",
+      "exit_code": 0
+    }
+  ],
+  "not_verified": [
+    "the whole suite and the build verbs: only the test file changed, and the round lists neither"
+  ]
+}

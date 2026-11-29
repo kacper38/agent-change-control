@@ -253,4 +253,5 @@ def test_every_change_of_0122_is_an_agent_definition_and_none_is_left_out():
 
 
 def test_the_version_is_0_12_2(guard):
-    assert guard.VERSION == "0.12.2"
+    """The rows of this module hold from 0.12.2 on; test_guard_0123.py pins the version of today."""
+    assert tuple(int(p) for p in guard.VERSION.split(".")) >= (0, 12, 2)

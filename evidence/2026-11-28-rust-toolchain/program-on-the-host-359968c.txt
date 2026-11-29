@@ -1,0 +1,2 @@
+0.12.3
+{"lock":"5f29d35099e048ad76fa0905c8813fbe1fd9fd003749a0409cf87e0ecdbd99b4","rustc":"rustc 1.100.0 (0ef1bc386 2026-11-09)","source":"60902b9f691f50898678e77da4a8fdece73ced36b831313ead877799fe73f1bf","target":"aarch64-apple-darwin"}

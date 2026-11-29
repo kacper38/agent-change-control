@@ -1,0 +1,5 @@
+# The Rust workspace of this repository (tracker item #119). Build only through build.sh: it pins the compiler
+# (the file `toolchain`), checks vendor/ against vendor.sha256 and runs cargo with --offline --locked.
+[workspace]
+members = ["guard"]
+resolver = "3"

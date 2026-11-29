@@ -175,8 +175,9 @@ On the laptop, before a tool call runs:
 
 - `tools/guard/guard.py` (PreToolUse in Claude Code through
   `.claude/settings.json`, in Copilot through `.github/hooks/guard.json`):
-  asks before secret files are read, anything deploys or a command installs
-  packages or runs a downloaded script on the host; denies force-push and
+  asks before secret files are read, anything deploys, a command installs
+  packages or runs a downloaded script on the host, or the Rust toolchain is
+  called there; denies force-push and
   protected-branch commits, `gh issue …`, `gh label …`, `az boards work-item`
   writes, `az devops invoke`, any `bypassRules` and raw API writes, every
   cloud launch and a read of the stored GitHub login; gives the harness's
@@ -275,6 +276,28 @@ variables (`KZ_TRACKER_REPO`, `KZ_TRACKER_AREA`, `KZ_TRACKER_ADO_MODE`,
   that is the agreed route for installs. The guard reads text and prompts; it
   is no sandbox, and `DECISIONS.md` (2026-11-16, 2026-11-17, 2026-11-18 and
   2026-11-19) lists the forms it does not see.
+- Since guard 0.12.3 (item #119) `host-install` also asks before a host call
+  whose command is `cargo`, `rustup`, `rustc`, a `cargo-<tool>` or another
+  `rustup` proxy (`rustdoc`, `rustfmt`, `clippy-driver`, `rust-analyzer`,
+  `rust-gdb`, `rust-gdbgui`, `rust-lldb`, `rls`), whatever follows it, a
+  version probe included: a proxy may download a toolchain on any call, and
+  cargo without `--offline` may download crates. In this repository
+  `tools/rs/build.sh` is the way that needs no answer. An installer called
+  by its own name (`rustup-init`, `cargo-install`, `cargo-binstall`,
+  `cargo-add`) is an install, as `cargo install` is; a lone help or version
+  probe of one of them (`rustup-init --help`) stays a Rust call, as
+  `cargo install --help` is. The list is these four names: any other
+  `cargo-<tool>` is a Rust call, one that installs (`cargo-quickinstall`)
+  too. `host_install` holds
+  for these rows as for the rule's others. In a box a Rust call runs and is
+  logged; an install the rule names stays a deny there, and one anywhere in
+  a command line wins over a Rust call in it. An installer the rule does
+  not name (`cargo-quickinstall`) is a Rust call in a box as well: it is
+  logged and it runs. A repository that builds its own
+  Rust code meets this ask on every host call of cargo; the ways out are a
+  box, a container, or `host_install: off` in its committed `guard.json`,
+  which silences the rule's install asks with it. Not seen: cargo called
+  inside a script or a `make` target.
 - Since guard 0.12.2 (item #90) `guard-config` covers the agent definitions
   too: `.claude/agents` itself and everything below it (the repo's, a nested
   project's and `~/.claude/agents`), and everything at or below the folder
@@ -580,6 +603,40 @@ or gap, 2 usage):
   the session. What the probe found is the `box` key of
   `tools/orchestration/verified.json` (`python3 tools/box/box_probe.py`).
 
+### Rust workspace (`tools/rs/`; Phase 3 step 3.2, a skeleton)
+
+- `tools/rs/build.sh build|test|clippy|fmt` is the one way to build the Rust
+  code here, and the guard is silent on it. It needs a `cargo` and a `rustc`
+  of exactly the version in `tools/rs/toolchain` (1.100.0), on the `PATH` or
+  under `~/.rustup/toolchains`; it calls them by their full paths, starts no
+  `rustup` proxy, downloads nothing and installs nothing. With no such
+  compiler it refuses and lists what it found. `build` puts the program at
+  `tools/rs/bin/guard`; that folder, `target/` and cargo's home
+  `.cargo-home/` lie inside `tools/rs/` and are gitignored.
+- Cargo runs with `--offline --locked` on the crates in `tools/rs/vendor/`
+  (three direct ones, 25 in all), in an environment built from nothing.
+  Before cargo starts the script refuses: a vendored file that is changed,
+  missing or extra against `vendor.sha256`; a link under `guard/` or
+  `vendor/`; a cargo configuration in a folder above `tools/rs` (a
+  `~/.cargo/config.toml` counts when the clone lies under the home folder)
+  or in `.cargo-home/`; anything but `config.toml` in `tools/rs/.cargo/`.
+- `tools/rs/vendor.sh` is the one place a crate is downloaded, in a container
+  of the Rust image that the script pins by digest; `vendor.sh check` vendors
+  again there and compares `vendor/`, `vendor.sha256` and `Cargo.lock` byte
+  for byte. A new crate or a new version is a line in `DECISIONS.md` and a
+  run of this script, never a host `cargo add`.
+- The program today: `guard version` prints the Python guard's version,
+  `guard build` prints one JSON line (the digest of its sources, the
+  compiler, the target, the digest of `Cargo.lock`), and every other call is
+  denied with exit code 2. It judges nothing and no hook runs it:
+  `tools/guard/guard.py` stays the guard in force until the switch (Phase 3
+  step 3.7).
+- It is not: compiled in CI (step 3.2b; until then CI runs the Python tests
+  of both scripts, with a fake toolchain and a fake docker, and holds
+  `vendor.sha256` against `vendor/`; nothing in CI compares `vendor/` with
+  the registry, which `vendor.sh check` does), in the box image (step
+  3.2c), in `kit.manifest`, or run on x86_64 or Windows.
+
 ### Evidence pack
 
 - `tools/tracker/evidence_export.py capture --tag T --name N -- <command>` keeps
@@ -613,6 +670,7 @@ Execution bench:
 | `python-engineer` | Production Python: FastAPI, CLIs, automation; uv + ruff + mypy + pytest |
 | `node-engineer` | Production TypeScript: Next.js frontends, zod at boundaries; npm ci + tsc + vitest |
 | `shell-engineer` | Bash that survives production: `set -euo pipefail`, quoting, shellcheck, traps, and knows when to switch to Python |
+| `rust-engineer` | Rust for hooks and gates: pinned toolchain, vendored crates, offline builds, fail closed; ports that answer byte for byte like their original |
 | `k8s-engineer` | Manifests (probes, limits, securityContext), Kustomize/Helm, pod-debugging runbook, EKS/AKS, GitOps |
 | `git-surgeon` | Conflicts, reflog recovery, bisect, history surgery behind a backup branch; signed commits as audit trail |
 | `observability-engineer` | Prometheus/Grafana as code, symptom-based alerting, SLOs, correlation ids, LLM cost metrics |
@@ -733,4 +791,6 @@ copies both into the task repo.
 
 ## License
 
-MIT
+MIT. The crates under `tools/rs/vendor/` are third-party sources under their
+own licences (MIT, Apache-2.0, Unlicense, Unicode-3.0); each crate's folder
+carries its licence files as published.

@@ -1,0 +1,36 @@
+crate            version    licence                                files     bytes  notes
+aho-corasick     1.1.5      Unlicense OR MIT                          48    840203  
+block-buffer     0.12.1     MIT OR Apache-2.0                         13     59399  
+cfg-if           1.0.5      MIT OR Apache-2.0                         14     27769  
+const-oid        0.10.3     Apache-2.0 OR MIT                         23    377020  
+cpufeatures      0.3.1      MIT OR Apache-2.0                         17     48452  
+crypto-common    0.2.2      MIT OR Apache-2.0                         12     54278  
+digest           0.11.3     MIT OR Apache-2.0                         27    140224  
+hybrid-array     0.4.15     MIT OR Apache-2.0                         24    148021  
+itoa             1.0.19     MIT OR Apache-2.0                         14     53142  
+libc             0.2.191    MIT OR Apache-2.0                        453   4645872  build.rs
+memchr           2.8.3      Unlicense OR MIT                          59    594139  
+proc-macro2      1.0.107    MIT OR Apache-2.0                         33    273263  build.rs
+quote            1.0.47     MIT OR Apache-2.0                         35    140249  build.rs
+regex            1.13.2     MIT OR Apache-2.0                         59    791435  
+regex-automata   0.4.19     MIT OR Apache-2.0                        108   2752440  
+regex-syntax     0.8.12     MIT OR Apache-2.0                         43   1688168  
+serde            1.0.229    MIT OR Apache-2.0                         34    564707  build.rs
+serde_core       1.0.229    MIT OR Apache-2.0                         28    395423  build.rs
+serde_derive     1.0.229    MIT OR Apache-2.0                         37    337296  proc-macro
+serde_json       1.0.154    MIT OR Apache-2.0                         90    765210  build.rs
+sha2             0.11.2     MIT OR Apache-2.0                         48    155484  
+syn              3.0.10     MIT OR Apache-2.0                        105   2375202  
+typenum          1.20.1     MIT OR Apache-2.0                         25   1233510  
+unicode-ident    1.0.27     (MIT OR Apache-2.0) AND Unicode-3.0       24    343572  
+zmij             1.0.23     MIT                                       17    107701  build.rs
+
+25 crates, 1390 files, 18912179 bytes in vendor/
+
+compiled on the host (aarch64-apple-darwin) and in the container (aarch64-unknown-linux-gnu), from the cold build logs:
+aho-corasick block-buffer cfg-if const-oid cpufeatures crypto-common digest hybrid-array itoa libc memchr regex regex-automata regex-syntax serde_core serde_json sha2 typenum zmij 
+vendored, never compiled (named only under cfg(any()) by serde_json and serde_core):
+serde serde_derive syn quote proc-macro2 unicode-ident
+vendored files that name a toolchain: tools/rs/vendor/proc-macro2-1.0.107/rust-toolchain.toml, tools/rs/vendor/quote-1.0.47/rust-toolchain.toml (both: [toolchain] components = ["rust-src"])
+vendored .github/workflows files: 11 (latest_tag.py: 0 findings); vendored .gitignore files: none
+commit with these files: bbbb0ac2728c6d722072de79ed1ce223c9aa9cda

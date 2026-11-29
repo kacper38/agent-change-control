@@ -1,0 +1,16 @@
+head c877a38809a52e0cfcccbd85c420c149d14d4411
+1-ruff: exit 0, 0s | All checks passed!
+3-rs-py39: exit 0, 13s | ============================= 30 passed in 12.77s ==============================
+4a-host-build: exit 0, 1s | build.sh: tools/rs/bin/guard is up to date
+4b-host-test: exit 0, 0s | 
+4c-host-clippy: exit 0, 0s |     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.05s
+4d-host-fmt: exit 0, 1s | build.sh: cargo fmt with <home>/.rustup/toolchains/stable-aarch64-apple-darwin/bin (rustc 1.100.0 (0ef
+5-container-no-network: exit 0, 5s | {"lock":"5f29d35099e048ad76fa0905c8813fbe1fd9fd003749a0409cf87e0ecdbd99b4","rustc":"rustc 1.100.0 (0ef1bc386 2
+6-vendor-check: exit 0, 1s | vendor.sh: no difference: vendor/, vendor.sha256 and Cargo.lock are as a fresh vendor makes them
+7-conformance-version: exit 0, 0s | conformance: 1 cases, 0 differ (0.0 s; slowest: cli:version 0.01s)
+8-latest-tag: exit 0, 0s | latest-tag: 0 finding(s) in 16 file(s) scanned
+9a-git-status: exit 0, 0s | 
+9b-git-paths: exit 0, 0s | 
+x-rs-py-linux: exit 1, 4s | 2 failed, 28 passed in 3.60s
+2-suite-py313: exit 0, 256s | ================= 9819 passed, 9 skipped in 254.74s (0:04:14) ==================
+any line failed: 1

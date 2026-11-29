@@ -1,0 +1,16 @@
+host=ask box=deny 0.12.2=None | rustup-init -y | `rustup-init` installs packages. AGENTS.md: an
+host=ask box=deny 0.12.2=None | rustup-init | `rustup-init` installs packages. AGENTS.md: an
+host=ask box=logged 0.12.2=None | rustup-init --help | `rustup-init` may download a toolchain or crat
+host=ask box=logged 0.12.2=None | rustup-init -V | `rustup-init` may download a toolchain or crat
+host=ask box=deny 0.12.2=None | rustup-init -v -y | `rustup-init` installs packages. AGENTS.md: an
+host=ask box=deny 0.12.2=None | cargo-install ripgrep | `cargo install` installs packages. AGENTS.md: 
+host=ask box=deny 0.12.2=None | cargo-binstall ripgrep | `cargo binstall` installs packages. AGENTS.md:
+host=ask box=deny 0.12.2=None | cargo-add serde | `cargo add` installs packages. AGENTS.md: an a
+host=ask box=logged 0.12.2=None | cargo-install --help | `cargo-install` may download a toolchain or cr
+host=ask box=logged 0.12.2=None | cargo-binstall -V | `cargo-binstall` may download a toolchain or c
+host=ask box=logged 0.12.2=None | cargo-add --version | `cargo-add` may download a toolchain or crates
+host=ask box=deny 0.12.2=None | cargo-install --version 14.1.1 ripgrep | `cargo install` installs packages. AGENTS.md: 
+host=ask box=logged 0.12.2=None | cargo-deny check | `cargo-deny` may download a toolchain or crate
+host=ask box=deny 0.12.2=None | cargo build && rustup-init -y | `rustup-init` installs packages. AGENTS.md: an
+host=ask box=deny 0.12.2=None | CARGO-BINSTALL ripgrep | `cargo binstall` installs packages. AGENTS.md:
+host=None box=None 0.12.2=None | sudo grep -rn rustup-init . | 

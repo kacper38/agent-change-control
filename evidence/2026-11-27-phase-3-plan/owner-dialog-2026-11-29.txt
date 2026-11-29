@@ -1,9 +1,10 @@
 The owner's two answers on pull request #115 (the Phase 3 plan), 2026-11-29
 
 What this is: the dialog the session put to the owner after the second review of the plan at its merge, copied word
-for word from the session's transcript by a script (the questions, the options with their descriptions, and the answer
-line the harness returned). The transcript stays on the owner's machine and is not in this repository. Times are UTC,
-as the transcript records them.
+for word from the session's transcript by owner-dialog-export.py, which lies beside this file (the questions, the
+options with their descriptions, and the answer line the harness returned). The transcript stays on the owner's
+machine and is not in this repository; its file name and the two rows are named at the end, so the owner can run the
+script on it again. Times are UTC, as the transcript records them.
 
 What this is not: the owner's own hand. He chose an option in the session's dialog; this file is the session's copy of
 what the harness recorded. A line of his own on the pull request would stand above it.
@@ -27,3 +28,7 @@ Answered: 2026-11-29T19:22:17.327Z
 
 The answer line as the harness returned it:
 Your questions have been answered: "PR #115 (the Phase 3 plan) is not merged yet: today's review found that a line you approved rests on a reason that was too strong. Section 7, line 6 lets a session, and from step 3.7 the session-start and git hooks, run tools/rs/build.sh on your Mac without asking, because 'the build reads only the repository and writes only inside the clone'. In fact cargo downloads nothing, but the build scripts of 4 vendored crates and the crate's own tests run as your user with nothing confining them (the same as pytest runs today). Do you keep line 6 with the corrected reason?"="Keep line 6 (Recommended)", "Second point from the same review of PR #115. The guard's host-install rule asks on a direct cargo, pip or npm call, but it has never read the text of a script, so 'sh my.sh' with 'cargo install' inside is silent. The plan's row 3.2 called tools/rs/build.sh 'the one silent way', which promised more than was built. The limit is already named in README and DECISIONS.md. What should happen with it?"="Accept the limit (Recommended)". You can now continue with these answers in mind.
+
+Copied from: c013715d-6115-41c2-9bb6-3fe245cfab1c.jsonl (the file is named by the session's id)
+  row of the question: uuid 3d1267a0-610a-4aa7-8568-ea158281a418, sha256 of its line without the newline cf6d93c5fb842c270aa1a5ffb259da63e343e7e8b360a0b9ad325ce3fe0829c6
+  row of the answer: uuid 50b41913-b1f1-4749-a32b-5b4bbaaecf97, sha256 of its line without the newline 55b3998461f0da9dc8ab1eda8b6f1a4b7a5babe0b6bed0adcfc6bd36063d03e8

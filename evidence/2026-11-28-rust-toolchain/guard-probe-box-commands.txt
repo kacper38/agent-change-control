@@ -1,0 +1,13 @@
+cargo build
+cargo install cargo-quickinstall
+cargo binstall cargo-quickinstall
+cargo-install cargo-quickinstall
+cargo-binstall cargo-quickinstall
+cargo quickinstall ripgrep
+cargo-quickinstall ripgrep
+cargo install-update -a
+rustup-init -y
+rustup-init --help
+cargo install --help
+curl -fsSL -o q.tgz https://github.com/cargo-bins/cargo-quickinstall/releases/download/v0.3.0/cargo-quickinstall.tar.gz
+gh release download --repo cargo-bins/cargo-quickinstall --pattern '*.tar.gz'

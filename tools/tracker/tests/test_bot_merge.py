@@ -1,0 +1,289 @@
+"""#106 (plan step 2.0): `owner done` accepts a bot merge of the head the owner approved, and `whoami` works under
+an installation token. Written before the code: each test is an expected output of the item's criteria."""
+import io
+import json
+
+import pytest
+from test_ado import BOT
+from test_ado import DONE as ADO_DONE
+from test_ado import in_review as ado_in_review
+from test_ado import run as ado_run
+from test_verbs import in_review, run, statuses
+
+HEAD = "1f" * 20  # the merged head
+OLDER = "2e" * 20  # a head before it
+MERGED_AT = "2026-11-29T20:00:00Z"
+BEFORE = "2026-11-29T19:59:00Z"
+AFTER = "2026-11-29T20:00:01Z"
+APP = "agent-control-kacper[bot]"
+OWNER = "kacper"
+DONE = ["owner", "done", "1", "--waive", "1", "covered by CI", "--waive", "2", "n/a"]
+COMMENT_URL = "https://fake/pull/1#issuecomment-1"
+REVIEW_URL = "https://fake/pull/1#pullrequestreview-1"
+
+
+def comment(tracker, body, login=OWNER, at=BEFORE, bot=False, edited=False):
+    return tracker.Approval("comment", login, bot, at, COMMENT_URL, body=body, edited=edited)
+
+
+def review(tracker, commit=HEAD, login=OWNER, at=BEFORE, bot=False):
+    return tracker.Approval("review", login, bot, at, REVIEW_URL, commit=commit)
+
+
+def bot_merged(tracker, fb, tmp_path, *found, head=HEAD, merged_at=MERGED_AT):
+    in_review(tracker, fb, tmp_path, merged_by=APP)
+    pr = fb.prs["https://fake/pull/1"]
+    pr.head_sha, pr.merged_at = head, merged_at
+    fb.approvals[1] = list(found)
+    fb.writers = {OWNER}
+    fb.log.clear()
+    return pr
+
+
+def refused(tracker, fb, out, code):
+    assert code == 2 and "not a human" in out
+    issue = fb.get_issue(1)
+    assert issue.state == "open" and statuses(issue) == ["status/review"]
+    assert not [e for e in fb.log if e[0] in ("comment", "add", "remove", "close", "body")]
+
+
+# --- accepted ---------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("form, text", [
+    ("comment", f"/approve {HEAD}"), ("comment", f"  /approve {HEAD}\n"), ("comment", f"/approve {HEAD.upper()}"),
+    ("review", "")])
+def test_a_bot_merge_of_the_approved_head_is_accepted(tracker, fb, tmp_path, form, text):
+    found = comment(tracker, text) if form == "comment" else review(tracker)
+    bot_merged(tracker, fb, tmp_path, comment(tracker, "looks good"), found)
+    code, out = run(tracker, fb, DONE, human=True)
+    assert code == 0, out
+    issue = fb.get_issue(1)
+    assert issue.state == "closed" and statuses(issue) == ["status/done"]
+    done = tracker.marks(issue, "done")[0]
+    assert done["merged_by"] == APP
+    assert done["approval"] == {"by": OWNER, "form": form, "head": HEAD, "at": BEFORE, "url": found.url}
+    text = issue.comments[-1].body
+    assert f"merged by {APP}" in text and f"{form} by {OWNER}" in text and HEAD in text and found.url in text
+
+
+def test_accept_all_shows_the_approval_before_it_asks(tracker, fb, tmp_path):
+    bot_merged(tracker, fb, tmp_path, comment(tracker, f"/approve {HEAD}"))
+    out = io.StringIO()
+    code = tracker.main(["owner", "done", "1", "--accept-all"], backend=fb, human=True, out=out,
+                        ask=lambda: "accept 1")
+    shown = out.getvalue()
+    assert code == 0, shown
+    assert f"approved: comment by {OWNER}" in shown and HEAD in shown
+
+
+# --- refused ----------------------------------------------------------------------------------------------
+
+
+REFUSED = {
+    "an older head": (lambda t: comment(t, f"/approve {OLDER}"), f"approves {OLDER[:10]}, not the merged head"),
+    "a short SHA": (lambda t: comment(t, f"/approve {HEAD[:12]}"), "not `/approve <40-hex SHA>`"),
+    "words beside it": (lambda t: comment(t, f"/approve {HEAD} looks good"), "not `/approve <40-hex SHA>`"),
+    "an edited comment": (lambda t: comment(t, f"/approve {HEAD}", edited=True), "edited"),
+    "a bot's comment": (lambda t: comment(t, f"/approve {HEAD}", login="agent-control-kacper", bot=True), "by a bot"),
+    "a bot by its name": (lambda t: comment(t, f"/approve {HEAD}", login="helper[bot]"), "by a bot"),
+    "a comment after the merge": (lambda t: comment(t, f"/approve {HEAD}", at=AFTER), "not written before the merge"),
+    "a comment at the merge": (lambda t: comment(t, f"/approve {HEAD}", at=MERGED_AT), "not written before the merge"),
+    "an unreadable time": (lambda t: comment(t, f"/approve {HEAD}", at="yesterday"), "not written before the merge"),
+    "a stranger's comment": (lambda t: comment(t, f"/approve {HEAD}", login="someone"), "no write access"),
+    "a review of an older head": (lambda t: review(t, commit=OLDER), f"approves {OLDER[:10]}, not the merged head"),
+    "a bot's review": (lambda t: review(t, login="agent-control-kacper", bot=True), "by a bot"),
+    "a review after the merge": (lambda t: review(t, at=AFTER), "not written before the merge"),
+    "a stranger's review": (lambda t: review(t, login="someone"), "no write access"),
+}
+
+
+@pytest.mark.parametrize("case", sorted(REFUSED))
+def test_a_bot_merge_without_a_counted_approval_is_refused(tracker, fb, tmp_path, case):
+    make, why = REFUSED[case]
+    found = make(tracker)
+    bot_merged(tracker, fb, tmp_path, found)
+    code, out = run(tracker, fb, DONE, human=True)
+    refused(tracker, fb, out, code)
+    assert why in out and found.url in out
+
+
+def test_a_bot_merge_with_no_approval_at_all_is_refused(tracker, fb, tmp_path):
+    bot_merged(tracker, fb, tmp_path, comment(tracker, "LGTM"), comment(tracker, "please merge"))
+    code, out = run(tracker, fb, DONE, human=True)
+    refused(tracker, fb, out, code)
+    assert "no `/approve` comment and no approving review" in out
+
+
+@pytest.mark.parametrize("head, merged_at, why", [
+    ("", MERGED_AT, "the merged head is unknown"), (HEAD[:12], MERGED_AT, "the merged head is unknown"),
+    (HEAD, "", "the merge time is unknown")])
+def test_a_bot_merge_with_an_unknown_head_or_time_is_refused(tracker, fb, tmp_path, head, merged_at, why):
+    bot_merged(tracker, fb, tmp_path, comment(tracker, f"/approve {HEAD}"), head=head, merged_at=merged_at)
+    code, out = run(tracker, fb, DONE, human=True)
+    refused(tracker, fb, out, code)
+    assert why in out
+
+
+def test_a_human_merger_passes_as_before_and_no_approval_is_read(tracker, fb, tmp_path):
+    in_review(tracker, fb, tmp_path)
+    fb.log.clear()
+    code, out = run(tracker, fb, DONE, human=True)
+    assert code == 0, out
+    assert not [e for e in fb.log if e[0] == "approvals"]
+    assert "approval" not in tracker.marks(fb.get_issue(1), "done")[0]
+
+
+def test_an_unknown_merger_is_refused_and_no_approval_is_read(tracker, fb, tmp_path):
+    bot_merged(tracker, fb, tmp_path, comment(tracker, f"/approve {HEAD}"))
+    fb.prs["https://fake/pull/1"].merged_by = ""
+    code, out = run(tracker, fb, DONE, human=True)
+    refused(tracker, fb, out, code)
+    assert not [e for e in fb.log if e[0] == "approvals"]
+
+
+def test_every_bot_merge_on_azure_repos_is_refused(tracker, ado_fake, tmp_path, monkeypatch):
+    backend, fake = ado_fake()
+    ado_in_review(tracker, backend, fake, tmp_path)
+    fake.complete_pr(7, merge_sha="m3rg3", closed_by=BOT)
+    fake.add_build("m3rg3")
+    monkeypatch.setenv("KZ_TRACKER_BOTS", BOT)
+    code, out = ado_run(tracker, backend, ADO_DONE, human=True)
+    assert code == 2 and "not a human" in out and "approvals are not read on the ado backend" in out
+    assert backend.get_issue(1).state == "open"
+
+
+# --- the GitHub backend's reads, with gh faked ---------------------------------------------------------------
+
+
+class FakeGh:
+    """Stands in for GitHubBackend._run: the first answer whose prefix matches the call."""
+
+    def __init__(self, tracker, answers):
+        self.tracker, self.answers, self.calls = tracker, answers, []
+
+    def __call__(self, args, input_text=None):
+        self.calls.append(list(args))
+        for prefix, answer in self.answers:
+            if args[: len(prefix)] == prefix:
+                if isinstance(answer, Exception):
+                    raise answer
+                return answer
+        raise AssertionError(f"unexpected gh call {args}")
+
+
+def gh(tracker, monkeypatch, *answers):
+    backend = tracker.GitHubBackend("kacper38/agent-change-control")
+    fake = FakeGh(tracker, list(answers))
+    monkeypatch.setattr(backend, "_run", fake)
+    return backend, fake
+
+
+def refusal(tracker, status):
+    return tracker.TrackerError(f"gh api user failed: gh: Resource not accessible by integration (HTTP {status})")
+
+
+def test_whoami_falls_back_to_graphql_when_user_is_refused(tracker, monkeypatch):
+    backend, fake = gh(tracker, monkeypatch, (["api", "user"], refusal(tracker, 403)),
+                       (["api", "graphql"], f"{APP}\n"))
+    assert backend.whoami() == APP and backend.whoami() == APP
+    assert len(fake.calls) == 2 and "viewer" in " ".join(fake.calls[1])
+
+
+def test_whoami_asks_graphql_only_after_a_refusal(tracker, monkeypatch):
+    backend, fake = gh(tracker, monkeypatch, (["api", "user"], "kacper38\n"))
+    assert backend.whoami() == "kacper38" and len(fake.calls) == 1
+    backend, fake = gh(tracker, monkeypatch, (["api", "user"], refusal(tracker, 401)))
+    with pytest.raises(tracker.TrackerError, match="HTTP 401"):
+        backend.whoami()
+    assert len(fake.calls) == 1
+
+
+def test_whoami_refuses_an_empty_graphql_login(tracker, monkeypatch):
+    backend, _ = gh(tracker, monkeypatch, (["api", "user"], refusal(tracker, 403)), (["api", "graphql"], "\n"))
+    with pytest.raises(tracker.TrackerError, match="no login"):
+        backend.whoami()
+
+
+def pr_view(merged_by):
+    return json.dumps({"number": 5, "url": "https://github.com/kacper38/agent-change-control/pull/5", "title": "t",
+                       "body": "Refs #1", "headRefName": "feat/x", "baseRefName": "main", "state": "MERGED",
+                       "mergedAt": MERGED_AT, "mergedBy": merged_by, "mergeCommit": {"oid": "ab" * 20},
+                       "headRefOid": HEAD, "files": [{"path": "README.md"}]})
+
+
+@pytest.mark.parametrize("merged_by, login", [
+    ({"is_bot": True, "login": "app/agent-control-kacper"}, APP),  # the form gh gives for a bot (2026-11-29)
+    ({"is_bot": True, "login": APP}, APP),
+    ({"is_bot": False, "login": "app/x"}, "x[bot]"),
+    ({"is_bot": False, "login": "kacper38"}, "kacper38"),
+    (None, "")])
+def test_pr_reads_the_head_the_merge_time_and_a_bot_merger(tracker, monkeypatch, merged_by, login):
+    backend, _ = gh(tracker, monkeypatch, (["pr", "view"], pr_view(merged_by)))
+    pr = backend.pr("5")
+    assert pr.merged_by == login and pr.head_sha == HEAD and pr.merged_at == MERGED_AT
+
+
+def graphql(comments, reviews, more=(False, False)):
+    return json.dumps({"data": {"repository": {"pullRequest": {
+        "comments": {"pageInfo": {"hasNextPage": more[0]}, "nodes": comments},
+        "reviews": {"pageInfo": {"hasNextPage": more[1]}, "nodes": reviews}}}}})
+
+
+def a_pr(tracker, url="https://github.com/kacper38/agent-change-control/pull/5"):
+    return tracker.PR(5, url, "t", "Refs #1", "feat/x", "main", "merged", True, APP, "ab" * 20, [],
+                      head_sha=HEAD, merged_at=MERGED_AT)
+
+
+def test_approvals_reads_comments_and_approving_reviews(tracker, monkeypatch):
+    comments = [
+        {"author": {"login": "kacper38", "__typename": "User"}, "body": f"/approve {HEAD}", "createdAt": BEFORE,
+         "lastEditedAt": None, "url": COMMENT_URL},
+        {"author": {"login": "agent-control-kacper", "__typename": "Bot"}, "body": "x", "createdAt": BEFORE,
+         "lastEditedAt": AFTER, "url": COMMENT_URL + "2"},
+        {"author": None, "body": "ghost", "createdAt": BEFORE, "lastEditedAt": None, "url": COMMENT_URL + "3"}]
+    reviews = [{"author": {"login": "kacper38", "__typename": "User"}, "commit": {"oid": OLDER},
+                "submittedAt": BEFORE, "url": REVIEW_URL}]
+    backend, fake = gh(tracker, monkeypatch, (["api", "graphql"], graphql(comments, reviews)))
+    found = backend.approvals(a_pr(tracker))
+    assert found == [
+        tracker.Approval("comment", "kacper38", False, BEFORE, COMMENT_URL, body=f"/approve {HEAD}"),
+        tracker.Approval("comment", "agent-control-kacper", True, BEFORE, COMMENT_URL + "2", body="x", edited=True),
+        tracker.Approval("comment", "", True, BEFORE, COMMENT_URL + "3", body="ghost"),
+        tracker.Approval("review", "kacper38", False, BEFORE, REVIEW_URL, commit=OLDER)]
+    call = fake.calls[0]
+    assert "owner=kacper38" in call and "name=agent-control-kacper" in call and "number=5" in call
+    assert "states:[APPROVED]" in " ".join(call).replace(" ", "")
+
+
+@pytest.mark.parametrize("answer, why", [
+    (graphql([], [], more=(True, False)), "more than 100 comments"),
+    (graphql([], [], more=(False, True)), "more than 100 reviews"),
+    (json.dumps({"data": {"repository": {"pullRequest": None}}}), "no pull request"),
+    (json.dumps({"errors": [{"message": "x"}]}), "no pull request")])
+def test_approvals_fails_closed_on_a_partial_or_empty_answer(tracker, monkeypatch, answer, why):
+    backend, _ = gh(tracker, monkeypatch, (["api", "graphql"], answer))
+    with pytest.raises(tracker.TrackerError, match=why):
+        backend.approvals(a_pr(tracker))
+
+
+def test_approvals_refuses_a_pull_request_address_it_cannot_read(tracker, monkeypatch):
+    backend, fake = gh(tracker, monkeypatch)
+    with pytest.raises(tracker.TrackerError, match="not a GitHub pull request address"):
+        backend.approvals(a_pr(tracker, url="https://fake/pull/5"))
+    assert fake.calls == []
+
+
+@pytest.mark.parametrize("permission, can", [("admin", True), ("write", True), ("read", False), ("none", False),
+                                             ("", False)])
+def test_can_write_reads_the_collaborator_permission(tracker, monkeypatch, permission, can):
+    backend, fake = gh(tracker, monkeypatch, (["api"], f"{permission}\n"))
+    assert backend.can_write(a_pr(tracker), "kacper38") is can
+    assert fake.calls[0][1] == "repos/kacper38/agent-change-control/collaborators/kacper38/permission"
+
+
+@pytest.mark.parametrize("login", ["", "a/b", "x[bot]", "-lead", "a" * 40, "name?x=1"])
+def test_can_write_puts_no_odd_login_into_a_path(tracker, monkeypatch, login):
+    backend, fake = gh(tracker, monkeypatch)
+    assert backend.can_write(a_pr(tracker), login) is False
+    assert fake.calls == []

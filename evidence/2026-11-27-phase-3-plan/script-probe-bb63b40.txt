@@ -1,0 +1,22 @@
+head bb63b40873ab3747849e7d9a3242010435165026, guard 0.12.3
+last commit of tools/guard/guard.py 745cdb2
+sha256 of this script 60daa7277481eae56b5492aaf3963ae329654f85b638def88ffbf609385d7bf4
+x.sh in the event's folder:
+    #!/bin/sh
+    cargo install ripgrep
+    rustup toolchain install nightly
+Makefile in the event's folder:
+    build:
+    	cargo install ripgrep
+tools/rs/build.sh in the event's folder:
+    #!/bin/sh
+    cargo install ripgrep
+the guard's answers (verdict, exit code, command, reason):
+silent exit 0 | sh x.sh | 
+silent exit 0 | ./x.sh | 
+silent exit 0 | bash ./x.sh build | 
+silent exit 0 | make build | 
+silent exit 0 | sh tools/rs/build.sh build | 
+silent exit 0 | tools/rs/build.sh build | 
+ask    exit 0 | cargo install ripgrep | Host install: `cargo install` installs packages. AGENTS.md: an agent installs nothing on the developer machine
+ask    exit 0 | rustup toolchain install nightly | Host install: `rustup install` installs packages. AGENTS.md: an agent installs nothing on the developer machin

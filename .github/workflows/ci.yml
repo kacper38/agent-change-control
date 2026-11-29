@@ -23,7 +23,8 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: python -m pip install --quiet pytest ruff
       - run: ruff check tools
-      - run: python -m pytest
+      # the conformance tests run in the job `conformance`, beside this one (#118)
+      - run: python -m pytest --ignore=tools/guard/tests/conformance
       - name: installer is idempotent
         run: |
           bash -n install.sh
@@ -44,6 +45,22 @@ jobs:
           ./install.sh --into /tmp/kit-live > /tmp/live.txt
           grep -q "live hooks in .git/hooks (pre-commit" /tmp/live.txt
           [ -z "$(git -C /tmp/kit-live config --get core.hooksPath)" ]
+  conformance:
+    name: conformance (python ${{ matrix.python }})
+    runs-on: ubuntu-24.04
+    # with these tests in it the 3.9 test job took 11m51s on main at f214685 (#118)
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.9", "3.13"]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install --quiet pytest
+      - run: python -m pytest tools/guard/tests/conformance
   commit-msg:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
@@ -76,18 +93,20 @@ jobs:
   ci:
     name: ci
     if: always()
-    needs: [test, commit-msg, guards]
+    needs: [test, conformance, commit-msg, guards]
     runs-on: ubuntu-24.04
     steps:
       - name: every needed job succeeded (a skipped job is not green; GitHub would count it as passing)
         env:
           TEST: ${{ needs.test.result }}
+          CONFORMANCE: ${{ needs.conformance.result }}
           COMMIT_MSG: ${{ needs.commit-msg.result }}
           GUARDS: ${{ needs.guards.result }}
           EVENT: ${{ github.event_name }}
         run: |
-          echo "test=$TEST commit-msg=$COMMIT_MSG guards=$GUARDS event=$EVENT"
+          echo "test=$TEST conformance=$CONFORMANCE commit-msg=$COMMIT_MSG guards=$GUARDS event=$EVENT"
           [ "$TEST" = "success" ] || { echo "test did not succeed"; exit 1; }
+          [ "$CONFORMANCE" = "success" ] || { echo "conformance did not succeed"; exit 1; }
           [ "$GUARDS" = "success" ] || { echo "guards did not succeed"; exit 1; }
           if [ "$EVENT" = "pull_request" ]; then
             [ "$COMMIT_MSG" = "success" ] || { echo "commit-msg did not succeed"; exit 1; }

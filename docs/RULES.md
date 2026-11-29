@@ -10,7 +10,8 @@ Enforcers, each checked to exist by `tools/tests/test_rules_table.py`:
 
 - `guard:NAME`: a rule of the guard (a key of `RULES` in `tools/guard/guard.py`), run before each tool call in both harnesses
 - `ci:JOB`: a job of a workflow in `.github/workflows/`, run on every pull request
-- `test:PATH::NAME`: a test function, run by `pytest` in the `test` job
+- `test:PATH::NAME`: a test function, run by `pytest` in the `test` job, or in the `conformance` job when it lies
+  under `tools/guard/tests/conformance/`
 - `hook:PATH`: a script a hook of `.claude/settings.json` runs
 - `judgment`: nothing runs
 
@@ -26,7 +27,7 @@ which file and holds no rule.
 |---|---|---|---|
 | NN-1 | Plan first. | judgment | The tracker keeps the owner's `owner ready` mark on an item's frozen body, and one plan approval per phase covers its steps (S-1); nothing checks that a step plan was shown before code. |
 | NN-2 | One topic = one commit. | `ci:commit-msg`, judgment | `tools/commit_msg.py` checks the form of every commit message of a pull request: type and scope, imperative, at most 72 characters, no closing keyword. One topic per commit is judgment. |
-| NN-3 | Never claim something works without evidence. | `ci:test`, `ci:guards`, `hook:tools/testguard/testguard.py`, judgment | CI runs ruff and pytest on Python 3.9 and 3.13 for every pull request; the test guard flags a weakened or removed test, in the session and in CI. Showing the output in the session is judgment. |
+| NN-3 | Never claim something works without evidence. | `ci:test`, `ci:conformance`, `ci:guards`, `hook:tools/testguard/testguard.py`, judgment | CI runs ruff and pytest on Python 3.9 and 3.13 for every pull request, the guard's conformance tests in a job of their own, and `tools/tests/test_workflows.py` fails when what the jobs run together is not one full `pytest` run; the test guard flags a weakened or removed test, in the session and in CI. Showing the output in the session is judgment. |
 | NN-4 | Never bury a decision. | judgment | `tools/orchestration/assert_run.py merge-ready` fails a pull request that adds no `DECISIONS.md` line, when it is run (OR-5). Whether each trade-off and its monthly cost is named is judgment. |
 | NN-5 | Regulated context. | `guard:git-guard`, `guard:protected-branch`, `guard:tracker-guard`, judgment | The audit trail rests on history nobody rewrites: the guard denies a force push, `--no-verify` and rewrites of the refs it reads, keeps edits and commits off a protected branch, and changes issues and labels only through the tracker's verbs. Naming the compliance angle in a decision is judgment. |
 | NN-6.1 | secrets in a vault (Secrets Manager / Key Vault), never in code, repo, or TF state | `guard:secret-write`, `guard:secret-read`, `guard:secret-shell`, judgment | The guard stops a session writing or reading a secret file and printing a stored secret. Nothing scans committed text or Terraform state for a secret, so where a secret lives is judgment. |

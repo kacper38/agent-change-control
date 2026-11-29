@@ -1,7 +1,8 @@
 #!/bin/sh
 # What the guard of a checkout answers to Rust calls, asked by the orchestrating session of item #119: on the host
 # with the event's folder in that checkout (so no local override of another checkout is read), and as a cloud
-# session under both modes of host_install. usage: guard-probe-119.sh <checkout> <probe-guard.py> <commands> <scratch (new)>
+# session under both modes of host_install.
+# usage: guard-probe.sh <checkout> <guard-probe.py> <guard-probe-commands.txt> <scratch (new)>
 set -eu
 W=$1
 PROBE=$2

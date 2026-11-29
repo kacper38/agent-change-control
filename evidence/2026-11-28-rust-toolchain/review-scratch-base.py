@@ -3,7 +3,7 @@ B' = the tree of <base> with the generated paths as they are at HEAD (the vendor
 lock file, the recorded conformance answers, the fixture files, the two rewritten baselines); H' = the tree of
 HEAD, with B' as its parent. The diff B'...H' is then exactly what was written by hand. Nothing is checked out and
 no ref is written: the two objects are reachable only by their names, which this prints.
-usage: review-base-119.py <worktree> <base commit> <scratch index file (must not exist)>"""
+usage: review-scratch-base.py <worktree> <base commit> <scratch index file (must not exist)>"""
 import os
 import subprocess
 import sys

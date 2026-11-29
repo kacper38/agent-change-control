@@ -1,6 +1,8 @@
 #!/bin/sh
 # The done evidence of part 1 of item #119 (the Rust workspace, its vendored crates, build.sh), run again by the
-# orchestrating session. usage: done-evidence-119-1.sh <worktree> <scratch folder for this run (new)> <probe-a.sh>
+# orchestrating session. usage: done-evidence-1.sh <worktree> <scratch folder for this run (new)> <probe-a.sh>
+# BOX is a local image, in no registry: `bin/box build` tags an image with the commit it was built at, here
+# d995e6a. Step x takes python3, pytest and git from it.
 # Every line prints its exit code; the script goes on after a failure and exits 1 when any line failed.
 set -u
 W=$1
@@ -41,6 +43,9 @@ step 8-latest-tag in_w python3 tools/scan/latest_tag.py scan
 step 9a-git-status sh -c "git -C '$W' status --porcelain | grep -v -E '^\?\? (result\.json|evidence/2026-11-28-rust-toolchain/)\$' | wc -l | tr -d ' ' | grep -qx 0"
 step 9b-git-paths sh -c "git -C '$W' diff --name-only 5a20e6d..HEAD | grep -v -E '^(tools/rs/|\.gitignore\$|\.gitattributes\$|pyproject\.toml\$)' | wc -l | tr -d ' ' | grep -qx 0"
 # beyond the brief: the Python tests of tools/rs on Linux, which the worker could not run (a local box image, no network)
+# In the recorded run (done-evidence-1-c877a38.txt) this step failed, 2 of 30 tests: <worktree> was a git worktree,
+# whose .git file names a folder that is not in the mount, so the two tests that call `git ls-files` got exit 128
+# from git. A fault of this step's set-up and of no test: done-evidence-final.sh mounts a clone (its step 11b).
 step x-rs-py-linux docker run --rm --network none -v "$W:/w:ro" -w /tmp --entrypoint python3 "$BOX" \
     -m pytest -o addopts= -p no:cacheprovider --rootdir /w /w/tools/rs -q
 step 2-suite-py313 py 3.13 "$W/tools"

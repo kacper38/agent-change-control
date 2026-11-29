@@ -5,7 +5,7 @@
 (h) the program's SHA-256 from two builds in one place, from two places on the host, and from two builds in the
     container. Recorded, not required.
 Each place is a fresh `git archive` of HEAD under <out>. A second cold build in one place moves target/ aside.
-Usage: python3 -I probe_dh.py <worktree> <out folder (must not exist)>
+Usage: python3 -I probe-d-h.py <worktree> <out folder (must not exist)>
 """
 import hashlib
 import os

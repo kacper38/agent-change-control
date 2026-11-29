@@ -1,5 +1,5 @@
 """Ask the guard in this checkout what it answers to a list of shell commands (telemetry goes to a scratch folder).
-usage: probe-guard.py <checkout> <cwd> <telemetry folder> <file with one command per line>"""
+usage: guard-probe.py <checkout> <cwd> <telemetry folder> <file with one command per line>"""
 import json
 import os
 import pathlib

@@ -1,6 +1,6 @@
 """Probe (b): name, version and licence of every vendored crate, and the files and bytes of vendor/.
 
-Usage: python3 -I crate_table.py <tools/rs>   (reads only; prints the table)
+Usage: python3 -I probe-b-crate-table.py <tools/rs>   (reads only; prints the table)
 """
 import os
 import re

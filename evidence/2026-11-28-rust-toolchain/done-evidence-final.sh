@@ -1,8 +1,10 @@
 #!/bin/sh
 # The done evidence of item #119, both parts in one run, by the orchestrating session at the workers' last head.
 # <worktree> may be a clone of the branch at that head: then the run reads committed files only.
-# usage: done-evidence-119-final.sh <worktree> <scratch folder for this run (new)> <probe-a.sh> <guard-probe.sh>
-#        <guard-probe.py> <commands>
+# usage: done-evidence-final.sh <worktree> <scratch folder for this run (new)> <probe-a.sh> <guard-probe.sh>
+#        <guard-probe.py> <guard-probe-commands.txt>   (the last four: the paths of the files beside this one)
+# BOX is a local image, in no registry: `bin/box build` tags an image with the commit it was built at, here
+# d995e6a. Step 11b takes python3, pytest and git from it.
 # Every line prints its exit code; the script goes on after a failure and exits 1 when any line failed.
 set -u
 W=$1

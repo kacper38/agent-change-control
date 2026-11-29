@@ -1,6 +1,6 @@
 # Plan — Phase 3: the guard in Rust, built from source on every machine that runs it; the other tools after it
 
-Status: APPROVED on 2026-11-27 at 21:59 UTC by the owner, in the session, with the words "thenimplement it , send it to lesser agents". He struck no line of section 7; line 14 is unanswered, so its default holds. Proposed the same day by session agent-change-control-0a. No Rust file exists. Tracker item #114.
+Status: APPROVED on 2026-11-27 at 21:59 UTC by the owner, in the session, with the words "thenimplement it , send it to lesser agents". He struck no line of section 7; line 14 is unanswered, so its default holds. Proposed the same day by session agent-change-control-0a. No Rust file existed then; by 2026-11-29, when the owner handed the merge of this plan to the session, steps 3.1 and 3.2 were built and merged (pull requests #117 and #120). Tracker item #114.
 
 Written early, on the owner's choice. Item #114 says the plan is "written against main after the Phase 2 items are merged" and "not started before Phase 2 is merged". On 2026-11-27 none of the Phase 2 items #106 to #112 had started. The session asked whether to wait, and the owner chose the option "Write the #114 plan now". So every fact below is read at `main` `f64c875` (guard 0.12.2) on 2026-11-27, before Phase 2 changes the guard, the box and the merge rules. Gate G0 (section 3) reads them again.
 

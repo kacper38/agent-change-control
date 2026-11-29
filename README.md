@@ -290,8 +290,10 @@ variables (`KZ_TRACKER_REPO`, `KZ_TRACKER_AREA`, `KZ_TRACKER_ADO_MODE`,
   `cargo-<tool>` is a Rust call, one that installs (`cargo-quickinstall`)
   too. `host_install` holds
   for these rows as for the rule's others. In a box a Rust call runs and is
-  logged; an install stays a deny there, and an install anywhere in a
-  command line wins over a Rust call in it. A repository that builds its own
+  logged; an install the rule names stays a deny there, and one anywhere in
+  a command line wins over a Rust call in it. An installer the rule does
+  not name (`cargo-quickinstall`) is a Rust call in a box as well: it is
+  logged and it runs. A repository that builds its own
   Rust code meets this ask on every host call of cargo; the ways out are a
   box, a container, or `host_install: off` in its committed `guard.json`,
   which silences the rule's install asks with it. Not seen: cargo called

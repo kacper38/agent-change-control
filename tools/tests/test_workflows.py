@@ -1,7 +1,8 @@
 """The test jobs of `.github/workflows/ci.yml` leave folders to other jobs (tracker item #118). Every folder the job
-`test` gives pytest as `--ignore` is the whole pytest run of exactly one other job, on the same Pythons, and the job
-`ci` fails unless that job succeeded. So the jobs together run what one full `pytest` runs, and none of it can be
-skipped or fail while `ci` stays green."""
+`test` gives pytest as `--ignore` is the whole pytest run of exactly one other job, on the same Pythons; no job that
+runs pytest has an `if:` or `continue-on-error`; and the job `ci` runs always and exits 1 unless that job succeeded.
+So the jobs together run what one full `pytest` runs, in the forms this test reads. It reads the workflow's text,
+not what pytest does: an environment variable that reaches pytest or a changed conftest is left to review."""
 import pathlib
 import re
 import shlex
@@ -69,7 +70,17 @@ def split_problems(text: str) -> list:
             problems.append(f"`test` ignores {folder}, which is no folder")
         if len(runs.get(folder, [])) != 1:
             problems.append(f"`test` ignores {folder}, and {len(runs.get(folder, []))} other jobs run it, not 1")
+    for name in sorted({"test", *(n for names in runs.values() for n in names)}):
+        problems += [f"`{name}` runs pytest and has `{s}`" for s in js[name]["lines"]
+                     if re.match(r"(?:- )?(?:if|continue-on-error):", s)]
     ci = js.get("ci", {"needs": [], "lines": []})
+    if "if: always()" not in ci["lines"]:
+        problems.append("`ci` does not run always: a failed job it needs would skip it, and a skipped check passes")
+    top, depth = [], 0  # the lines of ci's script outside any shell `if`
+    for s in ci["lines"]:
+        depth += s.startswith("if ") - (s == "fi")
+        if depth == 0 and s != "fi":
+            top.append(s)
     for folder, names in runs.items():
         if folder not in ignored:
             problems.append(f"{', '.join(names)} runs {folder}, which `test` runs too")
@@ -80,7 +91,8 @@ def split_problems(text: str) -> list:
                 problems.append(f"`ci` does not need `{name}`")
             result = ": ${{ needs." + name + ".result }}"  # the env line that hands the job's result to the script
             var = next((s[:-len(result)] for s in ci["lines"] if s.endswith(result)), None)
-            if not var or not any(s.startswith(f'[ "${var}" = "success" ] || ') for s in ci["lines"]):
+            if not var or not any(s.startswith(f'[ "${var}" = "success" ] || ') and s.endswith("exit 1; }")
+                                  for s in top):
                 problems.append(f"`ci` does not fail when `{name}` did not succeed")
     return problems
 
@@ -112,6 +124,21 @@ BREAKS = [
      "does not fail when `conformance`"),
     ("its failure let through", '[ "$CONFORMANCE" = "success" ] || { echo "conformance did not succeed"; exit 1; }',
      "true", "does not fail when `conformance`"),
+    ("its step skipped", "      - run: python -m pytest tools/guard/tests/conformance\n",
+     "      - if: false\n        run: python -m pytest tools/guard/tests/conformance\n", "has `- if: false`"),
+    ("its failure allowed", "    timeout-minutes: 20\n", "    timeout-minutes: 20\n    continue-on-error: true\n",
+     "has `continue-on-error: true`"),
+    ("ci not run always", "    if: always()\n", "", "does not run always"),
+    ("its check exits 0", '{ echo "conformance did not succeed"; exit 1; }', '{ echo "conformance did not succeed"; }',
+     "does not fail when `conformance`"),
+    ("its check only on pull requests",
+     '          [ "$CONFORMANCE" = "success" ] || { echo "conformance did not succeed"; exit 1; }\n'
+     '          [ "$GUARDS" = "success" ] || { echo "guards did not succeed"; exit 1; }\n'
+     '          if [ "$EVENT" = "pull_request" ]; then\n',
+     '          [ "$GUARDS" = "success" ] || { echo "guards did not succeed"; exit 1; }\n'
+     '          if [ "$EVENT" = "pull_request" ]; then\n'
+     '            [ "$CONFORMANCE" = "success" ] || { echo "conformance did not succeed"; exit 1; }\n',
+     "does not fail when `conformance`"),
 ]
 
 

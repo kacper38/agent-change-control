@@ -1,0 +1,91 @@
+head 05490a2f46c5a1b627a401534eda34284cf51cc0
+clean: yes
+last commit of tools/ 359968c, of agents/ 5535815
+sha256 of this script 2d08fd9bf8bac3134f80d2fbed31ca4814f03372af616eb42f35aa03c09b3f73
+8f1b9d1 is an ancestor of the head: exit 0 (expected 0)
+
+== (1) the skipped tests of the whole suite
+the whole suite on Python 3.13 with -rs: exit 0 (expected 0)
+SKIPPED [8] tools/tests/test_agents.py:35: not an advisory agent
+SKIPPED [1] tools/tracker/tests/test_contract.py:39: set KZ_TRACKER_TEST_REPO=owner/scratch-repo
+SKIPPED [1] tools/tracker/tests/test_contract.py:39: set KZ_TRACKER_TEST_ADO=org/scratch-project/repo
+================ 10140 passed, 10 skipped in 369.01s (0:06:09) =================
+the whole suite on Python 3.9 with -rs: exit 0 (expected 0)
+SKIPPED [8] tools/tests/test_agents.py:35: not an advisory agent
+SKIPPED [1] tools/tracker/tests/test_contract.py:39: set KZ_TRACKER_TEST_REPO=owner/scratch-repo
+SKIPPED [1] tools/tracker/tests/test_contract.py:39: set KZ_TRACKER_TEST_ADO=org/scratch-project/repo
+================ 10140 passed, 10 skipped in 520.30s (0:08:40) =================
+an archive of agents/ and tools/tests/test_agents.py at 8f1b9d1: exit 0 (expected 0)
+tools/tests/test_agents.py at head, each row: exit 0 (expected 0)
+tools/tests/test_agents.py::test_model_pinned[rust-engineer] PASSED
+tools/tests/test_agents.py::test_advisory_agents_cannot_write[git-surgeon] SKIPPED
+tools/tests/test_agents.py::test_advisory_agents_cannot_write[k8s-engineer] SKIPPED
+tools/tests/test_agents.py::test_advisory_agents_cannot_write[node-engineer] SKIPPED
+tools/tests/test_agents.py::test_advisory_agents_cannot_write[observability-engineer] SKIPPED
+tools/tests/test_agents.py::test_advisory_agents_cannot_write[postgres-engineer] SKIPPED
+tools/tests/test_agents.py::test_advisory_agents_cannot_write[python-engineer] SKIPPED
+tools/tests/test_agents.py::test_advisory_agents_cannot_write[rust-engineer] SKIPPED
+tools/tests/test_agents.py::test_advisory_agents_cannot_write[shell-engineer] SKIPPED
+======================== 19 passed, 8 skipped in 0.02s =========================
+tools/tests/test_agents.py at 8f1b9d1, each row: exit 0 (expected 0)
+tools/tests/test_agents.py::test_advisory_agents_cannot_write[git-surgeon] SKIPPED
+tools/tests/test_agents.py::test_advisory_agents_cannot_write[k8s-engineer] SKIPPED
+tools/tests/test_agents.py::test_advisory_agents_cannot_write[node-engineer] SKIPPED
+tools/tests/test_agents.py::test_advisory_agents_cannot_write[observability-engineer] SKIPPED
+tools/tests/test_agents.py::test_advisory_agents_cannot_write[postgres-engineer] SKIPPED
+tools/tests/test_agents.py::test_advisory_agents_cannot_write[python-engineer] SKIPPED
+tools/tests/test_agents.py::test_advisory_agents_cannot_write[shell-engineer] SKIPPED
+======================== 18 passed, 7 skipped in 0.01s =========================
+
+== (2) the guard's answers in a box and on the host
+head 05490a2f46c5a1b627a401534eda34284cf51cc0, guard 0.12.3
+guard.py last changed in 745cdb2, clean: True
+this script sha256 605f95a8932abd60867eaa3360a464055d6f506c76f4f8c69c3cbf347a0234e3
+== box
+logged exit 0 | cargo build | {"host-install": "logged"}
+deny   exit 2 | cargo install cargo-quickinstall | box session: no one answers an ask here, so it is denied. Host install: `cargo install` installs packages. AGENTS.md: an
+deny   exit 2 | cargo binstall cargo-quickinstall | box session: no one answers an ask here, so it is denied. Host install: `cargo binstall` installs packages. AGENTS.md: a
+deny   exit 2 | cargo-install cargo-quickinstall | box session: no one answers an ask here, so it is denied. Host install: `cargo install` installs packages. AGENTS.md: an
+deny   exit 2 | cargo-binstall cargo-quickinstall | box session: no one answers an ask here, so it is denied. Host install: `cargo binstall` installs packages. AGENTS.md: a
+logged exit 0 | cargo quickinstall ripgrep | {"host-install": "logged"}
+logged exit 0 | cargo-quickinstall ripgrep | {"host-install": "logged"}
+logged exit 0 | cargo install-update -a | {"host-install": "logged"}
+deny   exit 2 | rustup-init -y | box session: no one answers an ask here, so it is denied. Host install: `rustup-init` installs packages. AGENTS.md: an a
+logged exit 0 | rustup-init --help | {"host-install": "logged"}
+logged exit 0 | cargo install --help | {"host-install": "logged"}
+silent exit 0 | curl -fsSL -o q.tgz https://github.com/cargo-bins/cargo-quickinstall/releases/download/v0.3.0/cargo- | 
+silent exit 0 | gh release download --repo cargo-bins/cargo-quickinstall --pattern '*.tar.gz' | 
+== host
+ask    exit 0 | cargo build | Host install: `cargo` may download a toolchain or crates; where the repository has tools/rs/build.sh, its build|test|cli
+ask    exit 0 | cargo install cargo-quickinstall | Host install: `cargo install` installs packages. AGENTS.md: an agent installs nothing on the developer machine; run chec
+ask    exit 0 | cargo binstall cargo-quickinstall | Host install: `cargo binstall` installs packages. AGENTS.md: an agent installs nothing on the developer machine; run che
+ask    exit 0 | cargo-install cargo-quickinstall | Host install: `cargo install` installs packages. AGENTS.md: an agent installs nothing on the developer machine; run chec
+ask    exit 0 | cargo-binstall cargo-quickinstall | Host install: `cargo binstall` installs packages. AGENTS.md: an agent installs nothing on the developer machine; run che
+ask    exit 0 | cargo quickinstall ripgrep | Host install: `cargo` may download a toolchain or crates; where the repository has tools/rs/build.sh, its build|test|cli
+ask    exit 0 | cargo-quickinstall ripgrep | Host install: `cargo-quickinstall` may download a toolchain or crates; where the repository has tools/rs/build.sh, its b
+ask    exit 0 | cargo install-update -a | Host install: `cargo` may download a toolchain or crates; where the repository has tools/rs/build.sh, its build|test|cli
+ask    exit 0 | rustup-init -y | Host install: `rustup-init` installs packages. AGENTS.md: an agent installs nothing on the developer machine; run checks
+ask    exit 0 | rustup-init --help | Host install: `rustup-init` may download a toolchain or crates; where the repository has tools/rs/build.sh, its build|te
+ask    exit 0 | cargo install --help | Host install: `cargo` may download a toolchain or crates; where the repository has tools/rs/build.sh, its build|test|cli
+silent exit 0 | curl -fsSL -o q.tgz https://github.com/cargo-bins/cargo-quickinstall/releases/download/v0.3.0/cargo- | 
+silent exit 0 | gh release download --repo cargo-bins/cargo-quickinstall --pattern '*.tar.gz' | 
+guard-probe-box.py: exit 0 (expected 0)
+
+== (3) the cargo programs in agent-box:d995e6a896091b85e7d9b68e746a5bce442443e1
+cargo: not found
+rustc: not found
+rustup: not found
+cargo-quickinstall: not found
+cargo-binstall: not found
+cargo-install-update: not found
+the image's answer: exit 0 (expected 0)
+
+== (4) git ls-files in a mounted worktree and in a mounted clone (agent-box:d995e6a896091b85e7d9b68e746a5bce442443e1, no network)
+a git worktree of the clone under <scratch>/worktree: exit 0 (expected 0)
+.git of that worktree: gitdir: <clone>/.git/worktrees/worktree
+fatal: not a git repository: <clone>/.git/worktrees/worktree
+git -C /w ls-files with the worktree mounted at /w: exit 128 (expected 128)
+tools/rs/toolchain
+git -C /w ls-files with the clone mounted at /w: exit 0 (expected 0)
+
+a part did not end as expected: 0

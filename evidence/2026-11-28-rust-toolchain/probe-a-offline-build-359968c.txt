@@ -1,0 +1,5 @@
+head 359968c1d0ef412742948e5d5a4c3688874d122d
+files in the checkout: 3591 (no .git: yes)
+container: sh tools/rs/build.sh build --network none exit=0
+container: sh tools/rs/build.sh test --network none exit=0
+{"lock":"5f29d35099e048ad76fa0905c8813fbe1fd9fd003749a0409cf87e0ecdbd99b4","rustc":"rustc 1.100.0 (0ef1bc386 2026-11-09)","source":"60902b9f691f50898678e77da4a8fdece73ced36b831313ead877799fe73f1bf","target":"aarch64-unknown-linux-gnu"}

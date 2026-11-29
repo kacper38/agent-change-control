@@ -1,0 +1,47 @@
+{
+  "schema": "worker-result/1",
+  "branch": "feat/rust-toolchain",
+  "head": "ec006cdead1db0507b3b299cf8fb2e295808a6ec",
+  "checks": [
+    {
+      "command": "ruff check <worktree>/tools",
+      "exit_code": 0
+    },
+    {
+      "command": "uv run --offline --no-project --with pytest --python 3.13 python -m pytest -o addopts= --rootdir <worktree> <worktree>/tools/rs",
+      "exit_code": 0
+    },
+    {
+      "command": "uv run --offline --no-project --with pytest --python 3.9 python -m pytest -o addopts= --rootdir <worktree> <worktree>/tools/rs",
+      "exit_code": 0
+    },
+    {
+      "command": "sh <worktree>/tools/rs/build.sh build",
+      "exit_code": 0
+    },
+    {
+      "command": "sh <worktree>/tools/rs/build.sh test",
+      "exit_code": 0
+    },
+    {
+      "command": "sh <worktree>/tools/rs/build.sh clippy",
+      "exit_code": 0
+    },
+    {
+      "command": "sh <worktree>/tools/rs/build.sh fmt",
+      "exit_code": 0
+    },
+    {
+      "command": "sh <worktree>/tools/rs/vendor.sh check",
+      "exit_code": 0
+    },
+    {
+      "command": "git -C <worktree> status --porcelain; git -C <worktree> diff --name-only 520f1f0..HEAD",
+      "exit_code": 0
+    }
+  ],
+  "not_verified": [
+    "the whole suite: the orchestrator runs it this round",
+    "the vendor.sh tests on Linux (CI has docker in /usr/bin; the no-docker test builds its own PATH for that)"
+  ]
+}

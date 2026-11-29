@@ -1,0 +1,40 @@
+head 359968c1d0ef412742948e5d5a4c3688874d122d, guard 0.12.3
+== host, the event's folder in the checkout, host_install at its default (auto)
+ask    exit 0 | cargo build | Host install: `cargo` may download a toolchain or crates; where the repository has tools/rs/build.sh, its buil
+ask    exit 0 | cargo --version | Host install: `cargo` may download a toolchain or crates; where the repository has tools/rs/build.sh, its buil
+ask    exit 0 | cargo +nightly test | Host install: `cargo +nightly` may download a toolchain or crates; where the repository has tools/rs/build.sh,
+ask    exit 0 | rustc -vV | Host install: `rustc` may download a toolchain or crates; where the repository has tools/rs/build.sh, its buil
+ask    exit 0 | rustfmt --check src/main.rs | Host install: `rustfmt` may download a toolchain or crates; where the repository has tools/rs/build.sh, its bu
+ask    exit 0 | rustup-init -y | Host install: `rustup-init` installs packages. AGENTS.md: an agent installs nothing on the developer machine; 
+ask    exit 0 | rustup show | Host install: `rustup` may download a toolchain or crates; where the repository has tools/rs/build.sh, its bui
+ask    exit 0 | /opt/rust/toolchains/stable-aarch64-apple-darwin/bin/cargo build --offline --locked | Host install: `cargo` may download a toolchain or crates; where the repository has tools/rs/build.sh, its buil
+ask    exit 0 | RUSTC --version | Host install: `rustc` may download a toolchain or crates; where the repository has tools/rs/build.sh, its buil
+ask    exit 0 | cargo build && cargo install ripgrep | Host install: `cargo install` installs packages. AGENTS.md: an agent installs nothing on the developer machine
+ask    exit 0 | cargo test; npm ci | Host install: `npm ci` installs packages. AGENTS.md: an agent installs nothing on the developer machine; run c
+ask    exit 0 | cargo install ripgrep | Host install: `cargo install` installs packages. AGENTS.md: an agent installs nothing on the developer machine
+silent exit 0 | sh tools/rs/build.sh build | 
+silent exit 0 | tools/rs/build.sh test | 
+silent exit 0 | sh tools/rs/vendor.sh check | 
+silent exit 0 | docker run --rm rust:1 cargo vendor | 
+silent exit 0 | echo cargo | 
+silent exit 0 | sudo grep -rn rustc . | 
+silent exit 0 | git commit -m "cargo build" | 
+silent exit 0 | ls ~/.cargo | 
+silent exit 0 | make build | 
+silent exit 0 | bash tools/rs/build.sh clippy | 
+silent exit 0 | ./tools/rs/build.sh fmt | 
+ask    exit 0 | cargo-clippy --all-targets | Host install: `cargo-clippy` may download a toolchain or crates; where the repository has tools/rs/build.sh, i
+ask    exit 0 | rustdoc --version | Host install: `rustdoc` may download a toolchain or crates; where the repository has tools/rs/build.sh, its bu
+ask    exit 0 | rustup-init --help | Host install: `rustup-init` may download a toolchain or crates; where the repository has tools/rs/build.sh, it
+ask    exit 0 | cargo-binstall ripgrep | Host install: `cargo binstall` installs packages. AGENTS.md: an agent installs nothing on the developer machin
+ask    exit 0 | cargo-add serde | Host install: `cargo add` installs packages. AGENTS.md: an agent installs nothing on the developer machine; ru
+ask    exit 0 | cargo-deny check | Host install: `cargo-deny` may download a toolchain or crates; where the repository has tools/rs/build.sh, its
+ask    exit 0 | cargo build && rustup-init -y | Host install: `rustup-init` installs packages. AGENTS.md: an agent installs nothing on the developer machine; 
+== cloud session (CLAUDE_CODE_REMOTE=true), host_install auto
+silent exit 0 | cargo build | 
+silent exit 0 | cargo install ripgrep | 
+   decision log:    2 "rules": {"host-install": "skipped"} 
+== cloud session (CLAUDE_CODE_REMOTE=true), host_install ask
+deny   exit 2 | cargo build | cloud session (CLAUDE_CODE_REMOTE): this would ask on the owner's machine, and nobody can answer here, so it i
+deny   exit 2 | cargo install ripgrep | cloud session (CLAUDE_CODE_REMOTE): this would ask on the owner's machine, and nobody can answer here, so it i
+   decision log:    2 "rules": {"host-install": "deny"} 

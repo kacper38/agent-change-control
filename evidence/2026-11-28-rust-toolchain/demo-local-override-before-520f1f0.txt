@@ -1,0 +1,10 @@
+commit 520f1f02394a7797bfa744058fa0ddaa4f1c1af2, with .claude/guard.local.json holding: {"rules_off": ["delete-guard"]}
+        except StopIteration as err:
+>           raise JSONDecodeError("Expecting value", s, err.value) from None
+E           json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)
+
+../../.local/share/mise/installs/python/3.13.13/lib/python3.13/json/decoder.py:363: JSONDecodeError
+=========================== short test summary info ============================
+FAILED ../../../..<scratch>/b1/r5/demo-before-2/tools/rs/tests/test_build_sh.py::test_the_guard_asks_on_a_script_that_deletes
+1 failed, 25 passed, 25 deselected in 1.96s
+pytest exit=1

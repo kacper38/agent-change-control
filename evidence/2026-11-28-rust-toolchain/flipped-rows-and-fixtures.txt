@@ -1,0 +1,30 @@
+Existing rows and fixtures that expected silence for a host call of a Rust head, changed to ask (commit 998d19d)
+
+tools/guard/tests/test_table_forms.py
+  ROWS_B:99   `Rs | feat/x | shell | silent | cargo clean`                -> `Rt | feat/x | host-install | ask | cargo clean`
+  ROWS_B:210  `Ts | feat/x | shell | silent | cargo test -- --nocapture`  -> `Tt | feat/x | host-install | ask | cargo test -- --nocapture`
+  (the rule column moves from `shell`, "all eight shell rules silent", to host-install; the tag keeps its pinned
+  suffix, s -> t, as FILE_ROWS:27 did at 0.12.2; test_pinned_rows_are_all_there still counts 459)
+
+tools/guard/tests/make_fixtures.py and fixtures/host-install/ (git mv, content unchanged)
+  claude/allow/26-cargo-build.json   -> claude/ask/111-cargo-build.json
+  claude/allow/27-cargo-test.json    -> claude/ask/112-cargo-test.json
+  copilot/allow/26-cargo-build.json  -> copilot/ask/111-cargo-build.json
+  copilot/allow/27-cargo-test.json   -> copilot/ask/112-cargo-test.json
+  their allow slots 26 and 27 take `sh tools/rs/build.sh build` and `sh tools/rs/build.sh test`, so no other fixture
+  is renumbered
+
+Other modules changed with them (no test function removed, no skip added)
+  test_never_weaker.py  CHANGES: 12 lines #119 (the two rows and the four fixtures, pre and rule, silent -> ask)
+  test_guard_0120.py    CHANGED: 60 lines #119 (20 inputs x pre/rule/box: silent -> ask/ask/deny); the
+                        Workflow-call check skips #119 as it skips #90
+  test_box_profile.py   _rust_call(row): leaves the same inputs out of the 0.10.0 equality and the box check
+  test_guard_0122.py    test_the_version_is_0_12_2 pins "from 0.12.2 on" (as 0.12.1's pin did at 0.12.2)
+  baseline-0.10.0.jsonl, baseline-0.11.0.jsonl (+ .sha256): rewritten by their own --write with guard 0.10.0
+                        (6a1e3f6) and 0.11.0 (1b35952); sorted, only 4 gone + 34 new fixture lines and the rule
+                        column of ROWS_B:99 and :210 differ (see baseline-diff.txt)
+  conformance: GOLDEN guard-0.12.3.jsonl; FLOORS fixture 1573 -> 1603; WORD_FLOORS ask 1741 -> 1743
+
+Cases whose reason text changes though their answer stays ask (golden-real.txt)
+  ROWS_B:25 `cargo remove serde`, ROWS_B:34 `rustup toolchain uninstall stable`, ROWS_B:35 `rustup self uninstall`:
+  delete-guard asked alone at 0.12.2; host-install asks too now, and hook pre joins the two reasons

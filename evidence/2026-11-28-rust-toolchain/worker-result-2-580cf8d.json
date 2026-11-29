@@ -1,0 +1,44 @@
+{
+  "schema": "worker-result/1",
+  "branch": "feat/rust-toolchain",
+  "head": "580cf8d4ccca7d715a839c824cf02ceb4250646f",
+  "checks": [
+    {
+      "command": "ruff check <worktree>/tools",
+      "exit_code": 0
+    },
+    {
+      "command": "uv run --offline --no-project --with pytest --python 3.13 python -m pytest -o addopts= --rootdir <worktree> <worktree>/tools/guard/tests -q -p no:cacheprovider",
+      "exit_code": 0
+    },
+    {
+      "command": "uv run --offline --no-project --with pytest --python 3.9 python -m pytest -o addopts= --rootdir <worktree> <worktree>/tools/guard/tests -q -p no:cacheprovider",
+      "exit_code": 0
+    },
+    {
+      "command": "python3 <worktree>/tools/guard/guard.py version",
+      "exit_code": 0
+    },
+    {
+      "command": "python3 <worktree>/tools/guard/tests/conformance/conformance_runner.py run --guard python3 <worktree>/tools/guard/guard.py",
+      "exit_code": 0
+    },
+    {
+      "command": "git -C <worktree> status --porcelain",
+      "exit_code": 0
+    },
+    {
+      "command": "git -C <worktree> diff --name-only ec006cd..HEAD",
+      "exit_code": 0
+    },
+    {
+      "command": "python3 <worktree>/tools/commit_msg.py <message file> (both round-3 commits)",
+      "exit_code": 0
+    }
+  ],
+  "not_verified": [
+    "the whole suite (tools/, build.sh, the Rust program): the orchestrator's to run this round, as the round file says",
+    "the suite on Linux or in CI: run on the macOS host only (Python 3.13 and 3.9)",
+    "a real box or cloud session: the box answers (installers denied, their probes logged) are checked by injected facts (test_guard_0123.py), not in a running box"
+  ]
+}

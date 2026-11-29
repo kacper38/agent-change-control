@@ -1,0 +1,54 @@
+{
+  "base": "580cf8d",
+  "base_sha": "580cf8d4ccca7d715a839c824cf02ceb4250646f",
+  "base_tree": "63d08b6ea290e3f18abe9497ca779f2d4d2c497c",
+  "cost_usd": 1.274861,
+  "diff_command": "env -u GIT_CONFIG_PARAMETERS -u GIT_CONFIG_COUNT -u GIT_DIFF_OPTS GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null git diff --full-index --no-ext-diff --no-color --no-textconv --diff-algorithm=myers --src-prefix=a/ --dst-prefix=b/ --unified=3 --find-renames --no-relative --indent-heuristic --inter-hunk-context=0 --submodule=short --ignore-submodules=none -O/dev/null -l1000 580cf8d4ccca7d715a839c824cf02ceb4250646f...678eec4ef90b59d54e0ac0a83d856ac2bd5f5f55",
+  "diff_sha256": "9735291483d3228c5c1721a442191c6583caadfc367e58b435db6e766198aeea",
+  "duration_ms": 207372,
+  "findings": [
+    {
+      "file": "DECISIONS.md",
+      "line": 768,
+      "severity": "MAJOR",
+      "summary": "The record gives the host suite at `359968c` as \"10,140 passed, 10 skipped\". Before that it was 9 skipped (the run at `8f1b9d1` in the replaced line, and the round 3 and 4 briefs). The only skip the record explains is the `inside` test of `vendor.sh`, \"which is skipped in a container\". Per the round 5 brief that skip depends on `/.dockerenv`, so it should not fire on the macOS host. That leaves the tenth host skip unexplained. It could be an existing conditional skip triggered by running in a clone, or the `inside` test skipping on the host under a wider condition than described. Name the tenth skipped test in the PR or in this line, and say why it is skipped."
+    },
+    {
+      "file": "DECISIONS.md",
+      "line": 771,
+      "severity": "MINOR",
+      "summary": "The answer to the second round's finding (2) accepts the incomplete installer list because a box \"reaches no registry\". That does not hold for one of the two examples it names. `cargo-quickinstall` downloads pre-built binaries from GitHub releases, and the box allows GitHub (line 758: \"a box reaches the model API and GitHub only\"). So in a box such a call is logged and run, and it can install a binary, against \"an install stays a deny there\". Either justify the gap only by the box being thrown away, or add `cargo-quickinstall` to the installer list. Then revise the \"what would change it\" clause to match."
+    },
+    {
+      "file": "evidence/2026-11-28-rust-toolchain/done-evidence-1-c877a38.txt",
+      "line": 14,
+      "severity": "MINOR",
+      "summary": "The file records `x-rs-py-linux: exit 1, 4s | 2 failed, 28 passed` and `any line failed: 1`. Nothing in the diff says which two tests failed, why, or which commit fixed them. A comment in `done-evidence-final.sh` hints that a mounted worktree has no git folder of its own, but that is not a disposition. An auditor reading this folder sees a red result with no explanation. Add one line, in the file or in the DECISIONS block, giving the cause and the run that shows it fixed."
+    },
+    {
+      "file": "docs/SYSTEM.md",
+      "line": 33,
+      "severity": "MINOR",
+      "summary": "The 0.12.3 entry names the installers that count as installs as \"(`rustup-init`, `cargo-binstall`)\". README.md:286-287 and DECISIONS.md:757 list four: `rustup-init`, `cargo-install`, `cargo-binstall` and `cargo-add`. Neither SYSTEM.md nor README says what DECISIONS.md:757 says: a lone help or version probe of these heads stays a Rust call, so in a box `rustup-init --help` is logged and runs while `rustup-init -y` is denied. Make the interface descriptions agree."
+    },
+    {
+      "file": "evidence/2026-11-28-rust-toolchain/done-evidence-final.sh",
+      "line": 4,
+      "severity": "MINOR",
+      "summary": "The usage line names `done-evidence-119-final.sh`, and the script takes `<probe-a.sh> <guard-probe.sh> <guard-probe.py>`. The committed scripts' own usage lines use other names again: `guard-probe-119.sh` (guard-probe.sh:4), `probe-guard.py` (guard-probe.py:2), `crate_table.py`, `probe_dh.py`, `review-base-119.py` and `done-evidence-119-1.sh`. None of these is a file in the folder. The scripts also pin the local image `agent-box:d995e6a\u2026`. To re-run the evidence as documented, a reader has to guess which committed file each name means. Fix the usage lines to the committed file names."
+    }
+  ],
+  "head_tree": "196600fa6ccf566f58ec704e370c8c3e009fab48",
+  "merge_base": "580cf8d4ccca7d715a839c824cf02ceb4250646f",
+  "model_requested": "opus",
+  "models": [
+    "claude-opus-5-5"
+  ],
+  "prompt_file": "tools/review/prompt.md",
+  "prompt_sha256": "a5144c8b5713946b849789d878fb76dfc292d356e48f36c952cbd51b71602075",
+  "sha": "678eec4ef90b59d54e0ac0a83d856ac2bd5f5f55",
+  "summary": "The diff weakens no checks: the only code change adds two refusal cases (`..x` and an empty folder) to `test_anything_but_config_toml_in_tools_rs_cargo_is_refused`, and the comment about which glob finds `..x` is correct. I found no secrets or client data in the evidence folder; home and worktree paths are cut to placeholders. The rest of the diff is the record and the evidence. One MAJOR finding: the record's skip count rose from 9 to 10 on the host and the extra skip is not explained. Four MINOR findings: one decision line states a wrong reason for accepting the incomplete installer list; one evidence file shows a failed run and says nothing about why; the docs list the installers differently from each other; and the usage lines of the evidence scripts name files that are not in the folder.",
+  "ts": "2026-11-28T22:21:54Z",
+  "verdict": "COMMENT",
+  "verdict_as_answered": "COMMENT"
+}

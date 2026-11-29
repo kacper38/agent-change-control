@@ -1,0 +1,4 @@
+commit ec006cdead1db0507b3b299cf8fb2e295808a6ec, with .claude/guard.local.json holding: {"rules_off": ["delete-guard"]}
+..........................                                               [100%]
+26 passed, 27 deselected in 2.03s
+pytest exit=0

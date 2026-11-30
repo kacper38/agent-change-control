@@ -259,7 +259,8 @@ def test_approvals_reads_comments_and_approving_reviews(tracker, monkeypatch):
     call = fake.calls[0]
     assert "owner=kacper38" in call and "name=agent-change-control" in call and "number=5" in call
     query = " ".join(call)
-    assert "reviews(first:100){" in query and "state commit{oid}" in query  # every state: a change request withdraws
+    # the two states the rule reads: a change request withdraws, and replies (COMMENTED) do not fill the 100
+    assert "reviews(first:100,states:[APPROVED,CHANGES_REQUESTED]){" in query and "state commit{oid}" in query
 
 
 @pytest.mark.parametrize("answer, why", [

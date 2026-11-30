@@ -186,8 +186,8 @@ APPROVE_RE = re.compile(r"/approve ([0-9a-fA-F]{40})")
 APPROVALS_QUERY = (
     "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){"
     "comments(first:100){pageInfo{hasNextPage} nodes{author{login __typename} body createdAt lastEditedAt url}} "
-    "reviews(first:100){pageInfo{hasNextPage} nodes{author{login __typename} state commit{oid} "
-    "submittedAt url}}}}}")
+    "reviews(first:100,states:[APPROVED,CHANGES_REQUESTED]){pageInfo{hasNextPage} "
+    "nodes{author{login __typename} state commit{oid} submittedAt url}}}}}")
 _SHA_RE = re.compile(r"[0-9a-f]{40}")
 _LOGIN_RE = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?")  # a GitHub user's login
 

@@ -248,6 +248,9 @@ test_guard_0100.SHELL_ROWS:175 | pre | ask | deny | #109: a write of a remote-tr
 test_guard_0100.SHELL_ROWS:175 | rule | ask | deny | #109: a write of a remote-tracking ref
 test_guard_0100.SHELL_ROWS:176 | pre | ask | deny | #109: a write of a remote-tracking ref
 test_guard_0100.SHELL_ROWS:176 | rule | ask | deny | #109: a write of a remote-tracking ref
+# 0.13.0 (item #109, round 4): a write of a ref file of the clone (packed-refs, refs/) is denied
+test_guard_0100.SHELL_ROWS:218 | pre | silent | deny | #109: a ref file of the clone
+test_guard_0100.SHELL_ROWS:218 | box | silent | deny | #109: a ref file of the clone
 """  # noqa: E501
 
 

@@ -1066,6 +1066,28 @@ CLONE_CONFIG_MSG = ("Secret boundary (AGENTS.md rule 6): {path} is the clone's g
                     "tools/identity/app_token.py setup`.")
 
 
+# round 4: a ref file of the clone holds main and origin/main, which the merge on the host reads
+CLONE_REF_MSG = ("Secret boundary (AGENTS.md rule 6): {path} is a ref file of the clone (packed-refs or a file "
+                 "below refs/), which only git writes: main and refs/remotes/origin/main live there, and the guard "
+                 "reads them. Move a branch with the git verbs the guard allows.")
+
+
+def clone_ref_file(path: Optional[str]) -> bool:
+    """A ref file below a `.git` folder: `packed-refs`, or any path under `refs/`; compared in lower case."""
+    parts = (path or "").replace("\\", "/").lower().split("/")
+    if ".git" not in parts[:-1]:
+        return False
+    rest = parts[len(parts) - 1 - parts[::-1].index(".git") + 1 :]
+    return rest == ["packed-refs"] or (len(rest) > 1 and rest[0] == "refs")
+
+
+def _clone_file_msg(raw: str, full: Optional[str]) -> Optional[str]:
+    """The reason template when a path is one of the clone's git files a session never writes, else None."""
+    if clone_config_file(full):
+        return CLONE_CONFIG_MSG
+    return CLONE_REF_MSG if clone_ref_file(full) else None
+
+
 def clone_config_file(path: Optional[str]) -> bool:
     """A git configuration file of a clone: `.git/config`, or a `config.worktree` below `.git`; as written and in
     lower case (the owner's file system ignores case)."""
@@ -1078,8 +1100,9 @@ def clone_config_file(path: Optional[str]) -> bool:
 def rule_secret_write(ev: Event, cfg: dict) -> Optional[Decision]:
     if ev.event != "PreToolUse" or ev.kind not in ("write", "edit"):
         return None
-    if clone_config_file(ev.abspath()):
-        return "deny", CLONE_CONFIG_MSG.format(path=ev.path)
+    msg = _clone_file_msg(ev.path or "", ev.abspath())
+    if msg:
+        return "deny", msg.format(path=ev.path)
     cls = secret_class(ev.abspath())
     if cls == "secret":
         return "deny", SECRET_WRITE_MSG.format(path=ev.path)
@@ -1170,7 +1193,7 @@ def _secret_seg(seg: list[str], cwd: str, writes: list[str], reads: list[str]) -
         if sub in ("add", "stage"):
             targets = [t for t in rest if not t.startswith("-") and t != "--"]
     for t in targets:
-        if secret_class(_expand(t, cwd)) == "secret" or clone_config_file(_expand(t, cwd)):
+        if secret_class(_expand(t, cwd)) == "secret" or _clone_file_msg(t, _expand(t, cwd)):
             writes.append(t)
     reads.extend(_secret_reads(seg, cwd, targets))
 
@@ -1353,11 +1376,13 @@ def _secret_reader_seg(seg: list[str], cwd: str, writes: list[str], reads: list[
 
 
 def _secret_verdict(writes: list[str], reads: list[str], cwd: str = "/") -> Optional[Decision]:
-    config = [p for p in writes if clone_config_file(_expand(p, cwd))]
+    kinds = {p: _clone_file_msg(p, _expand(p, cwd)) for p in writes}
+    config = [p for p in writes if kinds[p]]
     if writes and len(config) < len(writes):
         return "deny", SECRET_WRITE_MSG.format(path=", ".join(dict.fromkeys(p for p in writes if p not in config)))
     if config:
-        return "deny", CLONE_CONFIG_MSG.format(path=", ".join(dict.fromkeys(config)))
+        msg = kinds[config[0]] or ""
+        return "deny", msg.format(path=", ".join(dict.fromkeys(p for p in config if kinds[p] == msg)))
     login = [p for p in reads if github_login_file(_expand(p, cwd))]
     if login:
         return "deny", GITHUB_LOGIN_MSG.format(rule="secret-shell", what=f"a read of {', '.join(dict.fromkeys(login))}")
@@ -2045,7 +2070,7 @@ def _secret_shell(ev: Event, cfg: dict) -> Optional[Decision]:
     # addendum: the targets on the line as the shell joins it (`echo x > \⏎.env` writes .env); only here
     for target in _REDIRECT_RE.findall(command.replace("\\\n", "")):
         target = target.strip("\"'`,;)")
-        if secret_class(_expand(target, ev.cwd)) == "secret" or clone_config_file(_expand(target, ev.cwd)):
+        if secret_class(_expand(target, ev.cwd)) == "secret" or _clone_file_msg(target, _expand(target, ev.cwd)):
             writes.append(target)
     if _EMPTY_TOKEN_RE.search(command):
         return "deny", GITHUB_LOGIN_MSG.format(rule="secret-shell", what="an empty GH_TOKEN (gh and git fall back to "
@@ -2456,6 +2481,17 @@ GIT_ELSEWHERE_MSG = (
 
 
 def _git_guard_seg(seg: list[str], cwd: str, protected: set, elsewhere: bool = False) -> Optional[Decision]:
+    """_git_guard_call, then (round 4 of 0.13.0) `-c` or `--config-env` of a remote's url, pushurl or fetch refspec
+    or of url.<base>.[push]insteadOf for this call asks as its `git config` form does; a deny of the call wins."""
+    d = _git_guard_call(seg, cwd, protected, elsewhere)
+    sub, rest = _git_subcommand(seg)
+    if sub is None or (d and d[0] == "deny"):
+        return d
+    key = next((k for k in _git_config_keys(seg[1 : len(seg) - len(rest) - 1]) if _REMOTE_KEY_RE.match(k)), None)
+    return ("ask", REF_SOURCE_MSG.format(what=f"`git -c {key}`")) if key else d
+
+
+def _git_guard_call(seg: list[str], cwd: str, protected: set, elsewhere: bool = False) -> Optional[Decision]:
     """The git-guard verdict on one simple command: a hook bypass, a forced push, a push to a protected branch.
     `elsewhere`: the push runs in a container or on another host, so the host's branch says nothing; a push
     without a refspec, or to HEAD, asks."""
@@ -2618,7 +2654,9 @@ def _git_ref_rewrite(sub: str, rest: list[str]) -> Optional[Decision]:
     if sub == "config" and _git_config_writes_remote(rest):
         return "ask", REF_SOURCE_MSG.format(what="`git config` of a remote's url or fetch refspec")
     # 0.13.0 (item #109): a fetch or pull refspec into refs/remotes/ writes a remote-tracking ref (it asked at 0.12.3)
-    spec = next((t for t in operands if sub in ("fetch", "pull") and ":" in t
+    # round 4: `--refmap=<spec>` is a refspec of the fetch too (`--refmap <spec>` is an operand already)
+    refmaps = [t[len("--refmap="):] for t in rest if t.startswith("--refmap=")]
+    spec = next((t for t in operands + refmaps if sub in ("fetch", "pull") and ":" in t
                  and t.rsplit(":", 1)[1].lower().startswith((_REMOTE_REFS, "remotes/"))), None)
     if spec:
         return "deny", REF_REWRITE_MSG.format(what=f"`git {sub} {spec}`")
@@ -3291,7 +3329,7 @@ def _branch_write_on_protected(sub: Optional[str], rest: list[str], protected: s
             elif t.startswith(flags[0]) and len(t) > 2 and not t.startswith("--"):
                 names.append(t[2:])
     elif sub in ("fetch", "pull"):
-        for t in rest:
+        for t in (w[len("--refmap="):] if w.startswith("--refmap=") else w for w in rest):
             if ":" in t and not t.startswith("-"):
                 hit = _protected_name(t.rsplit(":", 1)[1], protected)
                 if hit:

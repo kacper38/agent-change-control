@@ -46,7 +46,8 @@ install_into() {
   local own_line='^[[:space:]]*"boundary": "own",?[[:space:]]*$' boundary_note="left as is (existing file)"
   local wf_line='^[[:space:]]*"workflows": \[.*\],?[[:space:]]*$'
   local verbs_line='^[[:space:]]*"owner_verbs": "[[:alnum:]_-]+",[[:space:]]*$'  # with the comma: dropping it is safe
-  local ident_line='^[[:space:]]*"identity": \{.*\},[[:space:]]*$'  # one line, with the comma: dropping it is safe
+  # one line, with the comma, no brace inside (so no other key shares the line): dropping it is safe
+  local ident_line='^[[:space:]]*"identity": \{[^{}]*\},[[:space:]]*$'
   if [[ ! -e "$target/.claude/guard.json" ]]; then
     [[ "$(grep -cE "$own_line" "$HERE/.claude/guard.json" || true)" == 1 ]] || {
       echo "install.sh: expected exactly one \"boundary\": \"own\" line in $HERE/.claude/guard.json" >&2; exit 1; }

@@ -367,7 +367,10 @@ def test_a_new_target_never_inherits_the_kits_identity(tmp_path, boundary):
     '  "identity": {\n    "logins": ["a[bot]"]},\n  "telemetry_dir": "x"\n}\n',
     '  "identity": {"logins": ["a[bot]"]},\n  "identity": {"logins": ["b[bot]"]},\n  "telemetry_dir": "x"\n}\n',
     '  "telemetry_dir": "x", "identity": {"logins": ["a[bot]"]},\n  "scratch_md_mode": "ask"\n}\n',
-], ids=["last-without-comma", "two-lines", "twice", "shares-a-line"])
+    # review 1 of #107: first on a line it shares; dropping the line would drop the other key too
+    '  "identity": {"logins": ["a[bot]"]}, "x": {"y": 1},\n  "telemetry_dir": "x"\n}\n',
+    '  "identity": {"logins": ["a[bot]"], "emails": []}, "telemetry_dir": "x"},\n  "z": 1\n}\n',
+], ids=["last-without-comma", "two-lines", "twice", "shares-a-line", "first-shares-a-line", "closes-later"])
 def test_init_stops_before_any_copy_unless_identity_can_be_dropped_safely(tmp_path, tail):
     kit = kit_copy(tmp_path, '{\n  "boundary": "own",\n  "workflows": [],\n' + tail)
     t = target_repo(tmp_path, None)

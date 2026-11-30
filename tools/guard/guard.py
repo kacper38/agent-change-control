@@ -3724,10 +3724,20 @@ MERGE_ASK_MSG = "tracker-guard: {what} merges a pull request, which is the owner
 # at 0.12.3); a review that comments or asks for changes, and a body the line does not show (a file), stay silent
 APPROVE_MSG = ("tracker-guard: {what}; an approval is the owner's, never a session's: it comes from the owner's own "
                "`/approve`.")
-_APPROVE_LINE_RE = re.compile(r"^[ \t]*/approve(?![\w-])", re.IGNORECASE | re.MULTILINE)
+_APPROVE_START_RE = re.compile(r"/approve(?![\w-])", re.IGNORECASE)
 _PR_COMMENT_API_RE = re.compile(r"(^|/)repos/[^/\s]+/[^/\s]+/pulls/\S*comments")
 _PR_REVIEW_API_RE = re.compile(r"(^|/)repos/[^/\s]+/[^/\s]+/pulls/\d+/reviews(/\d+/events)?/?($|\?)")
 _COMMENT_SAYS = "posts a comment a line of which starts `/approve`"
+
+
+def _approves(body: str) -> bool:
+    """True when the tracker would count the body as an `/approve` (round 3 of 0.13.0): a line of it
+    (str.splitlines) starts with `/approve` after str.strip(), which drops every Unicode white space as the
+    tracker's `body.strip()` does; a body the line does not show as plain text (`$'...'`, `$(...)`, a backtick)
+    when it names `/approve` anywhere. Any case."""
+    if body.startswith("$") or "$(" in body or "`" in body:
+        return "/approve" in body.lower()
+    return any(_APPROVE_START_RE.match(line.strip()) for line in body.splitlines())
 
 
 def _gh_fields(seg: list[str]) -> list[tuple]:
@@ -3747,7 +3757,7 @@ def _gh_api_approves(seg: list[str], path: str) -> Optional[Decision]:
     """`gh api` on a pull request's review comments with a body line `/approve`, or on its reviews with
     event=APPROVE."""
     fields = _gh_fields(seg)
-    if _PR_COMMENT_API_RE.search(path) and any(n == "body" and _APPROVE_LINE_RE.search(v) for n, v in fields):
+    if _PR_COMMENT_API_RE.search(path) and any(n == "body" and _approves(v) for n, v in fields):
         return "deny", APPROVE_MSG.format(what=f"`gh api {path}` {_COMMENT_SAYS}")
     if _PR_REVIEW_API_RE.search(path) and any(n == "event" and v.upper() == "APPROVE" for n, v in fields):
         return "deny", APPROVE_MSG.format(what=f"`gh api {path}` with event=APPROVE approves a pull request")
@@ -4099,6 +4109,14 @@ def _graphql_fields(query: str) -> Optional[list]:
     return fields
 
 
+def _graphql_string(token: str) -> str:
+    """A GraphQL string token as the server reads it: its escapes are JSON's (round 3 of 0.13.0)."""
+    try:
+        return str(json.loads(token))
+    except ValueError:  # an escape JSON does not know: the text between the quotes, its `\n` read as 0.13.0 did
+        return token[1:-1].replace("\\n", "\n")
+
+
 def _graphql_verdict(query: Optional[str], via: str, values: tuple = ()) -> Optional[Decision]:
     """The verdict on a GraphQL document sent by `via`; None as the document means the line does not hold it.
     `values`: the call's other field values, which the document's variables may name (0.13.0)."""
@@ -4116,8 +4134,8 @@ def _graphql_verdict(query: Optional[str], via: str, values: tuple = ()) -> Opti
     if review and (re.search(r"\bevent\s*:\s*APPROVE\b", query, re.IGNORECASE)
                    or any(v.upper() == "APPROVE" for v in values)):
         return "deny", APPROVE_MSG.format(what=f"`{via}` mutation `{review}` approves a pull request")
-    strings = [t[1:-1].replace("\\n", "\n") for t in _GRAPHQL_TOKEN_RE.findall(query) if t.startswith('"')]
-    if fields and any(_APPROVE_LINE_RE.search(s) for s in strings + list(values)):
+    strings = [_graphql_string(t) for t in _GRAPHQL_TOKEN_RE.findall(query) if t.startswith('"')]
+    if fields and any(_approves(s) for s in strings + list(values)):
         return "deny", APPROVE_MSG.format(what=f"`{via}` mutation `{fields[0]}` {_COMMENT_SAYS}")
     named = f" `{fields[0]}`" if fields else ""
     return "ask", GRAPHQL_ASK_MSG.format(what=f"`{via}` sends the GraphQL mutation{named}")
@@ -4236,7 +4254,7 @@ def _tracker_seg(seg: list[str]) -> Optional[Decision]:
         bodies = [seg[k + 1] for k, t in enumerate(seg[:-1]) if t in ("--body", "-b")]
         bodies += [t[len("--body="):] for t in seg if t.startswith("--body=")]
         bodies += [t[2:] for t in seg if t.startswith("-b") and len(t) > 2]  # pflag: `-b/approve`
-        if any(_APPROVE_LINE_RE.search(b) for b in bodies):
+        if any(_approves(b) for b in bodies):
             return "deny", APPROVE_MSG.format(what=f"`gh pr comment` {_COMMENT_SAYS}")
     if group == "label" and verb in ("create", "edit", "delete", "clone"):
         return "deny", TRACKER_MSG.format(what=f"`gh label {verb}` bypasses the tracker",
@@ -5175,7 +5193,7 @@ def _github_twins(op: str, args: dict, cfg: dict) -> Optional[list]:
         path = _gh_text(args, "path", True)
         return [(f"a `Read` of {path}", "Read", {"file_path": path}, ("secret-read",))]
     # 0.13.0 (item #109): a review comment a line of whose body starts `/approve` is an `/approve` comment
-    if op.endswith("_to_pending_review") and _APPROVE_LINE_RE.search(str(args.get("body") or "")):
+    if op.endswith("_to_pending_review") and _approves(str(args.get("body") or "")):
         return [_shell_twin(f"gh pr comment{_gh_number(args)} --body /approve", "tracker-guard")]
     if op.startswith(("get_", "list_", "search_")) or op.endswith("_read") or op in _GITHUB_HARMLESS:
         return []

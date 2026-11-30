@@ -392,6 +392,7 @@ def _merge_in_a_clone(guard, monkeypatch, repo: pathlib.Path, policy: dict) -> t
     log = pathlib.Path(os.environ["KZ_TELEMETRY_DIR"]) / "decisions.jsonl"
     before = len(log.read_text().splitlines()) if log.exists() else 0
     seen: list = []
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(repo))  # #109 round 5: the key is read in the project folder
     monkeypatch.setattr(guard, "_read_event", lambda: copy.deepcopy(raw))
     monkeypatch.setattr(guard, "respond", lambda final, name: seen.append(final) or 0)
     guard.run_hook("pre", None)

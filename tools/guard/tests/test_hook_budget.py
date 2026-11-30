@@ -323,6 +323,7 @@ def test_only_the_exact_head_merge_reads_the_ref(guard, monkeypatch, tmp_path, c
     cfg = dict(guard.load_config(str(tmp_path)), profile="host")
     ev = guard.Event({"hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": str(tmp_path),
                       "tool_input": {"command": command}})
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))  # #109 round 5: the key is read in the project folder
     monkeypatch.setattr(guard.subprocess, "run", spy)
     got = guard._rule_verdict("tracker-guard", ev, cfg)
     assert sum(guard._POLICY_REF in args for args in calls) == reads, calls

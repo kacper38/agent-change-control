@@ -24,7 +24,6 @@ import json
 import pathlib
 import subprocess
 import sys
-from typing import Optional
 
 import pytest
 
@@ -632,6 +631,15 @@ M5-new | box | receipt=APPROVE; head=tools/box/x.sh | deny | tracker-guard | gh 
 M5-new | box | receipt=APPROVE; head=tools/egress/x.py | deny | tracker-guard | gh pr merge 76 --merge --match-head-commit {HEAD} | the pull request changes tools/egress/x.py
 M5-new | box | receipt=APPROVE; head=.github/rulesets/main.json | deny | tracker-guard | gh pr merge 76 --merge --match-head-commit {HEAD} | the pull request changes .github/rulesets/main.json
 M6-kept | box | receipt=APPROVE; head=src/x.py | logged | tracker-guard | gh pr merge 76 --merge --match-head-commit {HEAD} | -
+# round 5 (#109): the key is read in the project folder the harness names (CLAUDE_PROJECT_DIR, the work clone unless
+# the row says), only for a call inside it. `project=none`: no such variable; `project=JSON`: another clone beside
+# the work clone, its origin/main holding JSON; `nested=JSON`: a clone inside the work clone, where the call runs;
+# `cwd=PATH`: the call runs in that folder below the work clone
+M1-new | host | ref={"approval": "required"}; cwd=sub/dir | logged | tracker-guard | gh pr merge 76 --merge --match-head-commit {SHA} | -
+M7-kept | host | ref={"approval": "required"}; project=none | ask | tracker-guard | gh pr merge 76 --merge --match-head-commit {SHA} | tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
+M7-kept | host | ref={"approval": "required"}; project={} | ask | tracker-guard | gh pr merge 76 --merge --match-head-commit {SHA} | tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
+M7-kept | host | ref={"approval": "required"}; project={"approval": "required"} | ask | tracker-guard | gh pr merge 76 --merge --match-head-commit {SHA} | tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
+M7-kept | host | nested={"approval": "required"} | ask | tracker-guard | gh pr merge 76 --merge --match-head-commit {SHA} | tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
 """  # noqa: E501
 
 SHELL = _rows(ROWS, 5)
@@ -681,8 +689,19 @@ def _commit(work, text: str) -> str:
     return BP._git(work, "rev-parse", "HEAD")
 
 
-def _merge_setup(work, setup: str) -> Optional[str]:
-    """The work clone's refs and files for a merge row; the guard reads the ref with git, never the network."""
+def _policy_clone(root, policy: dict):
+    """A clone at root whose origin/main holds the work policy with `policy` (round 5)."""
+    subprocess.run(["git", "init", "-q", "-b", "feat/x", str(root)], check=True)
+    (root / ".claude").mkdir(exist_ok=True)
+    for key, value in (("user.name", "t"), ("user.email", "t@example.invalid"), ("commit.gpgsign", "false")):
+        BP._git(root, "config", key, value)
+    BP._git(root, "update-ref", "refs/remotes/origin/main", _commit(root, json.dumps(dict(G.WORK_POLICY, **policy))))
+    return root
+
+
+def _merge_setup(work, setup: str) -> tuple:
+    """The work clone's refs and files for a merge row; the guard reads the ref with git, never the network. Returns
+    (the head a `head=` item made, the call's folder, the project folder or None)."""
     for key, value in (("user.name", "t"), ("user.email", "t@example.invalid"), ("commit.gpgsign", "false")):
         BP._git(work, "config", key, value)
     items: dict = {}
@@ -695,7 +714,7 @@ def _merge_setup(work, setup: str) -> Optional[str]:
             items["head"] = item[len("head="):]
         else:
             key, _, value = item.partition("=")
-            items[key] = value if key == "receipt" else json.loads(value)
+            items[key] = value if key in ("receipt", "cwd") or value == "none" else json.loads(value)
     if "noref" not in items:
         text = items.get("raw", json.dumps(dict(G.WORK_POLICY, **items.get("ref", {}))))
         BP._git(work, "update-ref", "refs/remotes/origin/main", _commit(work, text))
@@ -713,11 +732,23 @@ def _merge_setup(work, setup: str) -> Optional[str]:
         head = BP._git(work, "rev-parse", "HEAD")
     if "receipt" in items:
         BP._receipt(work, head or BP.SHA, items["receipt"])
-    return head
+    cwd, project = work, work  # round 5: MERGE_ROWS' header
+    if "project" in items:
+        project = None if items["project"] == "none" else _policy_clone(work.parent / "project", items["project"])
+    if "nested" in items:
+        cwd = _policy_clone(work / "nested", items["nested"])
+    if "cwd" in items:
+        cwd = work / items["cwd"]
+        cwd.mkdir(parents=True, exist_ok=True)
+    return head, cwd, project
 
 
 def _merge(guard, monkeypatch, judge, work, prof: str, setup: str, command: str) -> tuple:
-    head = _merge_setup(work, setup)
+    head, cwd, project = _merge_setup(work, setup)
+    if project is None:
+        monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
+    else:
+        monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(project))
     if head is None:
         BP._no_path_check(guard, monkeypatch)
     G._profile(guard, monkeypatch, judge, prof)
@@ -726,7 +757,7 @@ def _merge(guard, monkeypatch, judge, work, prof: str, setup: str, command: str)
         facts["marker"]["judge"] = BP._git(work, "rev-parse", "HEAD~1")
         monkeypatch.setattr(guard, "box_facts", lambda: copy.deepcopy(facts))
     command = command.replace("{SHA}", BP.SHA).replace("{SHORT}", BP.SHA[:12]).replace("{HEAD}", head or "")
-    return BP._hook(guard, monkeypatch, BP._bash(work, command))
+    return BP._hook(guard, monkeypatch, BP._bash(cwd, command))
 
 
 # ----------------------------------------------------------------------------

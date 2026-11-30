@@ -13,6 +13,12 @@ import pytest
 HERE = pathlib.Path(__file__).resolve().parent
 ROWS = HERE / "heldout-0.10.0.txt"
 CLEARED = ("CLAUDE_CODE_REMOTE", "CLAUDE_PROJECT_DIR")
+# Rows a later version answers stricter: id -> (the row's answer, the answer now, the decision). The rows file keeps
+# the hash committed before the code of 0.10.0, so a new answer is named here and never written into it.
+STRICTER = {
+    "H21": ("ask", "deny", "#109: an approving review is the owner's"),
+    "H44": ("ask", "deny", "#109: an approving review is the owner's"),
+}
 
 
 def _rows():
@@ -63,4 +69,9 @@ def test_heldout_row(rid, env, expect, tool, text, repos, guard_path, tmp_path):
                        capture_output=True, text=True, env=e, cwd=str(repo))
     assert r.returncode in (0, 2), r.stderr
     got = json.loads(r.stdout)["permissionDecision"] if r.stdout.strip() else "silent"
+    if rid in STRICTER:
+        old, new, _why = STRICTER[rid]
+        assert old == expect, f"{rid}: listed as {old}, the row says {expect}"
+        assert ("silent", "ask", "deny").index(new) > ("silent", "ask", "deny").index(old), f"{rid}: not stricter"
+        expect = new
     assert got == expect, f"{rid}: {r.stdout or r.stderr}"

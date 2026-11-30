@@ -213,6 +213,31 @@ test_table_forms.ROWS_FIX8:16 | pre | ask | deny | #109: the session's token
 test_table_forms.ROWS_FIX8:17 | pre | ask | deny | #109: the session's token
 test_table_forms.ROWS_FIX8:18 | pre | ask | deny | #109: the session's token
 test_table_forms.ROWS_FIX8:19 | pre | ask | deny | #109: the session's token
+# 0.13.0 (item #109): an approving review is denied (it asked at 0.12.3)
+fixture:github-tools/claude/deny/06-pull-request-review-write-create-o.json | pre | ask | deny | #109: an approval is the owner's
+fixture:github-tools/claude/deny/06-pull-request-review-write-create-o.json | rule | ask | deny | #109: an approval is the owner's
+fixture:github-tools/copilot/deny/06-pull-request-review-write-create-o.json | pre | ask | deny | #109: an approval is the owner's
+fixture:github-tools/copilot/deny/06-pull-request-review-write-create-o.json | rule | ask | deny | #109: an approval is the owner's
+fixture:tracker-guard/claude/deny/45-gh-pr-review-3-approve.json | pre | ask | deny | #109: an approval is the owner's
+fixture:tracker-guard/claude/deny/45-gh-pr-review-3-approve.json | rule | ask | deny | #109: an approval is the owner's
+fixture:tracker-guard/copilot/deny/45-gh-pr-review-3-approve.json | pre | ask | deny | #109: an approval is the owner's
+fixture:tracker-guard/copilot/deny/45-gh-pr-review-3-approve.json | rule | ask | deny | #109: an approval is the owner's
+test_guard_0100.SHELL_ROWS:219 | pre | ask | deny | #109: an approval is the owner's
+test_guard_0100.SHELL_ROWS:219 | rule | ask | deny | #109: an approval is the owner's
+test_guard_0100.SHELL_ROWS:220 | pre | ask | deny | #109: an approval is the owner's
+test_guard_0100.SHELL_ROWS:220 | rule | ask | deny | #109: an approval is the owner's
+test_guard_0100.SHELL_ROWS:221 | pre | ask | deny | #109: an approval is the owner's
+test_guard_0100.SHELL_ROWS:221 | rule | ask | deny | #109: an approval is the owner's
+test_guard_0100.SHELL_ROWS:222 | pre | ask | deny | #109: an approval is the owner's
+test_guard_0100.SHELL_ROWS:222 | rule | ask | deny | #109: an approval is the owner's
+test_guard_0100.SHELL_ROWS:223 | pre | ask | deny | #109: an approval is the owner's
+test_guard_0100.SHELL_ROWS:223 | rule | ask | deny | #109: an approval is the owner's
+test_guard_0100.TOOL_ROWS:65 | pre | ask | deny | #109: an approval is the owner's
+test_guard_0100.TOOL_ROWS:65 | rule | ask | deny | #109: an approval is the owner's
+test_guard_0100.TOOL_ROWS:66 | pre | ask | deny | #109: an approval is the owner's
+test_guard_0100.TOOL_ROWS:66 | rule | ask | deny | #109: an approval is the owner's
+test_guard_0100.TOOL_ROWS:67 | pre | ask | deny | #109: an approval is the owner's
+test_guard_0100.TOOL_ROWS:67 | rule | ask | deny | #109: an approval is the owner's
 """  # noqa: E501
 
 

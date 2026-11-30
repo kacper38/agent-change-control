@@ -455,8 +455,8 @@ CASES: dict = {
         # guard 0.9.0: a GraphQL mutation of an issue is the REST write's twin (rows L1)
         *shell("deny",
                "gh api graphql -f query='mutation { closeIssue(input: {issueId: \"I_1\"}) { clientMutationId } }'"),
-        # guard 0.10.0 (D6): an approval counts as a person's
-        *shell("ask", "gh pr review 3 --approve"),
+        # guard 0.10.0 (D6): an approval counts as a person's; 0.13.0 (item #109): it is the owner's, a deny
+        *shell("deny", "gh pr review 3 --approve"),
         *shell("allow", "gh pr review 3 --comment -b x"),
     ],
     # the rule asks whatever the mode; run_hook silences it (off, auto in a container or CI): test_host_install.py
@@ -629,10 +629,6 @@ CASES: dict = {
         ("ask", "call", {"claude": "mcp__github__merge_pull_request",
                          "copilot": "github-mcp-server-merge_pull_request",
                          "input": {"owner": "o", "repo": "r", "pullNumber": 3}}),
-        ("ask", "call", {"claude": "mcp__github__pull_request_review_write",
-                         "copilot": "github-mcp-server-pull_request_review_write",
-                         "input": {"method": "create", "owner": "o", "repo": "r", "pullNumber": 3,
-                                   "event": "APPROVE"}}),
         ("ask", "call", {"claude": "mcp__github__fork_repository", "copilot": "github-mcp-server-fork_repository",
                          "input": {"owner": "o", "repo": "r"}}),
         ("ask", "call", {"claude": "mcp__github__create_or_update_file",
@@ -652,6 +648,12 @@ CASES: dict = {
                                     "files": [{"path": "src/a.py", "content": "x"}]}}),
         ("deny", "call", {"claude": "mcp__github__delete_file", "copilot": "github-mcp-server-delete_file",
                           "input": {"owner": "o", "repo": "r", "path": ".env", "message": "m", "branch": "feat/x"}}),
+        # 0.13.0 (item #109): an approving review is the owner's, a deny (it asked at 0.12.3; moved here from the
+        # asks, so no deny is renumbered)
+        ("deny", "call", {"claude": "mcp__github__pull_request_review_write",
+                          "copilot": "github-mcp-server-pull_request_review_write",
+                          "input": {"method": "create", "owner": "o", "repo": "r", "pullNumber": 3,
+                                    "event": "APPROVE"}}),
     ],
 }
 

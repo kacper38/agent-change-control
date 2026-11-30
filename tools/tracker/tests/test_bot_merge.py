@@ -327,10 +327,12 @@ def test_an_approval_its_author_withdrew_before_the_merge_is_refused(tracker, fb
     assert f"withdrawn by its author's later review {CHANGES_URL} ({state})" in out
 
 
+@pytest.mark.parametrize("state", ["CHANGES_REQUESTED", "DISMISSED"])
 @pytest.mark.parametrize("case", ["before the approval", "by someone else", "after the merge"])
-def test_a_change_request_that_withdraws_nothing_leaves_the_approval(tracker, fb, tmp_path, case):
-    other = {"before the approval": changes(tracker, at="2026-11-29T19:58:00Z"),
-             "by someone else": changes(tracker, login="someone"), "after the merge": changes(tracker, at=AFTER)}
+def test_a_change_request_that_withdraws_nothing_leaves_the_approval(tracker, fb, tmp_path, case, state):
+    other = {"before the approval": changes(tracker, at="2026-11-29T19:58:00Z", state=state),
+             "by someone else": changes(tracker, login="someone", state=state),
+             "after the merge": changes(tracker, at=AFTER, state=state)}
     bot_merged(tracker, fb, tmp_path, other[case], comment(tracker, f"/approve {HEAD}"))
     code, out = run(tracker, fb, DONE, human=True)
     assert code == 0, out

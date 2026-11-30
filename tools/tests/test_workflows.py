@@ -19,22 +19,33 @@ WORKFLOWS = ROOT / ".github" / "workflows"
 GATE = "agent-approval-check.yml"
 _USES = re.compile(r"^\s*(?:-\s+)?uses:\s*(\S+)")
 _PINNED = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}")
-_GRANT = re.compile(r"""\b(statuses|checks)\s*:\s*['"]?write\b""")
-_BARE_KEY = re.compile(r"^\s*(statuses|checks)\s*:\s*(#.*)?$")  # its value on another line
+_KEY = r"""(?:^|[\s{,])['"]?"""  # a mapping key starts a line or follows a space, `{` or `,`; it may be quoted
+# A `statuses` or `checks` key anywhere, its value read as written: only `read` or `none` passes outside the gate;
+# `write`, a value on the next line, an anchor or anything else counts against the workflow (reviews 1 and 2).
+_PERM = re.compile(_KEY + r"""(statuses|checks)['"]?\s*:\s*['"]?([A-Za-z-]*)""")
 TARGET = "pull_request" + "_target"  # written apart, so this file does not name it either
 # Review 1 of #107: a required context pinned to GitHub Actions is met by a check run of that name too, and every
-# job reports one under its name, with no grant at all. So a job id or `name:` equal to a required context stands
-# only in the workflow that owns the context.
+# job reports one under its id or `name:`, with no grant at all. So outside the workflow that owns a context, no key
+# is spelled like it, and no `name:` can come out as it (review 2: as a literal, or an expression whose literal
+# start does not already rule it out; a name the reader cannot read as one line counts against the workflow).
 OWNER = {"ci": "ci.yml", "agent-approval-check": GATE, "decision-line": GATE}
+_NAME = re.compile(_KEY + r"""name['"]?\s*:(.*)$""")
 
 
-def _named(ln: str, context: str) -> bool:
-    """A job id `context:` or a `name:` whose value is the context, as written or inside an expression."""
-    s = ln.strip()
-    if s in (f"{context}:", f"'{context}':", f'"{context}":'):
-        return True
-    m = re.match(r"(?:-\s+)?name\s*:\s*(.*?)\s*(#.*)?$", s)
-    return bool(m) and (m.group(1).strip("'\"") == context or ("${{" in m.group(1) and context in m.group(1)))
+def _name_problem(ln: str, foreign: list) -> str:
+    """Why a `name:` on this line could come out as one of the `foreign` contexts, or ""."""
+    m = _NAME.search(ln)
+    if not m:
+        return ""
+    value = re.split(r"\s#", m.group(1), maxsplit=1)[0].strip()
+    if re.search(r"\{[^}]*\bname['\"]?\s*:", ln) or not value or value[0] in ">|&*!":
+        return "a `name:` this reader cannot read as one literal line"
+    value = value.strip("'\"")
+    if "${{" in value:
+        start = value.split("${{", 1)[0]
+        hit = next((c for c in foreign if c.startswith(start)), None)
+        return f"a `name:` expression that may come out as the required context {hit}" if hit else ""
+    return f"a job named like the required context {value}" if value in foreign else ""
 
 
 def problems(folder: pathlib.Path) -> list:
@@ -49,15 +60,20 @@ def problems(folder: pathlib.Path) -> list:
                 found.append(f"{wf.name}:{n}: `uses: {m.group(1)}` is not pinned to a full commit SHA")
             elif re.search(r"\buses\s*:", ln) and not m:  # `statuses:` is no `uses:`
                 found.append(f"{wf.name}:{n}: a `uses:` this reader cannot place")
-            if _GRANT.search(ln) and wf.name != GATE:
-                found.append(f"{wf.name}:{n}: grants {_GRANT.search(ln).group(1)} write")
-            if _BARE_KEY.match(ln):
-                found.append(f"{wf.name}:{n}: a `{_BARE_KEY.match(ln).group(1)}:` grant this reader cannot place")
+            for key, value in _PERM.findall(ln) if wf.name != GATE else []:
+                if value == "write":
+                    found.append(f"{wf.name}:{n}: grants {key} write")
+                elif value not in ("read", "none"):
+                    found.append(f"{wf.name}:{n}: a `{key}:` grant this reader cannot place")
             if "write-all" in ln:
                 found.append(f"{wf.name}:{n}: grants write-all")
-            for context, owner in OWNER.items():
-                if wf.name != owner and _named(ln, context):
+            foreign = [c for c, owner in OWNER.items() if wf.name != owner]
+            for context in foreign:
+                if re.search(_KEY + re.escape(context) + r"""['"]?\s*:""", ln):
                     found.append(f"{wf.name}:{n}: a job named like the required context {context}")
+            why = _name_problem(ln, foreign)
+            if why:
+                found.append(f"{wf.name}:{n}: {why}")
         if TARGET in text:
             found.append(f"{wf.name}: names {TARGET}")
         if not any(re.match(r"permissions:", ln) for ln in lines):
@@ -94,14 +110,40 @@ def test_the_workflows_keep_the_rules():
      "required context decision-line"),
     ("a.yml", "on: pull_request\npermissions: {}\njobs:\n  x:\n    name: 'ci'\n", "required context ci"),
     ("a.yml", "on: pull_request\npermissions: {}\njobs:\n  x:\n    name: ${{ 'agent-approval-check' }}\n",
-     "required context agent-approval-check"),
+     "may come out as the required context"),
     ("ci.yml", "on: pull_request\npermissions: {}\njobs:\n  decision-line:\n    runs-on: x\n",
      "required context decision-line"),
+    # review 2 of #107: keys
+    ("a.yml", "permissions:\n  \"statuses\": write\n", "grants statuses write"),
+    ("a.yml", "permissions:\n  'checks': write\n", "grants checks write"),
+    ("a.yml", "permissions: {\"statuses\": \"write\"}\n", "grants statuses write"),
+    ("a.yml", "permissions:\n  statuses: *grant\n", "cannot place"),
+    # review 2 of #107: names
+    ("a.yml", "permissions: {}\njobs:\n  ci: # the check\n    runs-on: x\n", "required context ci"),
+    ("a.yml", "permissions: {}\njobs: {ci: {runs-on: x}}\n", "required context ci"),
+    ("a.yml", "permissions: {}\njobs:\n  \"decision-line\":\n    runs-on: x\n", "required context decision-line"),
+    ("a.yml", "permissions: {}\njobs:\n  x:\n    name: >-\n      ci\n", "cannot read"),
+    ("a.yml", "permissions: {}\njobs:\n  x:\n    name:\n      ci\n", "cannot read"),
+    ("a.yml", "permissions: {}\njobs:\n  x:\n    name: c${{ '' }}i\n", "may come out as the required context ci"),
+    ("a.yml", "permissions: {}\njobs:\n  x:\n    name: ${{ matrix.n }}\n", "may come out"),
+    ("a.yml", "permissions: {}\njobs:\n  x: {name: ci, runs-on: x}\n", "cannot read"),
+    ("a.yml", "permissions: {}\njobs:\n  x:\n    name: ci # c\n", "required context ci"),
 ])
 def test_each_rule_catches_its_break(tmp_path, name, body, expect):
     (tmp_path / name).write_text(body)
     got = problems(tmp_path)
     assert any(expect in p for p in got), got
+
+
+@pytest.mark.parametrize("body", [
+    "permissions:\n  statuses: read\n  checks: none\n",
+    "permissions: {}\njobs:\n  x:\n    name: test (python ${{ matrix.python }})\n",
+    "permissions: {}\njobs:\n  x:\n    steps:\n      - name: guards (test tampering, image tags)\n",
+    "permissions: {}\non:\n  workflow_run:\n    workflows: [ci]\n",
+])
+def test_what_the_reader_lets_through(tmp_path, body):
+    (tmp_path / "a.yml").write_text(body)
+    assert problems(tmp_path) == []
 
 
 def test_only_the_gate_may_grant_statuses(tmp_path):

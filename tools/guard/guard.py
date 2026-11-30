@@ -1067,21 +1067,25 @@ CLONE_CONFIG_MSG = ("Secret boundary (AGENTS.md rule 6): {path} is the clone's g
 
 
 CLONE_REF_MSG = ("Secret boundary (AGENTS.md rule 6): {path} is a ref file of the clone (packed-refs or below refs/), "
-                 "which only git writes; main and origin/main, which the guard reads, live there.")  # round 4
+                 "or a file that tells git where the clone's refs live (commondir, gitdir, a .git file); only git "
+                 "writes it, and main and origin/main, which the guard reads, live there.")  # rounds 4 and 6
 GLOBAL_CONFIG_MSG = ("Secret boundary (AGENTS.md rule 6): {path} is the global git configuration, which holds the "
                      "identity and credential helper of every clone; a session never writes it.")  # round 4
-_GLOBAL_CONFIG_RE = re.compile(r"^\$\{?(HOME\}?/(\.gitconfig|\.config/git/config)|XDG_CONFIG_HOME\}?/git/config)$")
+_GLOBAL_CONFIG_RE = re.compile(  # round 6: the file name in any case (the owner's file system ignores case)
+    r"^\$\{?(HOME\}?/(?i:\.gitconfig|\.config/git/config)|XDG_CONFIG_HOME\}?/(?i:git/config))$")
 
 
 def _clone_file_msg(raw: str, full: Optional[str]) -> Optional[str]:
     """The reason for a git file a session never writes (the global config, the clone's config, a ref file)."""
-    home = [os.path.expanduser(f"~/{n}") for n in (".gitconfig", ".config/git/config")]
-    if _GLOBAL_CONFIG_RE.match(raw) or full in home:
+    home = [os.path.expanduser(f"~/{n}").lower() for n in (".gitconfig", ".config/git/config")]
+    if _GLOBAL_CONFIG_RE.match(raw) or (full or "").lower() in home:
         return GLOBAL_CONFIG_MSG
     if clone_config_file(full):
         return CLONE_CONFIG_MSG
     parts = (full or "").replace("\\", "/").lower().split("/")
     refs = parts[len(parts) - parts[::-1].index(".git") :] if ".git" in parts[:-1] else []
+    if parts[-1] == ".git" or refs[-1:] in (["commondir"], ["gitdir"]):  # round 6: where git finds the refs
+        return CLONE_REF_MSG
     return CLONE_REF_MSG if refs == ["packed-refs"] or (refs[:1] == ["refs"] and len(refs) > 1) else None
 
 
@@ -3795,8 +3799,10 @@ _APPROVE_START_RE = re.compile(r"/approve(?![\w-])", re.IGNORECASE)
 _PR_COMMENT_API_RE = re.compile(r"(^|/)repos/[^/\s]+/[^/\s]+/pulls/\S*comments")
 _PR_REVIEW_API_RE = re.compile(r"(^|/)repos/[^/\s]+/[^/\s]+/pulls/\d+/reviews(/\d+/events)?/?($|\?)")
 _COMMENT_SAYS = "posts a comment a line of which starts `/approve`"
-_UNREAD_SAYS = "posts a comment, and a body the guard cannot read as plain text names `/approve`"
+_UNREAD_SAYS = "posts a comment whose body the guard cannot read as plain text, on a line that names `/approve`"
 _STDIN_SAYS = "takes its body from standard input on a line that names `/approve`"
+_STDIN_REVIEW_SAYS = "takes its body or a field from standard input on a line that names approve"  # round 6
+_EXPANSION_RE = re.compile(r"\$[^']")  # round 6: a `$` that opens no `$'…'`: bash expands it at run time
 _ANSI_C_RE = re.compile(r"\\(x[0-9a-fA-F]{1,2}|u[0-9a-fA-F]{1,4}|U[0-9a-fA-F]{1,8}|[0-7]{1,3}|c.|.)", re.DOTALL)
 _ANSI_C = dict(zip("ntrabeEfv\\'\"?", "\n\t\r\a\b\x1b\x1b\f\v\\'\"?"))
 
@@ -3819,9 +3825,10 @@ def _ansi_c(word: str) -> Optional[str]:
         return chr(ord(e[1]) & 0x1F) if e[0] == "c" else _ANSI_C.get(e, "\\" + e)
     head, *parts = word.split("$")
     try:
-        return head + "".join(_ANSI_C_RE.sub(one, part) for part in parts)
+        text = head + "".join(_ANSI_C_RE.sub(one, part) for part in parts)
     except ValueError:  # a lone \x, \u, \U or \c, or a code point past U+10FFFF
         return None
+    return None if "\0" in text else text  # round 6: bash ends the string at a NUL, where the reader cannot see
 
 
 @functools.lru_cache(maxsize=8)
@@ -3839,15 +3846,16 @@ def _single_quoted(line: str) -> frozenset:
 
 
 def _word_approves(word: str, line: str) -> Optional[str]:
-    """What a shell body word says when the tracker could count it (round 4): decoded, a line starts `/approve`; or
-    it is no plain text (`$` first, `$(` or a backtick outside single quotes, or no decoding) and names approve."""
-    plain = word in _single_quoted(line)
-    text = word if plain or "$" not in word else _ansi_c(word)
+    """What a shell body word says when the tracker could count it: plain text (single-quoted whole, or no `$` and
+    no backtick) or `$'…'` decoded (round 4) with a line that starts `/approve`. Round 6: a body bash builds at run
+    time (any other `$` on the line, a backtick, a NUL) is no plain text, and names approve when the word or the
+    line does."""
+    if word in _single_quoted(line) or not ("$" in word or "`" in word):
+        text: Optional[str] = word
+    else:
+        text = _ansi_c(word) if "`" not in word and not _EXPANSION_RE.search(line) else None
     if text is None:
-        return _UNREAD_SAYS if "approve" in word.lower() else None
-    if not plain and (word.startswith("$") or "$(" in word or "`" in word) \
-            and "/approve" in f"{word}\n{text}".lower():
-        return _UNREAD_SAYS
+        return _UNREAD_SAYS if "approve" in word.lower() or "/approve" in line.lower() else None
     return _COMMENT_SAYS if _approves(text) else None
 
 
@@ -3878,10 +3886,11 @@ def _gh_api_approves(seg: list[str], path: str, line: str = "") -> Optional[Deci
     says = next(filter(None, (_word_approves(v, line) for n, v in fields if n == "body")), None) if comment else None
     if says:
         return "deny", APPROVE_MSG.format(what=f"`gh api {path}` {says}")
-    piped = _stdin_flag(seg, ("--input",))
-    if (comment or review) and (piped or ("body", "@-") in fields) and (
-            "/approve" in line.lower() or (review and piped and "approve" in line.lower())):
+    stdin = _stdin_flag(seg, ("--input",)) or any(v == "@-" for _n, v in fields)  # round 6: any field
+    if comment and stdin and "/approve" in line.lower():
         return "deny", APPROVE_MSG.format(what=f"`gh api {path}` {_STDIN_SAYS}")
+    if review and stdin and "approve" in line.lower():
+        return "deny", APPROVE_MSG.format(what=f"`gh api {path}` {_STDIN_REVIEW_SAYS}")
     if _PR_REVIEW_API_RE.search(path) and any(n == "event" and v.upper() == "APPROVE" for n, v in fields):
         return "deny", APPROVE_MSG.format(what=f"`gh api {path}` with event=APPROVE approves a pull request")
     return None
@@ -6849,8 +6858,18 @@ def _is_reader_reason(reason: str) -> bool:
 # Round 5: the ref is the project folder's (CLAUDE_PROJECT_DIR, which the harness sets and a session's shell cannot
 # change for the hook), read only for a call inside that folder; a clone a session makes elsewhere or inside it
 # (`git clone` of a forged repository) is no anchor, and without the variable the ask stays.
+# Round 6: the call's clone must be the project's (the same git common dir: a linked worktree is, a nested clone is
+# not), with one remote, `origin`, that gh does not point at another repository (`gh-resolved`), and no GH_REPO in the
+# hook's environment: gh merges on the repository its remotes name, and only origin's main holds the key.
 _HOST_MERGE_ASK = ("ask", MERGE_ASK_MSG.format(what="`gh pr merge`"))
 _POLICY_REF = "refs/remotes/origin/main:.claude/guard.json"
+
+
+def _git_out(args: list, cwd: str) -> Optional[str]:
+    """git's standard output in cwd (no inherited GIT_* variable, no replace objects), None when git fails."""
+    r = subprocess.run(["git", "--no-replace-objects", *args], cwd=cwd, capture_output=True, text=True, timeout=2,
+                       stdin=subprocess.DEVNULL, env=_box_git_env())
+    return r.stdout if r.returncode == 0 else None
 
 
 def host_merge_turn(decision: Decision, ev: Event) -> Decision:
@@ -6858,13 +6877,20 @@ def host_merge_turn(decision: Decision, ev: Event) -> Decision:
     if tuple(decision) != _HOST_MERGE_ASK or _merge_form(ev)[0] is not None:  # no git call for any other command
         return decision
     root = os.environ.get("CLAUDE_PROJECT_DIR", "")
+    if not (root and ev.cwd) or os.environ.get("GH_REPO"):
+        return decision
     try:
-        project = os.path.realpath(root)
-        if not (root and ev.cwd) or os.path.commonpath([project, os.path.realpath(ev.cwd)]) != project:
+        project, cwd = os.path.realpath(root), os.path.realpath(ev.cwd)
+        if os.path.commonpath([project, cwd]) != project:
             return decision
-        r = subprocess.run(["git", "--no-replace-objects", "cat-file", "blob", _POLICY_REF], cwd=project,
-                           capture_output=True, text=True, timeout=2, stdin=subprocess.DEVNULL, env=_box_git_env())
-        policy = json.loads(r.stdout) if r.returncode == 0 and len(r.stdout) <= _RECEIPT_MAX else None
+        common = [_git_out(["rev-parse", "--path-format=absolute", "--git-common-dir"], d) for d in (project, cwd)]
+        if None in common or len({os.path.realpath(c.strip()) for c in common if c}) != 1:
+            return decision
+        if _git_out(["remote"], cwd) != "origin\n" or \
+                _git_out(["config", "--get-all", "remote.origin.gh-resolved"], cwd) not in (None, "base\n"):
+            return decision
+        text = _git_out(["cat-file", "blob", _POLICY_REF], project)
+        policy = json.loads(text) if text is not None and len(text) <= _RECEIPT_MAX else None
     except (OSError, subprocess.SubprocessError, ValueError):  # no folder, no git, a timeout, no JSON
         return decision
     return ("logged", "") if isinstance(policy, dict) and policy.get("approval") == "required" else decision

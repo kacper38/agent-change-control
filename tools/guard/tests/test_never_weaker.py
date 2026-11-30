@@ -387,6 +387,7 @@ def _merge_in_a_clone(guard, monkeypatch, repo: pathlib.Path, policy: dict) -> t
     subprocess.run([*git, "add", ".claude/guard.json"], check=True)
     subprocess.run([*git, "commit", "-q", "-m", "policy"], check=True)
     subprocess.run([*git, "update-ref", "refs/remotes/origin/main", "HEAD"], check=True)
+    subprocess.run([*git, "remote", "add", "origin", "https://github.com/o/r.git"], check=True)  # #109 round 6
     raw = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": str(repo),
            "tool_input": {"command": "gh pr merge 76 --merge --match-head-commit " + MERGE_HEAD}}
     log = pathlib.Path(os.environ["KZ_TELEMETRY_DIR"]) / "decisions.jsonl"

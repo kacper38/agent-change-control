@@ -311,7 +311,8 @@ def test_only_the_exact_head_merge_reads_the_ref(guard, monkeypatch, tmp_path, c
     (tmp_path / ".claude").mkdir()
     (tmp_path / ".claude" / "guard.json").write_text(json.dumps({"approval": "required"}))
     for args in (["add", ".claude/guard.json"], ["commit", "-q", "-m", "policy"],
-                 ["update-ref", "refs/remotes/origin/main", "HEAD"]):
+                 ["update-ref", "refs/remotes/origin/main", "HEAD"],
+                 ["remote", "add", "origin", "https://github.com/o/r.git"]):  # #109 round 6: the one remote
         subprocess.run([*git, *args], check=True)
     calls = []
     real = subprocess.run

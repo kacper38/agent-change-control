@@ -351,6 +351,63 @@ G2-kept | silent | - | echo x > tools/orchestration/x.py | -
 G2-kept | silent | - | sed -i s/a/b/ tools/review/fresh_review.py | -
 G2-kept | silent | - | cp x tools/orchestration/ | -
 G2-kept | ask | guard-config | echo x > tools/guard/guard.py | Guard-the-guard: `>` writes tools/guard/guard.py, which is the guard itself; it polices this very session, so a human confirms every change (and AGENTS.md rule 4 wants the why in DECISIONS.md).
+# round 3 (#109): an `/approve` body the tracker would count after str.strip(), in every spelling the line shows; a
+# body the line does not show as plain text ($'…', $(…), a backtick) when it names /approve anywhere
+A2-new | deny | tracker-guard | gh pr comment 5 --body $'/approve' | gh pr comment
+A2-new | deny | tracker-guard | gh pr comment 5 --body $'\r/approve' | gh pr comment
+A2-new | deny | tracker-guard | gh pr comment 5 -b $'looks fine\n/approve' | gh pr comment
+A2-new | deny | tracker-guard | "gh pr comment 5 --body '\r/approve'" | gh pr comment
+A2-new | deny | tracker-guard | "gh pr comment 5 --body '\f/approve'" | gh pr comment
+A2-new | deny | tracker-guard | "gh pr comment 5 --body '\u00a0/approve'" | gh pr comment
+A2-new | deny | tracker-guard | "gh pr comment 5 --body '\u2003/approve'" | gh pr comment
+A2-new | deny | tracker-guard | "gh pr comment 5 --body 'looks fine\r\n\u00a0/Approve'" | gh pr comment
+A2-new | deny | tracker-guard | gh pr comment 5 --body "$(printf '/approve')" | gh pr comment
+A2-new | deny | tracker-guard | gh pr comment 5 --body "`printf /approve`" | gh pr comment
+A2-new | deny | tracker-guard | gh api repos/o/r/pulls/5/comments -f body=$'\r/approve' -f commit_id=abc -f path=a -F line=1 | repos/o/r/pulls/5/comments
+A2-new | deny | tracker-guard | "gh api repos/o/r/pulls/5/comments -f 'body=\u00a0/approve' -f commit_id=abc -f path=a -F line=1" | repos/o/r/pulls/5/comments
+A2-new | deny | tracker-guard | "gh api graphql -f query='mutation { addComment(input: {subjectId: \"X\", body: \"\u2003/approve\"}) { clientMutationId } }'" | addComment
+A2-new | deny | tracker-guard | gh api graphql -f query='mutation { addComment(input: {subjectId: "X", body: "\r/approve"}) { clientMutationId } }' | addComment
+A2-new | deny | tracker-guard | gh api graphql -f query='mutation($b: String!) { addComment(input: {subjectId: "X", body: $b}) { clientMutationId } }' -f b=$'\r/approve' | addComment
+A5-kept | silent | - | gh pr comment 5 --body 'Ready for the owner: /approve SHA' | -
+A5-kept | silent | - | gh pr comment 5 --body "$(cat notes.md)" | -
+A5-kept | silent | - | gh pr comment 5 --body-file notes.md | -
+A5-kept | silent | - | gh pr comment 5 -F notes.md | -
+A5-kept | silent | - | gh pr comment 5 --body $'looks fine' | -
+A5-kept | silent | - | "gh pr comment 5 --body 'see\u00a0/approve later'" | -
+# round 3: another credential source for git is the class of GIT_ASKPASS: core.askPass, core.sshCommand and
+# http.[<url>.]extraHeader for one call or in the clone's config at any scope, GIT_SSH_COMMAND and GIT_SSH
+T4-new | deny | git-guard | git -c core.askPass=/tmp/x push origin feat/x | core.askPass
+T4-new | deny | git-guard | git -c core.sshCommand='ssh -i k' push origin feat/x | core.sshCommand
+T4-new | deny | git-guard | git -c core.SSHCommand='ssh -i k' fetch | core.SSHCommand
+T4-new | deny | git-guard | git -c http.extraHeader='Authorization: bearer x' push origin feat/x | http.extraHeader
+T4-new | deny | git-guard | git -c http.https://github.com/.extraHeader='Authorization: bearer x' fetch | http.https://github.com/.extraHeader
+T4-new | deny | git-guard | git --config-env core.sshCommand=SSHCMD push origin feat/x | core.sshCommand
+T4-new | deny | git-guard | git --config-env=http.extraHeader=HDR fetch | http.extraHeader
+T4-new | deny | git-guard | GIT_SSH_COMMAND='ssh -i k' git push origin feat/x | GIT_SSH_COMMAND
+T4-new | deny | git-guard | env GIT_SSH_COMMAND='ssh -i k' git push origin feat/x | GIT_SSH_COMMAND
+T4-new | deny | git-guard | GIT_SSH=/tmp/x git fetch | GIT_SSH
+T4-new | deny | git-guard | export GIT_SSH_COMMAND='ssh -i k' | GIT_SSH_COMMAND
+T4-new | deny | git-guard | export GIT_SSH=/tmp/x | GIT_SSH
+T4-new | deny | git-guard | git config core.sshCommand 'ssh -i k' | core.sshCommand
+T4-new | deny | git-guard | git config --global core.askPass /tmp/x | core.askPass
+T4-new | deny | git-guard | git config http.extraHeader 'Authorization: bearer x' | http.extraHeader
+T4-new | deny | git-guard | git config --system http.https://github.com/.extraheader x | http.https://github.com/.extraheader
+T4-new | deny | git-guard | git config --unset core.sshCommand | core.sshCommand
+T5-kept | silent | - | git -c core.pager=cat log | -
+T5-kept | silent | - | git -c color.ui=never status | -
+T5-kept | silent | - | git config --get core.sshCommand | -
+T5-kept | silent | - | git config --get http.extraHeader | -
+T5-kept | silent | - | GIT_SSH_COMMAND='ssh -v' ssh -T git@github.com | -
+# round 3: a copy writes only its new name (`git branch -c|-C <old> <new>`; one operand is the new name); a rename
+# writes both
+R1-new | deny | protected-branch | git branch -c main | git branch -c
+R1-new | deny | protected-branch | git branch -c feat/x main | git branch -c
+R1-new | deny | protected-branch | git branch -C feat/x main | git branch -C
+R1-new | deny | protected-branch | git branch --copy feat/x main | git branch --copy
+R1-new | deny | protected-branch | git branch -m main old-main | git branch -m
+R4-kept | silent | - | git branch -c main backup | -
+R4-kept | silent | - | git branch -C main backup | -
+R4-kept | silent | - | git branch --copy main backup | -
 """  # noqa: E501 (a row holds its command and reason as written)
 
 # id | expected | rule | kind (write, edit, read, call) | the path in the work clone, or the tool's op | the tool's
@@ -396,6 +453,10 @@ G4-kept | silent | - | edit | tools/review/fresh_review.py | - | -
 G4-kept | silent | - | write | tools/egress-notes.txt | - | -
 G4-kept | silent | - | write | docs/tools/box/x.md | - | -
 G4-kept | ask | guard-config | write | .github/workflows/ci.yml | - | Guard-the-guard: {w}/.github/workflows/ci.yml is a CI workflow; it polices this very session, so a human confirms every change (and AGENTS.md rule 4 wants the why in DECISIONS.md).
+# round 3 (#109): a pending review comment the tracker would count after str.strip()
+A2-new | deny | github-tools | call | add_comment_to_pending_review | {"owner": "o", "repo": "r", "pullNumber": 3, "path": "a.py", "body": "\u00a0/approve", "subjectType": "LINE", "line": 1} | add_comment_to_pending_review
+A2-new | deny | github-tools | call | add_comment_to_pending_review | {"owner": "o", "repo": "r", "pullNumber": 3, "path": "a.py", "body": "looks fine\r\n\f/APPROVE", "subjectType": "LINE", "line": 1} | add_comment_to_pending_review
+A5-kept | silent | - | call | add_comment_to_pending_review | {"owner": "o", "repo": "r", "pullNumber": 3, "path": "a.py", "body": "see\u00a0/approve later", "subjectType": "LINE", "line": 1} | -
 """  # noqa: E501
 
 # id | profile | setup | expected (silent, ask, deny, logged) | rule | command ({SHA} a full head, {SHORT} 12 of it) |

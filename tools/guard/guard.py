@@ -3344,12 +3344,12 @@ def _branch_write_on_protected(sub: Optional[str], rest: list[str], protected: s
         elif not shorts - set("tq") and all(n in ("track", "no-track", "quiet", "create-reflog") for n in longs):
             names = operands[:1]  # round 4: `git branch <name> [<start>]` creates the branch
     elif sub in ("checkout", "switch") or (sub == "worktree" and rest[:1] == ["add"]):
-        letters, flags = ("cC", ("--create", "--force-create")) if sub == "switch" else ("bB", ())
+        # round 6: git takes a unique prefix of a long option (`--cr`; `--force` is an option of its own)
+        letters, flags = ("cC", (("create", 2), ("force-create", 6))) if sub == "switch" else ("bB", ())
         for k, t in enumerate(rest):
-            if t in flags:
-                names += rest[k + 1 : k + 2]
-            elif t.startswith(tuple(f"{f}=" for f in flags)):
-                names.append(t.split("=", 1)[1])
+            opt, eq, value = t[2:].partition("=")
+            if t[:2] == "--" and any(len(opt) >= n and f.startswith(opt) for f, n in flags):
+                names += [value] if eq else rest[k + 1 : k + 2]
             elif t[:1] == "-" and t[:2] != "--":  # a short flag, grouped (`-fB`) or with its value glued on
                 at = next((i for i, c in enumerate(t) if i and c in letters), 0)
                 names += ([t[at + 1 :]] if t[at + 1 :] else rest[k + 1 : k + 2]) if at else []

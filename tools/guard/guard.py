@@ -3516,7 +3516,23 @@ def _guard_config_as_written(path: str, home_claude: str) -> Optional[str]:
             return AGENT_CLASS
         if part == "tools" and nxt in _GUARDED_TOOLS and (nxt != "commit_msg.py" or last):
             return _GUARDED_TOOLS[nxt]
+        if part == "tools" and nxt in _BOUNDARY_TOOLS and _clone_top(parts[:i]):
+            return _BOUNDARY_TOOLS[nxt]
+        if part == ".github" and nxt == "rulesets":  # 0.13.0: the folder itself too, as a `mv` into it names it
+            return "a repository ruleset"
     return None
+
+
+# 0.13.0 (item #109): the tools that hold the boundary a session runs in. They are named only at a clone's top, so
+# `docs/tools/box/x.md` stays an ordinary file; the one stat this takes is made only for a path that names them.
+_BOUNDARY_TOOLS = {"egress": "the egress screen", "box": "the box", "identity": "the App's identity tool"}
+
+
+def _clone_top(parts: list[str]) -> bool:
+    """True when the folder these path parts name is a clone's top: a relative path that starts at tools/ (as the
+    box's merge check lists a pull request's files), or a folder that holds .git (a file in a worktree)."""
+    head = os.sep.join(parts)
+    return not head if not os.path.isabs(head) else os.path.lexists(os.path.join(head, ".git"))
 
 
 def rule_guard_config(ev: Event, cfg: dict) -> Optional[Decision]:

@@ -122,8 +122,8 @@ def test_decisions_md_below_the_top_is_no_line(dl):
 
 # main(): the forge as a stand-in; no network
 class Forge:
-    def __init__(self, pr, files):
-        self.pr, self.files, self.calls = pr, files, []
+    def __init__(self, pr, files, later=None):
+        self.pr, self.files, self.later, self.calls, self.reads = pr, files, later, [], 0
 
     def __call__(self, args):
         self.calls.append(args)
@@ -132,7 +132,8 @@ class Forge:
             return "".join(json.dumps(x) + "\n" for x in self.files)
         if "/statuses/" in path:
             return "{}"
-        return json.dumps(self.pr)
+        self.reads += 1
+        return json.dumps(self.later if self.later and self.reads > 1 else self.pr)
 
 
 def pr(base="main", default="main", state="open", changed=1, sha="a" * 40):
@@ -183,6 +184,13 @@ def test_a_pull_request_into_another_branch_gets_no_status(dl, tmp_path, capsys)
     forge = Forge(pr(base="feat/x"), [f("tools/guard/guard.py")])
     code, out = run(dl, forge, tree(tmp_path), capsys)
     assert code == 0 and status_calls(forge) == [] and "feat/x" in out
+
+
+def test_a_head_that_moved_during_the_run_gets_no_status(dl, tmp_path, capsys):
+    """Review 1 of #107: the listing may be of another head than the one the status would stand on."""
+    forge = Forge(pr(sha="a" * 40), [f("README.md")], later=pr(sha="d" * 40))
+    code, out = run(dl, forge, tree(tmp_path), capsys)
+    assert code == 0 and status_calls(forge) == [] and "moved" in out
 
 
 def test_a_closed_pull_request_gets_no_status(dl, tmp_path, capsys):

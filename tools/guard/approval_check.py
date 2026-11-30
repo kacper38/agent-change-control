@@ -81,6 +81,20 @@ def judge(pr: dict, commits: list, ident: dict, approvals: Callable[[], list], c
     return "success", f"approved by {approval.login} ({approval.form}) for {head[:12]}"
 
 
+def forge_backend(gh, repo: str):
+    """The tracker's GitHub reader with `gh` as its one forge call. Its reads pass everything as arguments; a read
+    with a body on standard input would lose it here, so one refuses instead (review 1 of #107)."""
+    backend = tracker.GitHubBackend(repo)
+
+    def run(args: list, input_text: Optional[str] = None) -> str:
+        if input_text is not None:
+            raise RuntimeError(f"gh {' '.join(args[:2])}: a read with standard input is not supported here")
+        return gh(args)
+
+    backend._run = run
+    return backend
+
+
 def main(argv: Optional[list] = None, gh=None, out=None) -> int:
     gh, out = gh or decision_line.gh_run, out or sys.stdout
     ns = decision_line.parse(argv, "post the agent-approval-check status of a pull request")
@@ -92,14 +106,15 @@ def main(argv: Optional[list] = None, gh=None, out=None) -> int:
         return 0
     lines = gh(["api", "--paginate", f"repos/{ns.repo}/pulls/{ns.pr}/commits?per_page=100", "--jq", ".[] | @json"])
     commits = [json.loads(ln) for ln in lines.splitlines() if ln.strip()]
-    backend = tracker.GitHubBackend(ns.repo)
-    backend._run = lambda args, input_text=None: gh(args)  # one forge reader for the script and its tests
+    backend = forge_backend(gh, ns.repo)
     now = (_dt.datetime.now(_dt.timezone.utc) + SKEW).strftime("%Y-%m-%dT%H:%M:%SZ")
     at = tracker.PR(number=int(pr["number"]), url=pr.get("html_url") or "", title="", body="", head="", base="",
                     state="open", merged=False, merged_by="", merge_sha="", files=[])  # the address the reads need
     state, description = judge(pr, commits, decision_line.identity(ns.root), lambda: backend.approvals(at),
                                backend.can_write, now)
     sha = pr["head"]["sha"]
+    if decision_line.head_moved(gh, ns.repo, ns.pr, sha, out):
+        return 0
     print(f"{CONTEXT}: {state} on {sha}: {description}", file=out)
     if ns.post:
         decision_line.post_status(gh, ns.repo, sha, state, description, CONTEXT)

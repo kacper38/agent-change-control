@@ -113,6 +113,15 @@ def open_pull_request(gh: Gh, repo: str, number: str, out) -> Optional[dict]:
     return pr
 
 
+def head_moved(gh: Gh, repo: str, number: str, sha: str, out) -> bool:
+    """True (and why, on `out`) when the pull request's head is no longer `sha`: the reads between were of a head that
+    may not be the one the status would stand on, and the run that follows the new head's `ci` judges that one."""
+    now = json.loads(gh(["api", f"repos/{repo}/pulls/{number}"]))["head"]["sha"]
+    if now != sha:
+        print(f"the head moved from {sha} to {now} during this run; no status", file=out)
+    return now != sha
+
+
 def post_status(gh: Gh, repo: str, sha: str, state: str, description: str, context: str) -> None:
     run = os.environ.get("GITHUB_RUN_ID", "")
     url = f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/{repo}/actions/runs/{run}" if run else ""
@@ -159,6 +168,8 @@ def main(argv: Optional[list] = None, gh: Optional[Gh] = None, out=None) -> int:
     files = [json.loads(ln) for ln in lines.splitlines() if ln.strip()]
     state, description = judge(files, int(pr["changed_files"]), os.path.abspath(ns.root))
     sha = pr["head"]["sha"]
+    if head_moved(gh, ns.repo, ns.pr, sha, out):
+        return 0
     print(f"{CONTEXT}: {state} on {sha}: {description}", file=out)
     if ns.post:
         post_status(gh, ns.repo, sha, state, description, CONTEXT)

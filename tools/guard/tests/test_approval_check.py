@@ -137,9 +137,9 @@ def test_an_identity_login_never_approves_even_as_a_user_with_write_access(ac):
 
 # main(): the forge as a stand-in; no network
 class Forge:
-    def __init__(self, pr, commits, comments=(), reviews=(), writers=("kacper38",)):
+    def __init__(self, pr, commits, comments=(), reviews=(), writers=("kacper38",), later=None):
         self.pr, self.commits, self.comments, self.reviews, self.writers = pr, commits, comments, reviews, writers
-        self.calls = []
+        self.later, self.calls, self.reads = later, [], 0
 
     def __call__(self, args):
         self.calls.append(args)
@@ -154,7 +154,8 @@ class Forge:
             return ("write" if path.split("/")[-2] in self.writers else "read") + "\n"
         if "/statuses/" in path:
             return "{}"
-        return json.dumps(self.pr)
+        self.reads += 1
+        return json.dumps(self.later if self.later and self.reads > 1 else self.pr)
 
 
 def comment(login="kacper38", body=f"/approve {HEAD}", edited=None, typename="User"):
@@ -208,6 +209,24 @@ def test_main_a_human_pull_request_passes_without_reading_approvals(ac, tmp_path
     run(ac, forge, tree(tmp_path))
     assert status(forge) == "success"
     assert not [c for c in forge.calls if c[:2] == ["api", "graphql"]]
+
+
+def test_main_a_head_that_moved_during_the_run_gets_no_status(ac, tmp_path, capsys):
+    """Review 1 of #107: the commits and approvals read may be of another head than the one posted on."""
+    moved = pr(opener=APP)
+    moved["head"] = {"sha": OLD, "ref": "feat/x"}
+    forge = Forge(pr(opener=APP), [commit()], comments=[comment()], later=moved)
+    assert run(ac, forge, tree(tmp_path)) == 0
+    assert not [c for c in forge.calls if any("/statuses/" in a for a in c)]
+    assert "moved" in capsys.readouterr().out
+
+
+def test_a_forge_read_with_standard_input_is_refused(ac):
+    """Review 1 of #107: the tracker's reader would lose a body sent on stdin through this `gh`."""
+    backend = ac.forge_backend(lambda args: "{}", "o/r")
+    assert backend._run(["api", "x"]) == "{}"
+    with pytest.raises(RuntimeError, match="standard input"):
+        backend._run(["api", "graphql"], input_text="query")
 
 
 def test_main_without_identity_no_status(ac, tmp_path, capsys):

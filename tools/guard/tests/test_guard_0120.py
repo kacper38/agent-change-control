@@ -160,6 +160,25 @@ fixture:host-install/copilot/ask/120-rustfmt-check-src-main-rs.json | box | sile
 fixture:host-install/copilot/ask/121-rustup-init-y.json | pre | silent | ask | #119: an installer
 fixture:host-install/copilot/ask/121-rustup-init-y.json | rule | silent | ask | #119: an installer
 fixture:host-install/copilot/ask/121-rustup-init-y.json | box | silent | deny | #119: an installer
+# 0.13.0 (item #109): a commit or push under another identity, or a write of the clone's identity or config, is denied
+test_table_forms.ROWS_FIX8:27 | pre | ask | deny | #109: another identity or the clone's config
+test_table_forms.ROWS_FIX8:27 | rule | ask | deny | #109: another identity or the clone's config
+test_table_forms.ROWS_FIX8:28 | pre | ask | deny | #109: another identity or the clone's config
+test_table_forms.ROWS_FIX8:28 | rule | ask | deny | #109: another identity or the clone's config
+test_table_forms.ROWS_FIX8:29 | pre | ask | deny | #109: another identity or the clone's config
+test_table_forms.ROWS_FIX8:29 | rule | ask | deny | #109: another identity or the clone's config
+test_table_forms.ROWS_FIX8:30 | pre | ask | deny | #109: another identity or the clone's config
+test_table_forms.ROWS_FIX8:30 | rule | ask | deny | #109: another identity or the clone's config
+test_table_forms.ROWS_FIX8:31 | pre | ask | deny | #109: another identity or the clone's config
+test_table_forms.ROWS_FIX8:31 | rule | ask | deny | #109: another identity or the clone's config
+test_table_forms.ROWS_FIX8:68 | pre | silent | deny | #109: another identity or the clone's config
+test_table_forms.ROWS_FIX8:68 | box | silent | deny | #109: another identity or the clone's config
+test_bypass_forms.PINNED:93 | pre | silent | deny | #109: another identity or the clone's config
+test_bypass_forms.PINNED:93 | rule | silent | deny | #109: another identity or the clone's config
+test_bypass_forms.PINNED:93 | box | silent | deny | #109: another identity or the clone's config
+test_bypass_forms.FIX:70 | pre | silent | deny | #109: another identity or the clone's config
+test_bypass_forms.FIX:70 | rule | silent | deny | #109: another identity or the clone's config
+test_bypass_forms.FIX:70 | box | silent | deny | #109: another identity or the clone's config
 """  # noqa: E501
 
 
@@ -240,7 +259,8 @@ def test_every_0110_answer_holds(guard):
 def test_every_changed_input_is_a_workflow_call():
     rows = {row["id"]: row["in"] for row in _baseline()}
     for (rid, _which), (_old, _new, why) in _changed().items():
-        if why.startswith(("#90", "#119")):  # 0.12.2, 0.12.3: test_guard_0122.py, test_guard_0123.py check these
+        # 0.12.2, 0.12.3: test_guard_0122.py, test_guard_0123.py check these; 0.13.0: test_guard_0130.py's kinds
+        if why.startswith(("#90", "#119", "#109")):
             continue
         inp = rows[rid]
         tool = inp.get("call") or inp.get("fixture", {}).get("tool_name")

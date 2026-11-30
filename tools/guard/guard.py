@@ -1058,9 +1058,27 @@ TFVARS_MSG = (
 )
 
 
+# 0.13.0 (item #109): the clone's git configuration holds its identity and credential helper, which only the App's
+# tool writes; a session reads it but never writes it (`git config` itself is git-guard's)
+CLONE_CONFIG_MSG = ("Secret boundary (AGENTS.md rule 6): {path} is the clone's git configuration, which holds its "
+                    "identity and credential helper; a session never writes it. The identity is set by `python3 "
+                    "tools/identity/app_token.py setup`.")
+
+
+def clone_config_file(path: Optional[str]) -> bool:
+    """A git configuration file of a clone: `.git/config`, or a `config.worktree` below `.git`; as written and in
+    lower case (the owner's file system ignores case)."""
+    if not path:
+        return False
+    parts = path.replace("\\", "/").lower().split("/")
+    return (parts[-2:] == [".git", "config"]) or (parts[-1] == "config.worktree" and ".git" in parts[:-1])
+
+
 def rule_secret_write(ev: Event, cfg: dict) -> Optional[Decision]:
     if ev.event != "PreToolUse" or ev.kind not in ("write", "edit"):
         return None
+    if clone_config_file(ev.abspath()):
+        return "deny", CLONE_CONFIG_MSG.format(path=ev.path)
     cls = secret_class(ev.abspath())
     if cls == "secret":
         return "deny", SECRET_WRITE_MSG.format(path=ev.path)
@@ -1151,7 +1169,7 @@ def _secret_seg(seg: list[str], cwd: str, writes: list[str], reads: list[str]) -
         if sub in ("add", "stage"):
             targets = [t for t in rest if not t.startswith("-") and t != "--"]
     for t in targets:
-        if secret_class(_expand(t, cwd)) == "secret":
+        if secret_class(_expand(t, cwd)) == "secret" or clone_config_file(_expand(t, cwd)):
             writes.append(t)
     reads.extend(_secret_reads(seg, cwd, targets))
 
@@ -1334,8 +1352,11 @@ def _secret_reader_seg(seg: list[str], cwd: str, writes: list[str], reads: list[
 
 
 def _secret_verdict(writes: list[str], reads: list[str], cwd: str = "/") -> Optional[Decision]:
-    if writes:
-        return "deny", SECRET_WRITE_MSG.format(path=", ".join(dict.fromkeys(writes)))
+    config = [p for p in writes if clone_config_file(_expand(p, cwd))]
+    if writes and len(config) < len(writes):
+        return "deny", SECRET_WRITE_MSG.format(path=", ".join(dict.fromkeys(p for p in writes if p not in config)))
+    if config:
+        return "deny", CLONE_CONFIG_MSG.format(path=", ".join(dict.fromkeys(config)))
     login = [p for p in reads if github_login_file(_expand(p, cwd))]
     if login:
         return "deny", GITHUB_LOGIN_MSG.format(rule="secret-shell", what=f"a read of {', '.join(dict.fromkeys(login))}")
@@ -1967,7 +1988,7 @@ def rule_secret_shell(ev: Event, cfg: dict) -> Optional[Decision]:
     # addendum: the targets on the line as the shell joins it (`echo x > \⏎.env` writes .env); only here
     for target in _REDIRECT_RE.findall(command.replace("\\\n", "")):
         target = target.strip("\"'`,;)")
-        if secret_class(_expand(target, ev.cwd)) == "secret":
+        if secret_class(_expand(target, ev.cwd)) == "secret" or clone_config_file(_expand(target, ev.cwd)):
             writes.append(target)
     if _EMPTY_TOKEN_RE.search(command):
         return "deny", GITHUB_LOGIN_MSG.format(rule="secret-shell", what="an empty GH_TOKEN (gh and git fall back to "
@@ -2132,6 +2153,93 @@ def _git_config_writes_hooks_path(rest: list[str]) -> bool:
     return bool(values) and values[0] != _KIT_HOOKS
 
 
+# 0.13.0 (item #109, plan row 2.1b): a session commits and pushes only as the clone's identity, which the App's tool
+# writes. Another identity for one call (`-c user.*=`, `--author`, GIT_AUTHOR_* or GIT_COMMITTER_*), or a change of
+# the clone's identity, signing or credential helper, is denied; plumbing that takes author and committer from its
+# input asks. The porcelain that keeps another person's authorship (cherry-pick, rebase, am, commit -C) writes the
+# clone's identity as committer and stays silent (plan section 2, row 2.2).
+IDENTITY_MSG = ("git-guard: {what} sets another identity than the clone's for a commit or a push; a session commits "
+                "and pushes only as the identity `python3 tools/identity/app_token.py setup` writes.")
+CLONE_IDENTITY_MSG = ("git-guard: {what} changes the clone's identity, signing or credential helper (an include can "
+                      "change any of them); only `python3 tools/identity/app_token.py setup` writes them, a session "
+                      "never does.")
+PLUMBING_MSG = ("git-guard: {what}: plumbing that takes the commit's author and committer from its input can write "
+                "another identity than the clone's. Confirm the command.")
+_IDENTITY_KEY_RE = re.compile(r"^(user|author|committer)\.(name|email)$", re.IGNORECASE)
+_CLONE_KEY_RE = re.compile(r"^(user\..+|author\..+|committer\..+|commit\.gpgsign|credential\..+|include\.path"
+                           r"|includeif\..+\.path)$", re.IGNORECASE)
+_CLONE_SECTIONS = frozenset({"user", "author", "committer", "credential", "include"})
+_IDENTITY_SUBS = frozenset("commit merge revert tag cherry-pick rebase am pull push stash notes".split())
+_IDENTITY_VARS = frozenset({"GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL"})
+
+
+def _git_config_keys(own: list[str]) -> list[str]:
+    """The keys git's own options set for one call, as written: `-c KEY=VALUE`, `--config-env[=]KEY=VAR`."""
+    out = []
+    for k, t in enumerate(own):
+        if t in ("-c", "--config-env") and k + 1 < len(own):
+            out.append(own[k + 1].partition("=")[0])
+        elif t.startswith("--config-env="):
+            out.append(t[len("--config-env="):].partition("=")[0])
+    return out
+
+
+def _git_config_clone_key(rest: list[str]) -> Optional[str]:
+    """The key as written when `git config` sets, adds or unsets the clone's identity, signing, credential helper or
+    an include, or drops or renames such a section, or opens the file in an editor; a read (`--get`, `get`, the name
+    alone, `--list`) is none (git-config(1)). The value of `--file` or `--blob` is no key."""
+    words = [t for k, t in enumerate(rest) if not (k and rest[k - 1] in ("-f", "--file", "--blob"))]
+    for k, t in enumerate(words[:-1]):
+        if t in ("--remove-section", "--rename-section", "remove-section", "rename-section") \
+                and words[k + 1].lower() in _CLONE_SECTIONS:
+            return words[k + 1]
+    if any(t in ("-e", "--edit") for t in words) or [t for t in words if not t.startswith("-")][:1] == ["edit"]:
+        return "--edit"
+    keys = [k for k, t in enumerate(words) if _CLONE_KEY_RE.match(t)]
+    if not keys:
+        return None
+    before = words[: keys[0]]
+    if any(t in ("--unset", "--unset-all", "unset", "--add", "--replace-all") for t in before):
+        return words[keys[0]]
+    if any(t.startswith(("--get", "--list")) or t in ("-l", "get", "list") for t in before):
+        return None
+    return words[keys[0]] if any(not t.startswith("-") for t in words[keys[0] + 1 :]) else None
+
+
+def _git_identity(sub: str, rest: list[str], own: list[str]) -> Optional[Decision]:
+    """The git-guard verdict on the identity of one git call: another identity for a commit or a push (deny), for
+    `commit-tree` (ask); a `git config` of the clone's identity (deny); plumbing that writes a commit (ask)."""
+    key = next((k for k in _git_config_keys(own) if _IDENTITY_KEY_RE.match(k)), None)
+    if key and sub in _IDENTITY_SUBS:
+        return "deny", IDENTITY_MSG.format(what=f"`git -c {key}`")
+    if key and sub == "commit-tree":
+        return "ask", PLUMBING_MSG.format(what=f"`git -c {key}` with `git commit-tree`")
+    if sub == "commit" and _git_prefix(_git_options(sub, rest)[0], ("author",)):
+        return "deny", IDENTITY_MSG.format(what="`git commit --author`")
+    if sub == "config":
+        key = _git_config_clone_key(rest)
+        if key:
+            return "deny", CLONE_IDENTITY_MSG.format(what=f"`git config {key}`")
+    if sub == "hash-object" and "-w" in rest and any(
+            t == "-tcommit" or (t == "-t" and rest[k + 1 : k + 2] == ["commit"]) for k, t in enumerate(rest)):
+        return "ask", PLUMBING_MSG.format(what="`git hash-object -w -t commit`")
+    if sub == "fast-import":
+        return "ask", PLUMBING_MSG.format(what="`git fast-import`")
+    return None
+
+
+def _git_env_identity(env: list[str], seg: list[str]) -> Optional[Decision]:
+    """The identity a git call takes from its environment: GIT_AUTHOR_* or GIT_COMMITTER_* for a commit or a push
+    (deny) or for `commit-tree` (ask)."""
+    sub, _rest = _git_subcommand(seg)
+    name = next((w.partition("=")[0] for w in env if w.partition("=")[0] in _IDENTITY_VARS), None)
+    if name and sub in _IDENTITY_SUBS:
+        return "deny", IDENTITY_MSG.format(what=f"`{name}` in the environment of `git {sub}`")
+    if name and sub == "commit-tree":
+        return "ask", PLUMBING_MSG.format(what=f"`{name}` in the environment of `git commit-tree`")
+    return None
+
+
 def _git_env_bypass(env: list[str], seg: list[str]) -> Optional[str]:
     """What the environment of one git call (assignments in front of it, `env NAME=value`, earlier exports) does
     to the hooks: HUSKY=0, LEFTHOOK=0 or SKIP=… for a git call that runs hooks; GIT_CONFIG_KEY_<n> or
@@ -2213,16 +2321,30 @@ def _git_env_gate(command: str) -> Optional[Decision]:
                         environment(inner)
             return False
 
+        found: list[Decision] = []  # 0.13.0: the identity verdicts, after every hook bypass of the line
+        held = set()  # 0.13.0: the names `env NAME=value` sets with no command to run
         for toks, inherited in zip(nested_commands(command), nested_envs(command)):
             if environment(toks):
                 continue
             for i in sorted(command_word_indexes(toks)):
+                if os.path.basename(toks[i]) == "env" and not _env_runs(list(toks[i + 1 :])):
+                    held.update(t.partition("=")[0] for t in toks[i + 1 :] if _ASSIGN_RE.match(t))
                 if os.path.basename(toks[i]) == "git":
                     # the environment the script inherits from the shell that runs it, the words in front, exports
                     env = list(inherited) + [t for t in toks[:i] if _ASSIGN_RE.match(t)] + exported
                     what = _git_env_bypass(env, list(toks[i:]))
                     if what:
                         return "deny", GIT_MSG.format(what=what)
+                    d = _git_env_identity(env, list(toks[i:]))
+                    if d:
+                        found.append(d)
+        # an export of another identity (or `env` with it and no command) holds for every later git call
+        name = next((n for n in sorted(held | export_names | {w.partition("=")[0] for w in exported})
+                     if n in _IDENTITY_VARS), None)
+        if name:
+            what = f"`{name}` exported (it holds for every later git call)"
+            found.insert(0, ("deny", IDENTITY_MSG.format(what=what)))
+        return next((d for d in found if d[0] == "deny"), found[0] if found else None)
     except CommandNotRead:  # reader_pass reads the same memo next and asks with the reason
         return None
     except Exception as exc:  # main() turns a crash into exit 1, which both harnesses let run silently: ask instead
@@ -2262,6 +2384,9 @@ def _git_guard_seg(seg: list[str], cwd: str, protected: set, elsewhere: bool = F
         return "deny", GIT_MSG.format(what=f"`git {sub} --no-verify` skips the commit gate")
     if _git_sets_hooks_path(seg[1 : len(seg) - len(rest) - 1]):
         return "deny", GIT_MSG.format(what=f"`git {sub}` sets core.hooksPath for the call and skips the hooks")
+    identity = _git_identity(sub, rest, seg[1 : len(seg) - len(rest) - 1])
+    if identity:
+        return identity
     if sub == "config" and _git_config_writes_hooks_path(rest):
         return "ask", GIT_HOOKS_PATH_MSG
     rewrite = _git_ref_rewrite(sub, rest)

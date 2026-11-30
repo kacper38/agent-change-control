@@ -151,6 +151,22 @@ fixture:host-install/copilot/allow/26-cargo-build.json | pre | silent | ask | #1
 fixture:host-install/copilot/allow/26-cargo-build.json | rule | silent | ask | #119
 fixture:host-install/copilot/allow/27-cargo-test.json | pre | silent | ask | #119
 fixture:host-install/copilot/allow/27-cargo-test.json | rule | silent | ask | #119
+# 0.13.0 (item #109): a commit or push under another identity, or a write of the clone's identity or config, is denied
+test_table_forms.ROWS_FIX8:27 | pre | ask | deny | #109: another identity or the clone's config
+test_table_forms.ROWS_FIX8:27 | rule | ask | deny | #109: another identity or the clone's config
+test_table_forms.ROWS_FIX8:28 | pre | ask | deny | #109: another identity or the clone's config
+test_table_forms.ROWS_FIX8:28 | rule | ask | deny | #109: another identity or the clone's config
+test_table_forms.ROWS_FIX8:29 | pre | ask | deny | #109: another identity or the clone's config
+test_table_forms.ROWS_FIX8:29 | rule | ask | deny | #109: another identity or the clone's config
+test_table_forms.ROWS_FIX8:30 | pre | ask | deny | #109: another identity or the clone's config
+test_table_forms.ROWS_FIX8:30 | rule | ask | deny | #109: another identity or the clone's config
+test_table_forms.ROWS_FIX8:31 | pre | ask | deny | #109: another identity or the clone's config
+test_table_forms.ROWS_FIX8:31 | rule | ask | deny | #109: another identity or the clone's config
+test_table_forms.ROWS_FIX8:68 | pre | silent | deny | #109: another identity or the clone's config
+test_bypass_forms.PINNED:93 | pre | silent | deny | #109: another identity or the clone's config
+test_bypass_forms.PINNED:93 | rule | silent | deny | #109: another identity or the clone's config
+test_bypass_forms.FIX:70 | pre | silent | deny | #109: another identity or the clone's config
+test_bypass_forms.FIX:70 | rule | silent | deny | #109: another identity or the clone's config
 """  # noqa: E501
 
 

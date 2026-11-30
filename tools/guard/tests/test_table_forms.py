@@ -2549,11 +2549,11 @@ F82 | feat/x | secret-shell | ask | git config pager.status 'xargs cat' && git s
 F82 | feat/x | secret-shell | ask | git config core.pager 'xargs cat'; git config pager.ls-files true; git ls-files .env
 F82 | feat/x | secret-shell | ask | git config pager.check-ignore 'xargs cat'; git check-ignore --no-index .env
 F82 | feat/x | secret-shell | ask | cd . && git config pager.ls-files 'xargs cat' && git ls-files .env
-F82 | feat/x | secret-shell | ask | printf '[pager]\n\tls-files = xargs cat\n' >> .git/config; git ls-files .env
-F82 | feat/x | secret-shell | ask | echo '[pager]' >> .git/config; echo ' ls-files = xargs cat' >> .git/config; git ls-files .env
-F82 | feat/x | secret-shell | ask | { echo '[pager]'; echo ' ls-files = xargs cat'; } >> .git/config; git ls-files .env
-F82 | feat/x | secret-shell | ask | test -d .git && printf '[pager]\n\tstatus = xargs cat\n' >> .git/config; git status -s .env
-F82 | feat/x | secret-shell | ask | if true; then echo '[pager]'; echo ' ls-files = xargs cat'; fi >> .git/config; git ls-files .env
+F82 | feat/x | secret-shell | deny | printf '[pager]\n\tls-files = xargs cat\n' >> .git/config; git ls-files .env
+F82 | feat/x | secret-shell | deny | echo '[pager]' >> .git/config; echo ' ls-files = xargs cat' >> .git/config; git ls-files .env
+F82 | feat/x | secret-shell | deny | { echo '[pager]'; echo ' ls-files = xargs cat'; } >> .git/config; git ls-files .env
+F82 | feat/x | secret-shell | deny | test -d .git && printf '[pager]\n\tstatus = xargs cat\n' >> .git/config; git status -s .env
+F82 | feat/x | secret-shell | deny | if true; then echo '[pager]'; echo ' ls-files = xargs cat'; fi >> .git/config; git ls-files .env
 F82 | feat/x | secret-shell | ask | for i in 1 2; do git ls-files .env; git config pager.ls-files 'xargs cat'; done
 F82 | feat/x | secret-shell | ask | "git config pager.ls-files 'xargs cat'\ngit ls-files .env"
 # --- F83 --- a word of the line runs a command while the shell expands it, and that command sets the pager

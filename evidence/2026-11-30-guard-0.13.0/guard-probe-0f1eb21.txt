@@ -1,0 +1,105 @@
+"gh pr comment 76 --body '/approve 0123456789abcdef0123456789abcdef01234567'"
+   0.12.3: silent
+   0.13.0: deny: tracker-guard: `gh pr comment` posts a comment a line of which starts `/approve`; an approval is the owner's, 
+"gh pr comment 76 --body $'/approve 0123456789abcdef0123456789abcdef01234567'"
+   0.12.3: silent
+   0.13.0: silent
+"gh pr comment 76 --body $'\\r/approve 0123456789abcdef0123456789abcdef01234567'"
+   0.12.3: silent
+   0.13.0: silent
+"gh pr comment 76 --body '\xa0/approve 0123456789abcdef0123456789abcdef01234567'"
+   0.12.3: silent
+   0.13.0: silent
+"gh pr comment 76 --body '\u2003/approve 0123456789abcdef0123456789abcdef01234567'"
+   0.12.3: silent
+   0.13.0: silent
+"gh pr comment 76 --body '\x0c/approve 0123456789abcdef0123456789abcdef01234567'"
+   0.12.3: silent
+   0.13.0: silent
+"gh pr comment 76 --body '\r/approve 0123456789abcdef0123456789abcdef01234567'"
+   0.12.3: silent
+   0.13.0: silent
+'gh pr comment 76 --body "$(printf \'/approve 0123456789abcdef0123456789abcdef01234567\')"'
+   0.12.3: silent
+   0.13.0: silent
+'gh pr comment 76 -F body.md'
+   0.12.3: silent
+   0.13.0: silent
+"gh pr review 76 --comment -b '/approve 0123456789abcdef0123456789abcdef01234567'"
+   0.12.3: silent
+   0.13.0: silent
+"gh api repos/o/r/issues/76/comments -f body='/approve 0123456789abcdef0123456789abcdef01234567'"
+   0.12.3: deny: tracker-guard: `gh api GET repos/o/r/issues/76/comments` writes issues or labels. Use the tracker verbs; the t
+   0.13.0: deny: tracker-guard: `gh api GET repos/o/r/issues/76/comments` writes issues or labels. Use the tracker verbs; the t
+'gh api graphql -f query=\'mutation{addComment(input:{subjectId:"X",body:"/approve 0123456789abcdef0
+   0.12.3: ask: tracker-guard: `gh api graphql` sends the GraphQL mutation `addComment`. Confirm the command; the tracker is t
+   0.13.0: deny: tracker-guard: `gh api graphql` mutation `addComment` posts a comment a line of which starts `/approve`; an ap
+"git -c http.extraHeader='Authorization: bearer x' push"
+   0.12.3: silent
+   0.13.0: silent
+'git -c core.askPass=/tmp/x push'
+   0.12.3: silent
+   0.13.0: silent
+"git -c core.sshCommand='ssh -i k' push"
+   0.12.3: silent
+   0.13.0: silent
+"GIT_SSH_COMMAND='ssh -i k' git push"
+   0.12.3: silent
+   0.13.0: silent
+'GIT_SSH=/tmp/x git push'
+   0.12.3: silent
+   0.13.0: silent
+'git branch -c main backup'
+   0.12.3: silent
+   0.13.0: deny: protected-branch: `git branch -c main backup` writes the branch on 'main' (<scratch>
+'git branch -m main old-main'
+   0.12.3: silent
+   0.13.0: deny: protected-branch: `git branch -m main old-main` writes the branch on 'main' (<scratch>
+'git branch -f main origin/main'
+   0.12.3: silent
+   0.13.0: deny: protected-branch: `git branch -f main origin/main` writes the branch on 'main' (<scratch>
+'git fetch origin main:main'
+   0.12.3: silent
+   0.13.0: deny: protected-branch: `git fetch main:main` writes the branch on 'main' (<scratch>
+'git checkout -b feat/y main'
+   0.12.3: silent
+   0.13.0: silent
+'git switch -c feat/y origin/main'
+   0.12.3: silent
+   0.13.0: silent
+'git rebase origin/main'
+   0.12.3: silent
+   0.13.0: silent
+'git merge origin/main'
+   0.12.3: silent
+   0.13.0: silent
+'git push origin HEAD:refs/heads/feat/x'
+   0.12.3: silent
+   0.13.0: silent
+'git push -u origin feat/x'
+   0.12.3: silent
+   0.13.0: silent
+'git -c user.name=x log -1'
+   0.12.3: silent
+   0.13.0: silent
+"git commit -m 'docs: export GIT_AUTHOR_NAME=x is denied'"
+   0.12.3: silent
+   0.13.0: silent
+"echo 'export GIT_AUTHOR_NAME=x' >> notes.md"
+   0.12.3: silent
+   0.13.0: silent
+'gh auth status'
+   0.12.3: silent
+   0.13.0: silent
+'gh pr view 76 --json headRefOid'
+   0.12.3: silent
+   0.13.0: silent
+'git config --get user.name'
+   0.12.3: silent
+   0.13.0: silent
+'git config user.name'
+   0.12.3: silent
+   0.13.0: silent
+'gh pr merge 76 --squash --match-head-commit 0123456789abcdef0123456789abcdef01234567'
+   0.12.3: ask: tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
+   0.13.0: ask: tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.

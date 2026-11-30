@@ -1,0 +1,41 @@
+head 8a16d0ae2d8cf3ecf58a0a4164c9767dcc7aa3de
+
+== 1 ruff
+All checks passed!
+exit 0
+
+== 2 kept 3.13
+........................................................................ [ 99%]
+..                                                                       [100%]
+434 passed, 557 deselected in 11.44s
+exit 0
+
+== 3 kept 3.9
+........................................................................ [ 99%]
+..                                                                       [100%]
+434 passed, 557 deselected in 11.73s
+exit 0
+
+== 4 new rows red
+pytest exit 1; summary: ===================== 557 failed, 434 deselected in 13.09s =====================
+failed 557, passed 0, errors 0, skipped/xfail/xpass 0
+every new row fails on this guard
+exit 0
+
+== 5 rest of guard suite 3.13
+........................................................................ [ 99%]
+............                                                             [100%]
+8724 passed, 991 deselected in 150.04s (0:02:30)
+exit 0
+
+== 5b rest of guard suite 3.9
+........................................................................ [ 99%]
+............                                                             [100%]
+8724 passed, 991 deselected in 257.53s (0:04:17)
+exit 0
+
+== 6 tree
+?? result.json
+tools/guard/tests/test_guard_0130.py
+8a16d0a test(guard): round 2 of the rows of guard 0.13.0
+7742ffe test(guard): add the rows of guard 0.13.0 before its code

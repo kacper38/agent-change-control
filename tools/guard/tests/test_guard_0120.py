@@ -251,6 +251,13 @@ test_guard_0100.SHELL_ROWS:176 | rule | ask | deny | #109: a write of a remote-t
 # 0.13.0 (item #109, round 4): a write of a ref file of the clone (packed-refs, refs/) is denied
 test_guard_0100.SHELL_ROWS:218 | pre | silent | deny | #109: a ref file of the clone
 test_guard_0100.SHELL_ROWS:218 | box | silent | deny | #109: a ref file of the clone
+# 0.13.0 (item #109, round 4): a dropped or renamed core section, a URL with user information (ssh://git@ too)
+test_bypass_forms.FIX:61 | pre | ask | deny | #109: the clone's identity or credential source
+test_bypass_forms.FIX:61 | rule | ask | deny | #109: the clone's identity or credential source
+test_bypass_forms.FIX:62 | pre | ask | deny | #109: the clone's identity or credential source
+test_bypass_forms.FIX:62 | rule | ask | deny | #109: the clone's identity or credential source
+test_guard_0100.SHELL_ROWS:185 | pre | ask | deny | #109: the clone's identity or credential source
+test_guard_0100.SHELL_ROWS:185 | rule | ask | deny | #109: the clone's identity or credential source
 """  # noqa: E501
 
 

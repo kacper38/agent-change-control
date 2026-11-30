@@ -1081,8 +1081,19 @@ def clone_ref_file(path: Optional[str]) -> bool:
     return rest == ["packed-refs"] or (len(rest) > 1 and rest[0] == "refs")
 
 
+GLOBAL_CONFIG_MSG = ("Secret boundary (AGENTS.md rule 6): {path} is the global git configuration, which holds the "
+                     "identity and credential helper of every clone; a session never writes it. The identity is "
+                     "set by `python3 tools/identity/app_token.py setup`.")
+_GLOBAL_CONFIG_RE = re.compile(r"^((~|\$HOME|\$\{HOME\})/(\.gitconfig|\.config/git/config)"
+                               r"|(\$XDG_CONFIG_HOME|\$\{XDG_CONFIG_HOME\})/git/config)$")
+
+
 def _clone_file_msg(raw: str, full: Optional[str]) -> Optional[str]:
-    """The reason template when a path is one of the clone's git files a session never writes, else None."""
+    """The reason template when a path is one of the clone's git files or the global git configuration (as written,
+    or its full path under the home folder) that a session never writes, else None."""
+    home = os.path.expanduser("~")
+    if _GLOBAL_CONFIG_RE.match(raw) or full in (f"{home}/.gitconfig", f"{home}/.config/git/config"):
+        return GLOBAL_CONFIG_MSG
     if clone_config_file(full):
         return CLONE_CONFIG_MSG
     return CLONE_REF_MSG if clone_ref_file(full) else None
@@ -2255,7 +2266,15 @@ _SOURCE_KEY_RE = re.compile(r"^(credential\..+|core\.askpass|core\.sshcommand|ht
 _CLONE_KEY_RE = re.compile(r"^(user\..+|author\..+|committer\..+|commit\.gpgsign|credential\..+|include\.path"
                            r"|includeif\..+\.path|core\.askpass|core\.sshcommand|http\.(.+\.)?extraheader)$",
                            re.IGNORECASE)
-_CLONE_SECTIONS = frozenset({"user", "author", "committer", "credential", "include"})
+# round 4: an include, or the client certificate or cookie file of http, for one call is another source too
+_CALL_SOURCE_KEY_RE = re.compile(r"^(include\.path|includeif\..+\.path|http\.(.+\.)?(cookiefile|sslcert|sslkey))$",
+                                 re.IGNORECASE)
+# round 4: a section dropped or renamed is compared by its part before the first dot, any case
+_CLONE_SECTIONS = frozenset({"user", "author", "committer", "credential", "include", "includeif", "core", "http"})
+_SECTION_OPS = ("--remove-section", "--rename-section", "remove-section", "rename-section")
+_SSH_VARS = ("SSH_AUTH_SOCK", "SSH_ASKPASS")  # the ssh agent or askpass of the call: another credential
+_USERINFO_URL_RE = re.compile(r"^[a-z][a-z0-9+.-]*://[^/@\s]+@", re.IGNORECASE)
+_URL_SUBS = frozenset({"push", "fetch", "pull", "clone", "ls-remote"})
 _IDENTITY_SUBS = frozenset("commit merge revert tag cherry-pick rebase am pull push stash notes".split())
 _IDENTITY_VARS = frozenset({"GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL"})
 # the session's token on git's side: where git takes its credentials and configuration from, for any git call
@@ -2270,7 +2289,7 @@ def _git_source_var(name: str, exported: bool = False) -> bool:
     """A variable that changes git's configuration or credential source; HOME and XDG_CONFIG_HOME only in front of
     the call (an export of them alone is no git call)."""
     return (name in _GIT_SOURCE_VARS or name.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_"))
-            or (not exported and name in _HOME_VARS))
+            or (not exported and name in _HOME_VARS + _SSH_VARS))
 
 
 def _git_config_keys(own: list[str]) -> list[str]:
@@ -2284,15 +2303,23 @@ def _git_config_keys(own: list[str]) -> list[str]:
     return out
 
 
+def _config_sections(words: list[str]) -> tuple[str, set[str]]:
+    """The section operation of `git config` as written with its operands, and their section parts in lower case."""
+    k = next((k for k, t in enumerate(words) if t in _SECTION_OPS), None)
+    if k is None:
+        return "", set()
+    ops = [t for t in words[k + 1 :] if not t.startswith("-")][:2]
+    return " ".join([words[k], *ops]), {t.split(".", 1)[0].lower() for t in ops}
+
+
 def _git_config_clone_key(rest: list[str]) -> Optional[str]:
     """The key as written when `git config` sets, adds or unsets the clone's identity, signing, credential helper or
     an include, or drops or renames such a section, or opens the file in an editor; a read (`--get`, `get`, the name
     alone, `--list`) is none (git-config(1)). The value of `--file` or `--blob` is no key."""
     words = [t for k, t in enumerate(rest) if not (k and rest[k - 1] in ("-f", "--file", "--blob"))]
-    for k, t in enumerate(words[:-1]):
-        if t in ("--remove-section", "--rename-section", "remove-section", "rename-section") \
-                and words[k + 1].lower() in _CLONE_SECTIONS:
-            return words[k + 1]
+    shown, sections = _config_sections(words)
+    if sections & _CLONE_SECTIONS:
+        return shown
     if any(t in ("-e", "--edit") for t in words) or [t for t in words if not t.startswith("-")][:1] == ["edit"]:
         return "--edit"
     keys = [k for k, t in enumerate(words) if _CLONE_KEY_RE.match(t)]
@@ -2310,7 +2337,7 @@ def _git_identity(sub: str, rest: list[str], own: list[str]) -> Optional[Decisio
     """The git-guard verdict on the identity of one git call: another identity for a commit or a push (deny), for
     `commit-tree` (ask); a `git config` of the clone's identity (deny); plumbing that writes a commit (ask)."""
     keys = _git_config_keys(own)
-    helper = next((k for k in keys if _SOURCE_KEY_RE.match(k)), None)
+    helper = next((k for k in keys if _SOURCE_KEY_RE.match(k) or _CALL_SOURCE_KEY_RE.match(k)), None)
     if helper:
         return "deny", GIT_SOURCE_MSG.format(what=f"`git -c {helper}`")
     key = next((k for k in keys if _IDENTITY_KEY_RE.match(k)), None)
@@ -2325,9 +2352,16 @@ def _git_identity(sub: str, rest: list[str], own: list[str]) -> Optional[Decisio
         if key:
             source = _SOURCE_KEY_RE.match(key) and not key.lower().startswith("credential.")
             return "deny", (GIT_SOURCE_MSG if source else CLONE_IDENTITY_MSG).format(what=f"`git config {key}`")
-    if sub == "hash-object" and "-w" in rest and any(
-            t == "-tcommit" or (t == "-t" and rest[k + 1 : k + 2] == ["commit"]) for k, t in enumerate(rest)):
-        return "ask", PLUMBING_MSG.format(what="`git hash-object -w -t commit`")
+    words = [w for w in rest if not w.startswith("-")]
+    if any(_USERINFO_URL_RE.match(w) for w in words) and (
+            sub in _URL_SUBS or (sub == "remote" and words[:1] in (["add"], ["set-url"]))):
+        return "deny", GIT_SOURCE_MSG.format(what=f"`git {sub}` with a URL with user information")
+    kind = next((t[2:] or n for t, n in zip(rest, [*rest[1:], ""])  # round 4: a tag object has a tagger
+                 if t in ("-tcommit", "-ttag") or (t == "-t" and n in ("commit", "tag"))), None)
+    if sub == "hash-object" and "-w" in rest and kind:
+        return "ask", PLUMBING_MSG.format(what=f"`git hash-object -w -t {kind}`")
+    if sub == "mktag":
+        return "ask", PLUMBING_MSG.format(what="`git mktag`")
     if sub == "fast-import":
         return "ask", PLUMBING_MSG.format(what="`git fast-import`")
     return None
@@ -2567,10 +2601,8 @@ _REMOTE_KEY_RE = re.compile(r"^(remote\.(.+\.)?(url|pushurl|fetch)|url\..+\.(pus
 def _git_config_writes_remote(rest: list[str]) -> bool:
     """`git config` sets, adds or unsets remote.<name>.url|pushurl|fetch, or drops or renames a remote's section;
     the reads (`--get`, the name alone, `--list`) are none."""
-    for k, t in enumerate(rest[:-1]):
-        if t in ("--remove-section", "--rename-section", "remove-section", "rename-section") \
-                and rest[k + 1].lower().startswith("remote."):
-            return True
+    if _config_sections(rest)[1] & {"remote", "url"}:
+        return True
     keys = [k for k, t in enumerate(rest) if _REMOTE_KEY_RE.match(t)]
     if not keys:
         return False

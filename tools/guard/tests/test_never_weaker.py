@@ -200,6 +200,11 @@ test_table_forms.ROWS_FIX8:16 | pre | ask | deny | #109: the session's token
 test_table_forms.ROWS_FIX8:17 | pre | ask | deny | #109: the session's token
 test_table_forms.ROWS_FIX8:18 | pre | ask | deny | #109: the session's token
 test_table_forms.ROWS_FIX8:19 | pre | ask | deny | #109: the session's token
+# 0.13.0 (item #109, round 4): a dropped or renamed core section, a URL with user information (ssh://git@ too)
+test_bypass_forms.FIX:61 | pre | ask | deny | #109: the clone's identity or credential source
+test_bypass_forms.FIX:61 | rule | ask | deny | #109: the clone's identity or credential source
+test_bypass_forms.FIX:62 | pre | ask | deny | #109: the clone's identity or credential source
+test_bypass_forms.FIX:62 | rule | ask | deny | #109: the clone's identity or credential source
 """  # noqa: E501
 
 # The one move toward silence, in the form of CHANGES (id | which | 0.9.0 | now | decision): the merge of M1

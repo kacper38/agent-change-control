@@ -42,6 +42,7 @@ boundaries: `replay-summary.txt`, `replay-own.txt`, `replay-client.txt`. Weaker:
 | Code, round 4 | `brief-2-round-4.md` | `5eadc55` (rows), `79883c2`, `f6a4ae9`, `d46cdad`, `0b02285`, `afa71c5` (recorded answers), `86be162` (word floors) | `done-evidence-2-round-4-86be162.txt`, `worker-result-2-round-4-86be162.json`; `round-4-failed-on-b958193.txt` is the worker's run of the new rows on `b958193` (failed lines and the count only) |
 | Round 5 | none (the orchestrator's own commits) | `32e6717` (rows), `ca1c45c`, `e3b628f` (rows), `7e6eadf` | `round-5-rows-red-86be162.txt` and `round-5-anchor-rows-red-ca1c45c.txt` (each round's rows on the code before its fix), `done-evidence-2-round-5-7e6eadf.txt` |
 | Docs | none (the orchestrator) | `aa28bb5` | `done-evidence-final.sh`, `done-evidence-final-aa28bb5.txt` |
+| Merge of main (K, #107) | none | `1a58430` | `done-evidence-final-1a58430.txt` |
 
 The brief of round 4 names the scratch files of its time: `brief-m2-code.md` is `brief-2-code.md` here, and the
 probes it names are `guard-probe-ref.py`, `guard-probe-review.py` and `guard-probe-review2.py`.
@@ -155,3 +156,4 @@ are not kept; this table gives each file's source and the sha256 of the committe
 | `review-receipts/b9581934ebc4cf804fd693a2596a5bb3d9cd03d9.json` | `<main checkout>/.git/worktrees/guard-0130/fresh-review/b9581934ebc4cf804fd693a2596a5bb3d9cd03d9.json` | `b8339ac40fbb94dd0b35145b85eef3c19749060f18d23c6395e00b7ea490b802` |
 | `done-evidence-final-cf134a7.txt` | `<scratch>/done-evidence-final-cf134a7.txt` | `8defbad360593b0fb167cbf2183567f1bc62fdd5b93320fd1640a3c7f32c6ae9` |
 | `done-evidence-final-aa28bb5.txt` | `<scratch>/done-evidence-final-aa28bb5.txt` | `855ecabd493050baf0797ca7950d96d57552652fbdf489a882a45f88c0858aa9` |
+| `done-evidence-final-1a58430.txt` | `<scratch>/done-evidence-final-1a58430.txt` | `ee60f05f861fc2f45efd51c845f596f79e0dd6f4ed803ac43108f707e565dc1b` |

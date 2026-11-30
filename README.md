@@ -296,30 +296,37 @@ variables (`KZ_TRACKER_REPO`, `KZ_TRACKER_AREA`, `KZ_TRACKER_ADO_MODE`,
   `--config-env`, `--author`, `GIT_AUTHOR_*` or `GIT_COMMITTER_*` in front,
   through `env` or exported on the line); a `git config` at any scope of the
   clone's identity, signing, credential helper or includes, or of
-  `core.askPass`, `core.sshCommand` or `http.extraHeader`, and a write of
-  `.git/config`; a token, login or credential source of another origin
+  `core.askPass`, `core.sshCommand` or `http.extraHeader|cookieFile|sslCert|sslKey`,
+  a section of these dropped or renamed, and a write of `.git/config`, of the
+  global git configuration or of a ref file below `.git`; a token, login or credential source of another origin
   (`GH_TOKEN`, `GITHUB_TOKEN` or `GH_CONFIG_DIR` set to a value, another
   `HOME` or `XDG_CONFIG_HOME` for `gh` or `git`, `gh auth
   login|logout|switch|refresh|setup-git`, `GIT_ASKPASS`, `GIT_CONFIG_*`,
-  `GIT_SSH`, `GIT_SSH_COMMAND`, `-c credential.*`); a `security` call that
+  `GIT_SSH`, `GIT_SSH_COMMAND`, `SSH_AUTH_SOCK`, `SSH_ASKPASS`, `-c
+  credential.*` or `include.path`, a token in a URL); a `security` call that
   names the App's key (`agent-app-key`) or exports; an approving review in
   any form (`gh pr review --approve`, the reviews API, GraphQL, the
   harness's GitHub tools) and a comment the tracker would count as
   `/approve` (a line that starts `/approve` after any white space, in `gh pr
-  comment`, `gh api`, GraphQL or the harness's tools, and a body the line
-  does not show as plain text when it names `/approve` anywhere); a write of
+  comment`, `gh api`, GraphQL or the harness's tools, a body the line does
+  not show as plain text when it names `/approve` anywhere, and a body from
+  standard input on a line that names `/approve`); a write of
   a protected branch by `git branch -f|-m|-M`, the new name of `git branch
   -c|-C`, `git checkout -B`, `git switch -C`, a fetch or pull refspec or
-  `git update-ref --stdin`, and a fetch into `refs/remotes/`. Plumbing that
+  `--refmap` or `git update-ref --stdin`, its creation (`git branch main X`,
+  `checkout -b`, `switch -c`, `worktree add -b`), and a fetch into
+  `refs/remotes/`. Plumbing that
   takes the identity from its input (`git commit-tree` with an override,
-  `git hash-object -w -t commit`, `git fast-import`) asks. `guard-config`
+  `git hash-object -w -t commit|tag`, `git mktag`, `git fast-import`) asks,
+  and so does `-c remote.*` or `url.*.insteadOf` for one call. `guard-config`
   also covers `tools/egress/`, `tools/box/`, `tools/identity/` and
   `.github/rulesets/`. On the host, once `.claude/guard.json` on
   `refs/remotes/origin/main` holds `"approval": "required"` (step 2.7 writes
   it), the exact-head merge `gh pr merge N --match-head-commit SHA` runs with
   no ask and leaves a `logged` line in the decision log; the guard reads
-  that file with one local `git cat-file`, only for that form, and any
-  failure keeps the ask. Not seen: a body in a file or built at run time
+  that file with one local `git cat-file` in the project folder the harness
+  names (`CLAUDE_PROJECT_DIR`), only for that form and a call inside that
+  folder, and any failure keeps the ask. Not seen: a body in a file or built at run time
   without `/approve` on the line, a script that calls `git config` or
   `security` itself, and local refs or files a host session forges
   (`DECISIONS.md`, 2026-11-30).

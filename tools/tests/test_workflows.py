@@ -8,6 +8,7 @@ agent-approval-check.yml grants `statuses` or `checks` write, at any level; none
 are read as text, comments included, since the kit carries no YAML reader; a line the reader cannot place counts
 against the workflow, never for it. Limit (plan section 12): a pull request that adds such a grant can change this
 test in the same head."""
+import json
 import pathlib
 import re
 
@@ -18,8 +19,22 @@ WORKFLOWS = ROOT / ".github" / "workflows"
 GATE = "agent-approval-check.yml"
 _USES = re.compile(r"^\s*(?:-\s+)?uses:\s*(\S+)")
 _PINNED = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}")
-_GRANT = re.compile(r"\b(statuses|checks)\s*:\s*write\b")
+_GRANT = re.compile(r"""\b(statuses|checks)\s*:\s*['"]?write\b""")
+_BARE_KEY = re.compile(r"^\s*(statuses|checks)\s*:\s*(#.*)?$")  # its value on another line
 TARGET = "pull_request" + "_target"  # written apart, so this file does not name it either
+# Review 1 of #107: a required context pinned to GitHub Actions is met by a check run of that name too, and every
+# job reports one under its name, with no grant at all. So a job id or `name:` equal to a required context stands
+# only in the workflow that owns the context.
+OWNER = {"ci": "ci.yml", "agent-approval-check": GATE, "decision-line": GATE}
+
+
+def _named(ln: str, context: str) -> bool:
+    """A job id `context:` or a `name:` whose value is the context, as written or inside an expression."""
+    s = ln.strip()
+    if s in (f"{context}:", f"'{context}':", f'"{context}":'):
+        return True
+    m = re.match(r"(?:-\s+)?name\s*:\s*(.*?)\s*(#.*)?$", s)
+    return bool(m) and (m.group(1).strip("'\"") == context or ("${{" in m.group(1) and context in m.group(1)))
 
 
 def problems(folder: pathlib.Path) -> list:
@@ -36,8 +51,13 @@ def problems(folder: pathlib.Path) -> list:
                 found.append(f"{wf.name}:{n}: a `uses:` this reader cannot place")
             if _GRANT.search(ln) and wf.name != GATE:
                 found.append(f"{wf.name}:{n}: grants {_GRANT.search(ln).group(1)} write")
+            if _BARE_KEY.match(ln):
+                found.append(f"{wf.name}:{n}: a `{_BARE_KEY.match(ln).group(1)}:` grant this reader cannot place")
             if "write-all" in ln:
                 found.append(f"{wf.name}:{n}: grants write-all")
+            for context, owner in OWNER.items():
+                if wf.name != owner and _named(ln, context):
+                    found.append(f"{wf.name}:{n}: a job named like the required context {context}")
         if TARGET in text:
             found.append(f"{wf.name}: names {TARGET}")
         if not any(re.match(r"permissions:", ln) for ln in lines):
@@ -64,6 +84,19 @@ def test_the_workflows_keep_the_rules():
     ("a.yml", "permissions: write-all\n", "write-all"),
     ("a.yaml", "permissions:\n  statuses: write\n", "grants statuses write"),
     ("a.yml", "permissions: {}\njobs:\n  x:\n    steps:\n      - {uses: actions/checkout@v6}\n", "cannot place"),
+    # review 1 of #107
+    ("a.yml", "permissions:\n  statuses: \"write\"\n", "grants statuses write"),
+    ("a.yml", "permissions:\n  checks: 'write'\n", "grants checks write"),
+    ("a.yml", "permissions:\n  statuses:\n    write\n", "cannot place"),
+    ("a.yml", "on: pull_request\npermissions: {}\njobs:\n  agent-approval-check:\n    runs-on: x\n",
+     "required context agent-approval-check"),
+    ("a.yml", "on: pull_request\npermissions: {}\njobs:\n  x:\n    name: decision-line\n",
+     "required context decision-line"),
+    ("a.yml", "on: pull_request\npermissions: {}\njobs:\n  x:\n    name: 'ci'\n", "required context ci"),
+    ("a.yml", "on: pull_request\npermissions: {}\njobs:\n  x:\n    name: ${{ 'agent-approval-check' }}\n",
+     "required context agent-approval-check"),
+    ("ci.yml", "on: pull_request\npermissions: {}\njobs:\n  decision-line:\n    runs-on: x\n",
+     "required context decision-line"),
 ])
 def test_each_rule_catches_its_break(tmp_path, name, body, expect):
     (tmp_path / name).write_text(body)
@@ -96,9 +129,21 @@ def test_the_gate_grants_nothing_at_the_top_and_checks_out_the_default_branch_on
     assert text.count("uses: actions/checkout@") == text.count("persist-credentials: false") == 2
 
 
+def test_the_owners_may_name_their_contexts():
+    assert problems(WORKFLOWS) == [] and "\n  ci:\n" in (WORKFLOWS / "ci.yml").read_text()
+
+
+def test_the_required_contexts_are_the_ruleset_files():
+    rules = json.loads((ROOT / ".github/rulesets/main.json").read_text())["rules"]
+    checks = next(r for r in rules if r["type"] == "required_status_checks")["parameters"]["required_status_checks"]
+    assert sorted(c["context"] for c in checks) == sorted(OWNER)
+
+
 def test_the_gate_puts_no_event_text_into_a_shell_line():
-    runs = [ln for ln in gate().splitlines() if ln.strip().startswith("run:")]
-    assert runs and not [ln for ln in runs if "${{" in ln]
+    """An expression stands only as the value of the four keys that need one, so none sits in a `run:` line or in
+    the lines of a `run: |` block (review 1 of #107)."""
+    lines = [ln.strip() for ln in gate().splitlines() if "${{" in ln]
+    assert lines and all(ln.split(":", 1)[0] in ("group", "ref", "GH_TOKEN", "PR_NUMBER") for ln in lines), lines
 
 
 def test_the_gate_runs_the_two_scripts_and_posts():

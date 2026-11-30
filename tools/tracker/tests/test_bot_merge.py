@@ -259,8 +259,9 @@ def test_approvals_reads_comments_and_approving_reviews(tracker, monkeypatch):
     call = fake.calls[0]
     assert "owner=kacper38" in call and "name=agent-change-control" in call and "number=5" in call
     query = " ".join(call)
-    # the two states the rule reads: a change request withdraws, and replies (COMMENTED) do not fill the 100
-    assert "reviews(first:100,states:[APPROVED,CHANGES_REQUESTED]){" in query and "state commit{oid}" in query
+    # the states the rule reads: a change request or a dismissed review withdraws; replies (COMMENTED) do not fill
+    # the 100
+    assert "reviews(first:100,states:[APPROVED,CHANGES_REQUESTED,DISMISSED]){" in query and "state commit{oid}" in query
 
 
 @pytest.mark.parametrize("answer, why", [
@@ -307,19 +308,23 @@ BETWEEN = "2026-11-29T19:59:30Z"  # after BEFORE, before MERGED_AT
 CHANGES_URL = "https://fake/pull/1#pullrequestreview-2"
 
 
-def changes(tracker, at=BETWEEN, login=OWNER):
-    return review(tracker, commit=HEAD, login=login, at=at, state="CHANGES_REQUESTED", url=CHANGES_URL)
+def changes(tracker, at=BETWEEN, login=OWNER, state="CHANGES_REQUESTED"):
+    return review(tracker, commit=HEAD, login=login, at=at, state=state, url=CHANGES_URL)
 
 
+@pytest.mark.parametrize("state", ["CHANGES_REQUESTED", "DISMISSED"])
 @pytest.mark.parametrize("form", ["comment", "review"])
 @pytest.mark.parametrize("withdrawal_at", [BETWEEN, BEFORE, "yesterday"])
-def test_an_approval_its_author_withdrew_before_the_merge_is_refused(tracker, fb, tmp_path, form, withdrawal_at):
-    """GitHub keeps an approving review APPROVED when its author later requests changes; the tracker does not."""
+def test_an_approval_its_author_withdrew_before_the_merge_is_refused(tracker, fb, tmp_path, form, withdrawal_at,
+                                                                     state):
+    """GitHub keeps an approving review APPROVED when its author later requests changes; the tracker does not. A
+    request for changes that someone dismissed (the App can) still withdraws: dismissed, it no longer says what it
+    was (third review of #123)."""
     found = comment(tracker, f"/approve {HEAD}") if form == "comment" else review(tracker)
-    bot_merged(tracker, fb, tmp_path, found, changes(tracker, at=withdrawal_at))
+    bot_merged(tracker, fb, tmp_path, found, changes(tracker, at=withdrawal_at, state=state))
     code, out = run(tracker, fb, DONE, human=True)
     refused(tracker, fb, out, code)
-    assert f"withdrawn by the review that requests changes {CHANGES_URL}" in out
+    assert f"withdrawn by its author's later review {CHANGES_URL} ({state})" in out
 
 
 @pytest.mark.parametrize("case", ["before the approval", "by someone else", "after the merge"])

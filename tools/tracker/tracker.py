@@ -186,7 +186,7 @@ APPROVE_RE = re.compile(r"/approve ([0-9a-fA-F]{40})")
 APPROVALS_QUERY = (
     "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){"
     "comments(first:100){pageInfo{hasNextPage} nodes{author{login __typename} body createdAt lastEditedAt url}} "
-    "reviews(first:100,states:[APPROVED,CHANGES_REQUESTED]){pageInfo{hasNextPage} "
+    "reviews(first:100,states:[APPROVED,CHANGES_REQUESTED,DISMISSED]){pageInfo{hasNextPage} "
     "nodes{author{login __typename} state commit{oid} submittedAt url}}}}}")
 _SHA_RE = re.compile(r"[0-9a-f]{40}")
 _LOGIN_RE = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?")  # a GitHub user's login
@@ -208,16 +208,16 @@ def counted_approval(pr: PR, found: list, can_write) -> tuple:
 
     It counts when it names the merged head in full: a comment whose whole text is `/approve <40-hex SHA>`, never
     edited, or an approving review of that commit (not dismissed); by a login that is no bot and can write to the
-    repository; written before the merge; and not withdrawn: its author wrote no review that requests changes
-    after it and before the merge (GitHub keeps an approving review approved when its author later requests
-    changes, and counts only the latest)."""
+    repository; written before the merge; and not withdrawn: its author wrote no review that requests changes,
+    and none that is now dismissed, after it and before the merge (GitHub keeps an approving review approved when
+    its author later requests changes; a dismissed review no longer says what it was, so it withdraws too)."""
     head, merged_at = (pr.head_sha or "").lower(), _forge_time(pr.merged_at)
     if not _SHA_RE.fullmatch(head):
         return None, [f"the merged head is unknown ({pr.head_sha or 'empty'})"]
     if merged_at is None:
         return None, [f"the merge time is unknown ({pr.merged_at or 'empty'})"]
     changes = [(w.login.lower(), _forge_time(w.at), w) for w in found
-               if w.form == "review" and w.state == "CHANGES_REQUESTED"]
+               if w.form == "review" and w.state in ("CHANGES_REQUESTED", "DISMISSED")]
     counted, why = [], []
     for a in found:
         if a.form == "comment":
@@ -244,7 +244,7 @@ def counted_approval(pr: PR, found: list, can_write) -> tuple:
         elif at is None or at >= merged_at:
             problem = f"not written before the merge ({a.at or '?'})"
         elif withdrawn:
-            problem = f"withdrawn by the review that requests changes {withdrawn[-1].url}"
+            problem = f"withdrawn by its author's later review {withdrawn[-1].url} ({withdrawn[-1].state})"
         elif not can_write(pr, a.login):
             problem = f"`{a.login}` has no write access"
         else:

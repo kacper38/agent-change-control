@@ -3804,7 +3804,6 @@ _COMMENT_SAYS = "posts a comment a line of which starts `/approve`"
 _UNREAD_SAYS = "posts a comment whose body the guard cannot read as plain text, on a line that names `/approve`"
 _STDIN_SAYS = "takes its body from standard input on a line that names `/approve`"
 _STDIN_REVIEW_SAYS = "takes its body or a field from standard input on a line that names approve"  # round 6
-_EXPANSION_RE = re.compile(r"\$[^']")  # round 6: a `$` that opens no `$'…'`: bash expands it at run time
 _ANSI_C_RE = re.compile(r"\\(x[0-9a-fA-F]{1,2}|u[0-9a-fA-F]{1,4}|U[0-9a-fA-F]{1,8}|[0-7]{1,3}|c.|.)", re.DOTALL)
 _ANSI_C = dict(zip("ntrabeEfv\\'\"?", "\n\t\r\a\b\x1b\x1b\f\v\\'\"?"))
 
@@ -3833,37 +3832,47 @@ def _ansi_c(word: str) -> Optional[str]:
     return None if "\0" in text else text  # round 6: bash ends the string at a NUL, where the reader cannot see
 
 
+_BUILT = "$`{*?["  # round 8: a body word holding one of these may be text the shell builds
+_WORD_START = " \t\n;&|()<>"
+
+
 @functools.lru_cache(maxsize=8)
-def _quoted_words(line: str) -> tuple:
-    """(the words the line single-quotes whole, the words every other token gives); both empty when it cannot split."""
-    lex = shlex.shlex(line, posix=False)
-    lex.whitespace_split, lex.commenters = True, ""
-    try:
-        tokens = list(lex)
-        whole = {t for t in tokens if len(t) > 1 and t[0] == t[-1] == "'"}
-        other = tuple(w for t in tokens if t not in whole for w in shlex.split(t))
-    except ValueError:
-        return frozenset(), ()
-    return frozenset(t[1:-1] for t in whole), other
-
-
-def _single_quoted(word: str, line: str) -> bool:
-    """The line single-quotes the word whole and no other token's word holds it: there `$(` or a backtick is text.
-    Round 7: held anywhere, not only whole, since the reader takes a body from `--body=…`, `-b…` or `body=…` and a
-    token keeps the operator after it (`--body="$X";`)."""
-    single, other = _quoted_words(line)
-    return word in single and not any(word in w for w in other)
+def _expands(line: str) -> bool:
+    """Round 8: True when the shell may build text on the line at run time, read by its quotes as bash and zsh read
+    them: a `$` that opens no `$'…'`, or a backtick, outside single quotes and `$'…'`; a brace or a glob character
+    outside any quotes. A backslash takes the next character outside single quotes. The reader is no parser, so a
+    here-document, a comment and an open quote count too."""
+    if "<<" in line.replace("<<<", ""):
+        return True
+    quote, i = "", 0
+    while i < len(line):
+        c = line[i]
+        if quote == "'":
+            quote = "" if c == "'" else quote
+        elif c == "\\":
+            i += 1
+        elif quote == "$'":
+            quote = "" if c == "'" else quote
+        elif quote == '"':
+            if c in "$`":
+                return True
+            quote = "" if c == '"' else quote
+        elif c == "$" and line[i + 1 : i + 2] == "'":
+            quote, i = "$'", i + 1
+        elif c in _BUILT or (c == "#" and (i == 0 or line[i - 1] in _WORD_START)):
+            return True
+        elif c in "'\"":
+            quote = c
+        i += 1
+    return quote != ""
 
 
 def _word_approves(word: str, line: str) -> Optional[str]:
-    """What a shell body word says when the tracker could count it: plain text (single-quoted whole, or no `$` and
-    no backtick) or `$'…'` decoded (round 4) with a line that starts `/approve`. Round 6: a body bash builds at run
-    time (any other `$` on the line, a backtick, a NUL) is no plain text, and names approve when the word or the
-    line does."""
-    if _single_quoted(word, line) or not ("$" in word or "`" in word):
-        text: Optional[str] = word
-    else:
-        text = _ansi_c(word) if "`" not in word and not _EXPANSION_RE.search(line) else None
+    """What a shell body word says when the tracker could count it: as text, with `$'…'` decoded as bash decodes it
+    (round 4), a line that starts `/approve`. Round 8: a word that holds a `$`, a backtick, a brace or a glob
+    character is text only when nothing on the line expands (`_expands`); otherwise it is unread (rounds 6 to 8:
+    a variable, `$(`, pieces, a brace), and names approve when the word or the line does."""
+    text = (None if _expands(line) else _ansi_c(word)) if any(c in word for c in _BUILT) else word
     if text is None:
         return _UNREAD_SAYS if "approve" in word.lower() or "/approve" in line.lower() else None
     return _COMMENT_SAYS if _approves(text) else None

@@ -554,6 +554,15 @@ R1-new | deny | protected-branch | git switch --orphan main | --orphan main
 R1-new | deny | protected-branch | git switch --or=main | --or=main
 R1-new | deny | protected-branch | git checkout --orphan main | --orphan main
 R4-kept | silent | - | git switch --orphan feat/y | -
+# round 8 (#109): the line is read by its quotes (single, double, $'...'), so a body bash builds from pieces is
+# unread whatever copy the line single-quotes; a here-document or a comment keeps the line unread
+A2-new | deny | tracker-guard | read X <<< "/approve 0123456789abcdef0123456789abcdef01234567"; gh pr comment 5 --body " ""$X"; echo ' $X' | cannot read as plain text
+A2-new | deny | tracker-guard | read X <<< "/approve 0123456789abcdef0123456789abcdef01234567"; gh pr comment 5 --body "$X"" "; echo '$X ' | cannot read as plain text
+A2-new | deny | tracker-guard | read X <<< "/approve 0123456789abcdef0123456789abcdef01234567"; gh api repos/o/r/pulls/5/comments -f body=" ""$X" -f commit_id=abc; echo ' $X' | cannot read as plain text
+A2-new | deny | tracker-guard | "read X <<< \"/approve 0123456789abcdef0123456789abcdef01234567\" # it's\ngh pr comment 5 --body=\"$X\"" | cannot read as plain text
+A2-new | deny | tracker-guard | "cat <<'EOF'\nit's\nEOF\nread X <<< \"/approve 0123456789abcdef0123456789abcdef01234567\"; gh pr comment 5 --body=\"$X\"" | cannot read as plain text
+A5-kept | silent | - | gh pr comment 5 --body "cost \$5, owner to /approve later" | -
+A5-kept | silent | - | gh pr comment 5 --body 'see #12, `x`; owner to /approve later' | -
 """  # noqa: E501 (a row holds its command and reason as written)
 
 # id | expected | rule | kind (write, edit, read, call) | the path in the work clone, or the tool's op | the tool's

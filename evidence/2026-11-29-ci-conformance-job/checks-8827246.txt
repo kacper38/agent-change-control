@@ -1,0 +1,26 @@
+checks.sh sha256 5f2df5c8967d41e3223fc502db5a70715f89ba89842d808071d141d9251f9ff9
+head 88272462f7b379373cc00972bda91af494b5bf9a (test(workflows): read ci's own step, matrix include/exclude and exits)
+clean: yes
+uname Darwin arm64
+
+== ruff (Python 3.13)
+ruff 0.17.3
+All checks passed!
+
+== actionlint
+1.7.12
+no finding
+
+== Python 3.9: 3.9.6 pytest 8.4.2
+collected, one full run:           10254 tests collected in 1.55s
+collected, test (--ignore=tools/guard/tests/conformance): 10220 tests collected in 1.54s
+collected, conformance (tools/guard/tests/conformance):   34 tests collected in 0.02s
+run, test job's call:        10210 passed, 10 skipped in 259.21s (0:04:19)
+run, conformance job's call: 34 passed in 140.36s (0:02:20)
+
+== Python 3.13: 3.13.13 pytest 9.2.0
+collected, one full run:           10254 tests collected in 1.14s
+collected, test (--ignore=tools/guard/tests/conformance): 10220 tests collected in 1.13s
+collected, conformance (tools/guard/tests/conformance):   34 tests collected in 0.02s
+run, test job's call:        10210 passed, 10 skipped in 207.38s (0:03:27)
+run, conformance job's call: 34 passed in 92.66s (0:01:32)

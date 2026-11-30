@@ -332,7 +332,8 @@ variables (`KZ_TRACKER_REPO`, `KZ_TRACKER_AREA`, `KZ_TRACKER_ADO_MODE`,
   a protected branch by `git branch -f|-m|-M`, the new name of `git branch
   -c|-C`, `git checkout -B`, `git switch -C`, a fetch or pull refspec or
   `--refmap` or `git update-ref --stdin`, its creation (`git branch main X`,
-  `checkout -b`, `switch -c` or a prefix of `--create`, `worktree add -b`),
+  `checkout -b`, `switch -c` or a prefix of `--create`, `--orphan`,
+  `worktree add -b`),
   and a fetch into
   `refs/remotes/`. Plumbing that
   takes the identity from its input (`git commit-tree` with an override,

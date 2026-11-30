@@ -86,7 +86,7 @@ owner's approval: a comment whose whole text is `/approve <40-hex SHA>`
 naming that head, never edited, or an approving review of that commit; by a
 login that is no bot and can write to the repository; written before the
 merge; and not withdrawn, that is, its author wrote no review that requests
-changes after it and before the merge. The done mark names the approver, the form, the head and the bot that
+changes, and none that is now dismissed, after it and before the merge. The done mark names the approver, the form, the head and the bot that
 merged. Any other bot merge is refused, and so is every bot merge on Azure
 DevOps. `whoami` asks GraphQL `viewer.login` when `/user` is refused, which
 an installation token gets.

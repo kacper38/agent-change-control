@@ -1,0 +1,135 @@
+The owner's answers after the merge of the Phase 3 plan, 2026-11-29: what an install ships in the shadow
+period, the work machine, and the network during a build
+
+What this is: four rows of the session's transcript, copied word for word by owner-answers-export.py, which lies
+beside this file. Row 1 is the session's message that put three decisions to the owner, row 2 his reply, row 3 the
+session's message that explained the second and the third again, row 4 his reply. Rows of the transcript between
+them (a note on another session, a status line) are not copied. The transcript stays on the owner's machine and is
+not in this repository; its file name and the four rows are named at the end, so the owner can run the script on it
+again. Times are UTC, as the transcript records them.
+
+What is left out: one clause of the owner's first reply, about his workplace, and the session's quotation of that
+clause in row 3. He asked for it in row 4 ("clause out"). Each place is marked in the text with the number of
+characters left out. The digests at the end are of the whole rows as the transcript holds them, so the owner can
+check them and a reader of this repository cannot.
+
+What this is not: the owner's own hand. He typed his replies in the session; this file is the session's copy of
+what the harness recorded. How the session reads his answers is in DECISIONS.md, in the block of 2026-11-27, and
+where that block says "the session's reading" it is not his word.
+
+===== 1. the session, 2026-11-29T20:07:59.342Z =====
+
+Nothing in your list is due today. There are three decisions (the third you did not list) and four acts; only the worktree removal can be done now.
+
+## Decide
+
+**1. What a kit install ships during the shadow period.** Needed before I file the item for step 3.7, which comes after steps 3.2b to 3.6d.
+
+From step 3.7 the hooks call a small launcher that runs both guards and denies every call when the Rust program is missing. The plan adds the launcher and `tools/rs` to `kit.manifest` only in step 3.9, at least 28 days later. `.github/hooks/guard.json` is a managed file, so an install from main in between would overwrite a target's hook with one that calls a launcher the target does not have.
+
+- **A (my recommendation): installs ship the Python guard alone until 3.9.** The work repo sees no change and needs no Rust. The shadow evidence comes from this repo's host and boxes, which is what the switch conditions count. The cost is that step 3.7 carries a kit copy of the two hook files and a test for it.
+- **B: installs ship the launcher and `tools/rs` from 3.7.** Every target must then build the Rust program or every tool call is denied. This only works if your answer to decision 2 is yes.
+- **C: no installs from main between 3.7 and 3.9.** `install.sh` refuses, and targets stay on the last version before the shadow. This is the cheapest, but the work repo gets no kit updates for those weeks.
+
+**2. Section 7, line 14: can the work machine build the Rust guard?** This gates step 3.9 only. Until you answer, the default holds: the Python guard is not deleted.
+
+Check three things on the work machine:
+- Is it macOS, Linux or Windows?
+- Are you allowed to install `rustup` and one pinned toolchain (1.100.0) there?
+- On Windows only: can you get the C++ build tools the compiler links with (normally needs admin rights), and is `sh` there (Git Bash)?
+
+If yes, step 3.9 deletes the Python guard. If no, the Python guard stays in the kit for that machine and every rule change is made twice from then on.
+
+**3. Network off for the build.** I recorded that no step builds a real network switch; that is my reading, not your word. "no" keeps it; "yes" and I file a backlog item.
+
+## Do
+
+**4. The PR for #118.** It does not exist yet, so there is nothing to merge.
+- Say "build 118" in a fresh session.
+- The session builds and reviews it, then prints one `gh pr merge <number> --merge --match-head-commit <sha>` line.
+- You read the diff of `.github/workflows/ci.yml` and paste that line.
+- I would do #118 before step 3.2b: both change `ci.yml`, and #118 shortens the test jobs for every later PR.
+
+**5. `owner done`.** Due at delivery, when all Phase 3 PRs are merged and both shadow periods are clean. Then, in your own terminal and not through this session:
+
+```
+python3 tools/tracker/tracker.py owner done 114 116 119 <the later item numbers> --accept-all
+```
+
+It lists every item and asks you to type `accept <count>`.
+- **#114:** by delivery its first criterion is met, so `--accept-all` covers it. A waiver is only needed if you close #114 earlier, and `--waive` cannot be combined with `--accept-all`.
+- **Closing early:** you can run the same line for `116 119` today if you want; it checks everything first and changes nothing if a check fails.
+
+**6. Your line on PR #115: skip it.** I withdraw that offer. My session posts as `kacper38` too, so a comment from that account does not show it was you. The record is the dialog file with the transcript rows and their digests.
+
+**7. The two worktrees.** Reply "remove both" and I run these, or paste them yourself:
+
+```
+git worktree remove .claude/worktrees/phase3-plan
+git worktree remove --force .claude/worktrees/rust-toolchain
+git branch -d docs/plan-phase-3 feat/rust-toolchain
+git push origin --delete docs/plan-phase-3 feat/rust-toolchain
+```
+
+- Both branches are merged into main.
+- `--force` is needed because `rust-toolchain` holds one untracked `result.json` (1.3 kB, the worker's result file).
+- That worktree is 265 MB, of which 221 MB is build output.
+- The ten review receipts stored with the worktrees go too; I checked that each is also a comment on PR #115 or #120.
+- The last line deletes the remote branches and is optional.
+
+## One change since my last message
+Session `agent-change-control-c8` reports that you revoked the box's GitHub token at about 20:06 UTC; I have not checked this myself. If so, no box with GitHub access can start until #110 is merged. Steps 3.3 to 3.6d (planned for boxes) and the box checks of step 3.2c then wait for #110 or run on the host.
+
+A reply like "1A, 2 later, 3 no, remove both" is enough.
+
+===== 2. the owner, 2026-11-29T20:12:05.637Z =====
+
+hmm, we can do A , then 2. my work machine is windows, but I can have linux container on it,  I am allowed to install rust, or C++[36 characters left out at the owner's word]. 3. I dont understand. 4.  7 . remove both, 5 ? on what, 6. ?
+
+===== 3. the session, 2026-11-29T20:15:32.324Z =====
+
+Both worktrees and their two local branches are removed. The two remote branches on GitHub are left; they are merged and harmless.
+
+**1. A is taken.** Until step 3.9, an install of the kit ships the Python guard alone, so the work repo sees no change.
+
+**2. Your answer means yes, the work machine can build the Rust guard.** One thing follows from Windows: the launcher and the build script are `sh` scripts, so there are two ways to run them at work.
+- **a. Sessions at work run inside the Linux container (my recommendation).** The build is then the same as in the box, and nothing new has to be built. Backlog item #79 is that container; I have not tried it yet.
+- **b. Sessions run on Windows itself.** That needs a Windows form of the launcher and a proven Windows build, which the plan does not contain.
+
+This only matters for step 3.9, so "later" is a fine answer.
+
+**3. The network question, again in plain words.** When the Rust guard is built, two kinds of code run on your Mac: cargo (the build tool), and small programs that come inside four of the vendored libraries, plus the tests.
+- **What the plan promised:** the build runs with the internet cut off.
+- **What I built:** cargo is told to download nothing. The small programs and the tests could still open an internet connection if their code did; nothing blocks them.
+- **Why I think that is enough:** that code is committed in the repo, pinned by checksums and reviewed, so it cannot change unnoticed.
+- **What a real cut-off costs:** every build runs in a container without network, for example, so each build is slower and needs Docker at every session start.
+
+Do you want the real cut-off? "No" keeps things as they are, which is what I recommend. "Yes" and I file an item to build it.
+
+**4. Nothing from you now.** When you want the CI item built, say "build 118" in a fresh session.
+
+**5. `owner done` is the tracker command that closes an item.** It is your sign-off that the work meets its acceptance criteria, which is why a session cannot run it for its own work. Three Phase 3 items wait for it today:
+- #114, the plan
+- #116, the conformance runner
+- #119, the Rust toolchain
+
+The plan has you do it once at the end of Phase 3 for all items in one line, so there is nothing to do now.
+
+**6. Nothing to do.** I had suggested you add a comment on PR #115 confirming your two answers. That would prove nothing, because my session posts under your GitHub account too, so I dropped the idea.
+
+## What I do next
+The plan requires your answers to be written into the repo word for word. I will do that in one pull request for 1, 2 and 3 together once you answer 3, so it costs one review round, not two.
+
+The repo is public, and your reply includes "[34 characters left out at the owner's word]". Tell me if that clause should stay out.
+
+A reply like "2a, 3 no, clause out" is enough.
+
+===== 4. the owner, 2026-11-29T20:20:10.890Z =====
+
+2a, 3 real cutoff all things to download must be somehow accpeted by me personally, later we can have a vetting mechanism for packages from net, clause out
+
+Copied from: c013715d-6115-41c2-9bb6-3fe245cfab1c.jsonl (the file is named by the session's id)
+  row 1 (the session): uuid 21c721bc-5722-472e-bcc1-876f7bf2dbec, sha256 of its line without the newline a70aaf7d39d50a8fec8485b8face5dfcfec2767d8714f94fe636aeeab0a1ee07
+  row 2 (the owner): uuid a387f6b3-04c8-48e3-8f07-0c33696b19be, sha256 of its line without the newline 730863fe8f92ad6833e9aaea54509932caf677edc1be018fb851aa9edb18c6df
+  row 3 (the session): uuid 20bffe2d-2919-4cea-bb72-1d0a03bc8d72, sha256 of its line without the newline 2923b8d9496fa579a44551523fff469152eebae1b9c4f6ae89ff4b7f60ae7c54
+  row 4 (the owner): uuid c03a4dfc-921e-4c7a-a909-6be146e1d3ad, sha256 of its line without the newline a62e5f6da2bcd9edb222ea8fbdcda22abefc050d535dfa5471b7c17f38d6e73a

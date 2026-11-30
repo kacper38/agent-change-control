@@ -2247,18 +2247,19 @@ PLUMBING_MSG = ("git-guard: {what}: plumbing that takes the commit's author and 
 _IDENTITY_KEY_RE = re.compile(r"^(user|author|committer)\.(name|email)$", re.IGNORECASE)
 # round 3: core.askPass, core.sshCommand and http.[<url>.]extraHeader give git another credential, as
 # credential.* and GIT_ASKPASS do
-_SOURCE_KEY_RE = re.compile(r"^(credential\..+|core\.askpass|core\.sshcommand|http\.(.+\.)?extraheader)$",
-                            re.IGNORECASE)
+# round 4: http's cookie file and client certificate too, for one call and stored
+_SOURCE_KEY_RE = re.compile(r"^(credential\..+|core\.askpass|core\.sshcommand"
+                            r"|http\.(.+\.)?(extraheader|cookiefile|sslcert|sslkey))$", re.IGNORECASE)
 _CLONE_KEY_RE = re.compile(r"^(user\..+|author\..+|committer\..+|commit\.gpgsign|credential\..+|include\.path"
-                           r"|includeif\..+\.path|core\.askpass|core\.sshcommand|http\.(.+\.)?extraheader)$",
-                           re.IGNORECASE)
-# round 4: for one call an include or http's cookie file or client certificate is another source; a section
-# dropped or renamed is compared by its part before the first dot
-_CALL_SOURCE_KEY_RE = re.compile(r"^(include\.path|includeif\..+\.path|http\.(.+\.)?(cookiefile|sslcert|sslkey))$",
-                                 re.IGNORECASE)
+                           r"|includeif\..+\.path|core\.askpass|core\.sshcommand"
+                           r"|http\.(.+\.)?(extraheader|cookiefile|sslcert|sslkey))$", re.IGNORECASE)
+# round 4: for one call an include is another source; a section dropped or renamed is compared by its part before
+# the first dot
+_CALL_SOURCE_KEY_RE = re.compile(r"^(include\.path|includeif\..+\.path)$", re.IGNORECASE)
 _CLONE_SECTIONS = frozenset({"user", "author", "committer", "credential", "include", "includeif", "core", "http"})
 _SSH_VARS = ("SSH_AUTH_SOCK", "SSH_ASKPASS")  # the ssh agent or askpass of the call: another credential
-_USERINFO_URL_RE = re.compile(r"^[a-z][a-z0-9+.-]*://[^/@\s]+@", re.IGNORECASE)
+# a URL with user information; over ssh a login name alone (`ssh://git@host`) is no credential, a password is
+_USERINFO_URL_RE = re.compile(r"^(?!(git\+)?ssh(\+git)?://[^/@:\s]+@)[a-z][a-z0-9+.-]*://[^/@\s]+@", re.IGNORECASE)
 _IDENTITY_SUBS = frozenset("commit merge revert tag cherry-pick rebase am pull push stash notes".split())
 _IDENTITY_VARS = frozenset({"GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL"})
 # the session's token on git's side: where git takes its credentials and configuration from, for any git call

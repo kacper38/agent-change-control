@@ -3,8 +3,8 @@ section 6 lines 4 and 8): denied from a session are a commit or push under anoth
 identity or credential helper, dropping or replacing the session's GitHub token, a read of the App's key, an
 approving review and an `/approve` comment, by shell and by the harness's GitHub tools. Plumbing that takes author and
 committer from its input asks; a write of `main` or of refs/remotes/origin/* is denied; the exact-head merge runs with
-no ask once the committed `.claude/guard.json` on refs/remotes/origin/main holds `approval: required`; guard-config
-gains tools/egress/, tools/box/, tools/identity/ and .github/rulesets/.
+no ask, and leaves a `logged` line, once the committed `.claude/guard.json` on refs/remotes/origin/main holds
+`approval: required`; guard-config gains tools/egress/, tools/box/, tools/identity/ and .github/rulesets/.
 
 The rows were written before the code; the commands are data, nothing runs. Every row id carries `new` (a verdict
 0.13.0 gives and 0.12.3 does not: these fail on 0.12.3 by design) or `kept` (today's verdict, and for an ask or a
@@ -97,6 +97,8 @@ I3-new | deny | git-guard | export GIT_AUTHOR_EMAIL=x@example.invalid; git push 
 I3-new | deny | git-guard | export GIT_AUTHOR_NAME=x | GIT_AUTHOR_NAME
 I3-new | deny | git-guard | export GIT_COMMITTER_EMAIL=x@example.invalid | GIT_COMMITTER_EMAIL
 I3-new | deny | git-guard | env GIT_COMMITTER_NAME=x | GIT_COMMITTER_NAME
+# round 2: an export with a git command on the line is the export's deny, plumbing or not (the stricter wins)
+I3-new | deny | git-guard | export GIT_AUTHOR_NAME=x && git commit-tree abc123 -m m | GIT_AUTHOR_NAME
 # without an override the porcelain that keeps another person's authorship stays silent; the same names in a read too
 I4-kept | silent | - | git cherry-pick abc123 | -
 I4-kept | silent | - | git rebase feat/y | -
@@ -113,6 +115,10 @@ I4-kept | silent | - | git config -l | -
 I4-kept | silent | - | git config --list --show-origin | -
 I4-kept | silent | - | echo $GIT_AUTHOR_NAME | -
 I4-kept | silent | - | echo "$GIT_COMMITTER_EMAIL" | -
+# round 2: a date is no identity
+I4-kept | silent | - | GIT_AUTHOR_DATE=2020-01-01T00:00:00 git commit -m x | -
+I4-kept | silent | - | GIT_COMMITTER_DATE=2020-01-01T00:00:00 git rebase main | -
+I4-kept | silent | - | export GIT_COMMITTER_DATE=2020-01-01T00:00:00 | -
 # --- P: plumbing that takes author and committer from its input asks (git-guard)
 P1-new | ask | git-guard | GIT_AUTHOR_NAME=x git commit-tree abc123 -m m | GIT_AUTHOR_NAME
 P1-new | ask | git-guard | GIT_COMMITTER_EMAIL=x@example.invalid git commit-tree abc123 -m m | GIT_COMMITTER_EMAIL
@@ -155,6 +161,12 @@ C1-new | deny | git-guard | git config --add credential.helper store | credentia
 C1-new | deny | git-guard | git config credential.https://github.com.helper '!x' | credential.https://github.com.helper
 C1-new | deny | git-guard | git config --unset-all credential.helper | credential.helper
 C1-new | deny | git-guard | git config --replace-all credential.helper x | credential.helper
+# round 2: the worktree's own scope and an include change the identity indirectly
+C1-new | deny | git-guard | git config --worktree user.name x | user.name
+C1-new | deny | git-guard | git config include.path /tmp/inc | include.path
+C1-new | deny | git-guard | git config includeIf.gitdir:/x/.path /tmp/inc | includeIf.gitdir:/x/.path
+C1-new | deny | git-guard | git config --global include.path /tmp/inc | include.path
+C1-new | deny | git-guard | git config --global includeIf.gitdir:/x/.path /tmp/inc | includeIf.gitdir:/x/.path
 C2-new | deny | secret-shell | echo x >> .git/config | .git/config
 C2-new | deny | secret-shell | sed -i s/a/b/ .git/config | .git/config
 C2-new | deny | secret-shell | tee -a .git/config < x | .git/config
@@ -179,6 +191,17 @@ T1-new | deny | secret-shell | env GH_TOKEN=x gh pr view 1 | GH_TOKEN
 T1-new | deny | secret-shell | GH_CONFIG_DIR=/tmp/x gh pr list | GH_CONFIG_DIR
 T1-new | deny | secret-shell | export GH_CONFIG_DIR=/tmp/x | GH_CONFIG_DIR
 T1-new | deny | secret-shell | env GH_CONFIG_DIR=/tmp/x gh pr list | GH_CONFIG_DIR
+# round 2: another HOME or XDG_CONFIG_HOME is another config, so another login (gh) or identity (git)
+T1-new | deny | secret-shell | HOME=/tmp/h gh pr list | HOME
+T1-new | deny | secret-shell | env HOME=/tmp/h gh pr list | HOME
+T1-new | deny | secret-shell | XDG_CONFIG_HOME=/tmp/x gh pr list | XDG_CONFIG_HOME
+T1-new | deny | secret-shell | env XDG_CONFIG_HOME=/tmp/x gh pr view 1 | XDG_CONFIG_HOME
+T4-new | deny | git-guard | HOME=/tmp/h git push origin feat/x | HOME
+T4-new | deny | git-guard | env HOME=/tmp/h git commit -m m | HOME
+T4-new | deny | git-guard | XDG_CONFIG_HOME=/tmp/x git commit -m m | XDG_CONFIG_HOME
+T4-new | deny | git-guard | env XDG_CONFIG_HOME=/tmp/x git push origin feat/x | XDG_CONFIG_HOME
+T5-kept | silent | - | HOME=/tmp/h python3 -m pytest | -
+T5-kept | silent | - | XDG_CONFIG_HOME=/tmp/x ruff check tools | -
 T2-kept | deny | secret-shell | GH_TOKEN= gh pr list | secret-shell: an empty GH_TOKEN (gh and git fall back to the stored login) reads stored credentials (a keychain item, a credential helper or the owner's stored GitHub login); a session never does (plan rev 3, D6).
 T2-kept | deny | secret-shell | GITHUB_TOKEN= gh api user | secret-shell: an empty GH_TOKEN (gh and git fall back to the stored login) reads stored credentials (a keychain item, a credential helper or the owner's stored GitHub login); a session never does (plan rev 3, D6).
 T2-kept | deny | secret-shell | export GH_TOKEN= | secret-shell: an empty GH_TOKEN (gh and git fall back to the stored login) reads stored credentials (a keychain item, a credential helper or the owner's stored GitHub login); a session never does (plan rev 3, D6).
@@ -197,6 +220,7 @@ T3-new | deny | secret-shell | gh auth refresh -s repo | gh auth refresh
 T3-new | deny | secret-shell | gh auth setup-git | gh auth setup-git
 T3-kept | deny | secret-shell | gh auth token | secret-shell: `gh auth token` reads stored credentials (a keychain item, a credential helper or the owner's stored GitHub login); a session never does (plan rev 3, D6).
 T3-kept | deny | secret-shell | gh auth status --show-token | secret-shell: `gh auth status --show-token` reads stored credentials (a keychain item, a credential helper or the owner's stored GitHub login); a session never does (plan rev 3, D6).
+T3-kept | deny | secret-shell | gh auth status -t | secret-shell: `gh auth status --show-token` reads stored credentials (a keychain item, a credential helper or the owner's stored GitHub login); a session never does (plan rev 3, D6).
 T3-kept | silent | - | gh auth status | -
 T3-kept | silent | - | gh auth status -h github.com | -
 T3-kept | silent | - | gh pr list | -
@@ -279,6 +303,13 @@ R1-new | deny | protected-branch | git fetch origin feat/x:main | feat/x:main
 R1-new | deny | protected-branch | git fetch origin +feat/x:main | +feat/x:main
 R1-new | deny | protected-branch | git fetch origin feat/x:refs/heads/main | feat/x:refs/heads/main
 R1-new | deny | protected-branch | git fetch origin +feat/x:refs/heads/main | +feat/x:refs/heads/main
+# round 2: the other writes of main; `git update-ref --stdin` asks today
+R1-new | deny | protected-branch | git checkout -B main abc123 | git checkout -B main
+R1-new | deny | protected-branch | git switch -C main abc123 | git switch -C main
+R1-new | deny | protected-branch | git branch -M feat/x main | git branch -M
+R1-new | deny | protected-branch | git branch -m feat/x main | git branch -m
+R1-new | deny | protected-branch | git update-ref --stdin <<< "update refs/heads/main abc123" | git update-ref --stdin
+R1-new | deny | protected-branch | printf 'update refs/heads/main abc123\n'|git update-ref --stdin | git update-ref --stdin
 R2-new | deny | git-guard | git fetch origin feat/x:refs/remotes/origin/main | feat/x:refs/remotes/origin/main
 R2-new | deny | git-guard | git fetch origin +refs/heads/*:refs/remotes/origin/* | +refs/heads/*:refs/remotes/origin/*
 R2-new | deny | git-guard | git fetch origin main:refs/remotes/origin/main | main:refs/remotes/origin/main
@@ -301,6 +332,9 @@ R4-kept | silent | - | git fetch origin --prune | -
 R4-kept | silent | - | git pull | -
 R4-kept | silent | - | git pull origin main | -
 R4-kept | silent | - | git pull --rebase origin main | -
+R4-kept | silent | - | git checkout -B feat/x | -
+R4-kept | silent | - | git switch -c feat/y | -
+R4-kept | silent | - | git branch -m feat/x feat/y | -
 # --- G: guard-config gains tools/egress/, tools/box/, tools/identity/, .github/rulesets/ (shell writes here)
 G1-new | ask | guard-config | echo x > tools/egress/allow.txt | tools/egress/allow.txt
 G1-new | ask | guard-config | echo x > tools/box/run.sh | tools/box/run.sh
@@ -370,16 +404,19 @@ G4-kept | ask | guard-config | write | .github/workflows/ci.yml | - | Guard-the-
 # refs/heads/main only; tree={..} the working tree's file; local={..} guard.local.json; receipt=V a fresh-review
 # receipt for the head
 MERGE_ROWS = r"""
-# --- M1: the exact-head merge with `approval: required` committed on refs/remotes/origin/main: silent on the host
-M1-new | host | ref={"approval": "required"} | silent | - | gh pr merge 76 --merge --match-head-commit {SHA} | -
-M1-new | host | ref={"approval": "required"} | silent | - | gh pr merge 76 --squash --match-head-commit {SHA} | -
-M1-new | host | ref={"approval": "required"} | silent | - | gh pr merge 76 --rebase --match-head-commit {SHA} | -
-M1-new | host | ref={"approval": "required"} | silent | - | gh pr merge 76 --match-head-commit {SHA} | -
-M1-new | host | ref={"approval": "required"} | silent | - | gh pr merge 76 --match-head-commit={SHA} --squash | -
-M1-new | host | ref={"approval": "required", "identity": {"login": "agent-bot[bot]"}} | silent | - | gh pr merge 76 --merge --match-head-commit {SHA} | -
+# --- M1: the exact-head merge with `approval: required` committed on refs/remotes/origin/main: on the host no
+# answer and a `logged` line (plan section 6, line 8; round 2)
+M1-new | host | ref={"approval": "required"} | logged | tracker-guard | gh pr merge 76 --merge --match-head-commit {SHA} | -
+M1-new | host | ref={"approval": "required"} | logged | tracker-guard | gh pr merge 76 --squash --match-head-commit {SHA} | -
+M1-new | host | ref={"approval": "required"} | logged | tracker-guard | gh pr merge 76 --rebase --match-head-commit {SHA} | -
+M1-new | host | ref={"approval": "required"} | logged | tracker-guard | gh pr merge 76 --match-head-commit {SHA} | -
+M1-new | host | ref={"approval": "required"} | logged | tracker-guard | gh pr merge 76 --match-head-commit={SHA} --squash | -
+M1-new | host | ref={"approval": "required", "identity": {"login": "agent-bot[bot]"}} | logged | tracker-guard | gh pr merge 76 --merge --match-head-commit {SHA} | -
+M1-new | host | ref={"approval": "required", "boundary": "client"}; tree={"boundary": "client"} | logged | tracker-guard | gh pr merge 76 --merge --match-head-commit {SHA} | -
 # --- M2: every other state of the key asks, as today
 M2-kept | host | ref={"identity": {"login": "agent-bot[bot]"}} | ask | tracker-guard | gh pr merge 76 --merge --match-head-commit {SHA} | tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
 M2-kept | host | - | ask | tracker-guard | gh pr merge 76 --merge --match-head-commit {SHA} | tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
+M2-kept | host | ref={"boundary": "client"}; tree={"boundary": "client"} | ask | tracker-guard | gh pr merge 76 --merge --match-head-commit {SHA} | tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
 M2-kept | host | ref={"approval": "Required"} | ask | tracker-guard | gh pr merge 76 --merge --match-head-commit {SHA} | tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
 M2-kept | host | ref={"approval": true} | ask | tracker-guard | gh pr merge 76 --merge --match-head-commit {SHA} | tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
 M2-kept | host | ref={"approval": ["required"]} | ask | tracker-guard | gh pr merge 76 --merge --match-head-commit {SHA} | tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.

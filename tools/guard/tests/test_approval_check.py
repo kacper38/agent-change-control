@@ -62,7 +62,7 @@ def test_agent_work_by_opener_author_or_committer(ac, kw, opener):
 
 
 def test_no_agent_work(ac):
-    assert ac.agent_work(pr(), [commit(), commit(author_login=None, committer_login=None)], IDENT) is None
+    assert ac.agent_work(pr(commits=2), [commit(), commit(author_login=None, committer_login=None)], IDENT) is None
 
 
 @pytest.mark.parametrize("listed, count", [(1, 2), (250, 250), (250, 300)])

@@ -543,6 +543,17 @@ R1-new | deny | protected-branch | git switch --cr main | --cr main
 R1-new | deny | protected-branch | git switch --crea=main | --crea=main
 R1-new | deny | protected-branch | git switch --force-cr main abc123 | --force-cr main
 R4-kept | silent | - | git switch --cr feat/y | -
+# round 7 (#109): a single-quoted copy of the body elsewhere on the line makes no plain text of a body the reader
+# takes from `--body=…`, `-b…` or `body=…`; a decoded `$'…'` body that only mentions /approve is read as text;
+# `--orphan` creates the branch it names
+A2-new | deny | tracker-guard | read X <<< "/approve 0123456789abcdef0123456789abcdef01234567"; gh pr comment 5 --body="$X"; echo '$X' | cannot read as plain text
+A2-new | deny | tracker-guard | read X <<< "/approve 0123456789abcdef0123456789abcdef01234567"; gh pr comment 5 -b"$X"; echo '$X' | cannot read as plain text
+A2-new | deny | tracker-guard | read X <<< "/approve 0123456789abcdef0123456789abcdef01234567"; gh api repos/o/r/pulls/5/comments -f body="$X" -f commit_id=abc; echo '$X' | cannot read as plain text
+A5-kept | silent | - | gh pr comment 5 --body $'see /approve later' | -
+R1-new | deny | protected-branch | git switch --orphan main | --orphan main
+R1-new | deny | protected-branch | git switch --or=main | --or=main
+R1-new | deny | protected-branch | git checkout --orphan main | --orphan main
+R4-kept | silent | - | git switch --orphan feat/y | -
 """  # noqa: E501 (a row holds its command and reason as written)
 
 # id | expected | rule | kind (write, edit, read, call) | the path in the work clone, or the tool's op | the tool's
@@ -674,6 +685,11 @@ M7-kept | host | ref={"approval": "required"}; remote=upstream | ask | tracker-g
 M7-kept | host | ref={"approval": "required"}; remote=fork | ask | tracker-guard | gh pr merge 76 --merge --match-head-commit {SHA} | tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
 M7-kept | host | ref={"approval": "required"}; resolved=o/other | ask | tracker-guard | gh pr merge 76 --merge --match-head-commit {SHA} | tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
 M7-kept | host | ref={"approval": "required"}; ghrepo=o/other | ask | tracker-guard | gh pr merge 76 --merge --match-head-commit {SHA} | tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
+# round 7: a repository the command itself names is no exact-head merge form, so it asks with the key committed
+M3-kept | host | ref={"approval": "required"} | ask | tracker-guard | GH_REPO=o/other gh pr merge 76 --merge --match-head-commit {SHA} | tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
+M3-kept | host | ref={"approval": "required"} | ask | tracker-guard | gh pr merge 76 --merge --match-head-commit {SHA} -R o/other | tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
+M3-kept | host | ref={"approval": "required"} | ask | tracker-guard | gh pr merge 76 --merge --match-head-commit {SHA} --repo=o/other | tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
+M3-kept | host | ref={"approval": "required"} | ask | tracker-guard | GIT_DIR=/tmp/x/.git gh pr merge 76 --merge --match-head-commit {SHA} | tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
 """  # noqa: E501
 
 SHELL = _rows(ROWS, 5)

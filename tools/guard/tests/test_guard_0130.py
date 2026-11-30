@@ -523,6 +523,21 @@ T4-new | deny | git-guard | git push ssh://u:p@github.com/o/r.git feat/x | URL w
 T5-kept | silent | - | git clone ssh://git@github.com/o/r.git sub | -
 T5-kept | silent | - | git remote add up ssh://git@github.com/o/r.git | -
 T5-kept | silent | - | git fetch git+ssh://git@github.com/o/r.git | -
+# round 6 (#109): files that move where git reads refs (commondir, gitdir, a `.git` file); the global git
+# configuration in any case; a body bash builds at run time on a line that names /approve; an event from stdin
+R5-new | deny | secret-shell | echo /tmp/f/.git > .git/commondir | .git/commondir
+R5-new | deny | secret-shell | echo /tmp/f/.git > .git/worktrees/w/gitdir | .git/worktrees/w/gitdir
+R5-new | deny | secret-shell | printf 'gitdir: /tmp/f/.git' > sub/.git | sub/.git
+R4-kept | silent | - | cat .git/commondir | -
+C2-new | deny | secret-shell | echo x >> ~/.GitConfig | ~/.GitConfig
+C2-new | deny | secret-shell | echo x > $HOME/.GITCONFIG | $HOME/.GITCONFIG
+A2-new | deny | tracker-guard | gh pr comment 5 --body " $X/approve 0123456789abcdef0123456789abcdef01234567" | cannot read as plain text
+A2-new | deny | tracker-guard | X='/approve 0123456789abcdef0123456789abcdef01234567'; gh pr comment 5 --body "$X" | cannot read as plain text
+A2-new | deny | tracker-guard | gh pr comment 5 --body " "$'\0x'"/approve 0123456789abcdef0123456789abcdef01234567" | cannot read as plain text
+A2-new | deny | tracker-guard | gh pr comment 5 --body "see $URL, owner to /approve later" | cannot read as plain text
+A3-new | deny | tracker-guard | echo APPROVE|gh api repos/o/r/pulls/5/reviews -F event=@- -f commit_id=abc | standard input
+A5-kept | silent | - | gh pr comment 5 --body 'cost $5, owner to /approve later' | -
+A5-kept | silent | - | gh pr comment 5 --body "see $URL for the logs" | -
 """  # noqa: E501 (a row holds its command and reason as written)
 
 # id | expected | rule | kind (write, edit, read, call) | the path in the work clone, or the tool's op | the tool's
@@ -580,6 +595,8 @@ R5-new | deny | secret-write | write | .git/refs/heads/main | - | .git/refs/head
 R6-kept | silent | - | read | .git/refs/heads/main | - | -
 R6-kept | silent | - | write | src/refs/heads.py | - | -
 A5-kept | silent | - | call | add_comment_to_pending_review | {"owner": "o", "repo": "r", "pullNumber": 3, "path": "a.py", "body": "`x` fixed; the owner will /approve later", "subjectType": "LINE", "line": 1} | -
+R5-new | deny | secret-write | write | .git/commondir | - | .git/commondir
+R5-new | deny | secret-write | write | sub/.git | - | sub/.git
 """  # noqa: E501
 
 # id | profile | setup | expected (silent, ask, deny, logged) | rule | command ({SHA} a full head, {SHORT} 12 of it) |
@@ -640,6 +657,10 @@ M7-kept | host | ref={"approval": "required"}; project=none | ask | tracker-guar
 M7-kept | host | ref={"approval": "required"}; project={} | ask | tracker-guard | gh pr merge 76 --merge --match-head-commit {SHA} | tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
 M7-kept | host | ref={"approval": "required"}; project={"approval": "required"} | ask | tracker-guard | gh pr merge 76 --merge --match-head-commit {SHA} | tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
 M7-kept | host | nested={"approval": "required"} | ask | tracker-guard | gh pr merge 76 --merge --match-head-commit {SHA} | tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
+# round 6 (#109): the call's clone must be the project's (the same git common dir). `worktree=PATH`: a linked
+# worktree of the work clone at that path below it, where the call runs
+M1-new | host | ref={"approval": "required"}; worktree=.wt/x | logged | tracker-guard | gh pr merge 76 --merge --match-head-commit {SHA} | -
+M7-kept | host | ref={"approval": "required"}; nested={} | ask | tracker-guard | gh pr merge 76 --merge --match-head-commit {SHA} | tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
 """  # noqa: E501
 
 SHELL = _rows(ROWS, 5)
@@ -714,7 +735,7 @@ def _merge_setup(work, setup: str) -> tuple:
             items["head"] = item[len("head="):]
         else:
             key, _, value = item.partition("=")
-            items[key] = value if key in ("receipt", "cwd") or value == "none" else json.loads(value)
+            items[key] = value if key in ("receipt", "cwd", "worktree") or value == "none" else json.loads(value)
     if "noref" not in items:
         text = items.get("raw", json.dumps(dict(G.WORK_POLICY, **items.get("ref", {}))))
         BP._git(work, "update-ref", "refs/remotes/origin/main", _commit(work, text))
@@ -740,6 +761,9 @@ def _merge_setup(work, setup: str) -> tuple:
     if "cwd" in items:
         cwd = work / items["cwd"]
         cwd.mkdir(parents=True, exist_ok=True)
+    if "worktree" in items:  # round 6: a linked worktree of the work clone, inside it
+        cwd = work / items["worktree"]
+        BP._git(work, "worktree", "add", "-q", "--detach", str(cwd))
     return head, cwd, project
 
 

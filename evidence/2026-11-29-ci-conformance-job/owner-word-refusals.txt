@@ -1,0 +1,16 @@
+owner-word-refusals.sh sha256 606f21a27ae89f89da02b9e478368e5171baaf64eeb333a6ac092029d76c3bed
+owner-word-export.py sha256 b405d08707c5ca9c73178abbf4f7dcef13c372b1bd2c1932209517bd8124da50
+transcript c4339422-100a-40c3-b3f8-ab2e1acfcbc9.jsonl
+
+row 1179 (type=user userType=external isMeta=None isCompactSummary=None): exit 0
+Typed: 2026-11-30T14:32:45.519Z
+Text: fix reviews and then merge
+
+row 614 (type=user userType=external isMeta=True isCompactSummary=None): exit 1
+refused: row 614 is no message the owner typed
+
+row 1157 (type=user userType=external isMeta=None isCompactSummary=True): exit 1
+refused: row 1157 is no message the owner typed
+
+row 1 (type=last-prompt userType=None isMeta=None isCompactSummary=None): exit 1
+refused: row 1 is no message the owner typed

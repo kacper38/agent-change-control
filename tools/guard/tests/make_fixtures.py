@@ -213,9 +213,10 @@ CASES: dict = {
         *shell("deny", "GIT commit --no-verify -m x"),
         # guard 0.10.0 (D9): the refs the guard reads to judge a push
         *shell("deny", "git update-ref refs/remotes/origin/main abc123", "git replace abc123 def456"),
-        *shell("ask", "git remote set-url origin https://example.org/x.git",
-               "git fetch origin main:refs/remotes/origin/main"),
+        *shell("ask", "git remote set-url origin https://example.org/x.git"),
         *shell("allow", "git fetch origin main", "git remote -v", "git replace -l"),
+        # guard 0.13.0 (#109): a write of a remote-tracking ref; moved here from the asks, so no deny is renumbered
+        *shell("deny", "git fetch origin main:refs/remotes/origin/main"),
     ],
     "deploy-ask": [
         *shell(

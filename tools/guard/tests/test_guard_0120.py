@@ -238,6 +238,16 @@ test_guard_0100.TOOL_ROWS:66 | pre | ask | deny | #109: an approval is the owner
 test_guard_0100.TOOL_ROWS:66 | rule | ask | deny | #109: an approval is the owner's
 test_guard_0100.TOOL_ROWS:67 | pre | ask | deny | #109: an approval is the owner's
 test_guard_0100.TOOL_ROWS:67 | rule | ask | deny | #109: an approval is the owner's
+fixture:git-guard/claude/deny/22-git-fetch-origin-main-refs-remotes-origi.json | pre | ask | deny | #109: a write of a remote-tracking ref
+fixture:git-guard/claude/deny/22-git-fetch-origin-main-refs-remotes-origi.json | rule | ask | deny | #109: a write of a remote-tracking ref
+fixture:git-guard/copilot/deny/22-git-fetch-origin-main-refs-remotes-origi.json | pre | ask | deny | #109: a write of a remote-tracking ref
+fixture:git-guard/copilot/deny/22-git-fetch-origin-main-refs-remotes-origi.json | rule | ask | deny | #109: a write of a remote-tracking ref
+test_guard_0100.SHELL_ROWS:174 | pre | ask | deny | #109: a write of a remote-tracking ref
+test_guard_0100.SHELL_ROWS:174 | rule | ask | deny | #109: a write of a remote-tracking ref
+test_guard_0100.SHELL_ROWS:175 | pre | ask | deny | #109: a write of a remote-tracking ref
+test_guard_0100.SHELL_ROWS:175 | rule | ask | deny | #109: a write of a remote-tracking ref
+test_guard_0100.SHELL_ROWS:176 | pre | ask | deny | #109: a write of a remote-tracking ref
+test_guard_0100.SHELL_ROWS:176 | rule | ask | deny | #109: a write of a remote-tracking ref
 """  # noqa: E501
 
 

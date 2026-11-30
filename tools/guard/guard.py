@@ -21,6 +21,7 @@ import bisect
 import collections
 import copy
 import datetime as _dt
+import fnmatch
 import functools
 import hashlib
 import json
@@ -2610,8 +2611,11 @@ def _git_ref_rewrite(sub: str, rest: list[str]) -> Optional[Decision]:
         return "ask", REF_SOURCE_MSG.format(what=f"`git remote {operands[0]}`")
     if sub == "config" and _git_config_writes_remote(rest):
         return "ask", REF_SOURCE_MSG.format(what="`git config` of a remote's url or fetch refspec")
-    if sub == "fetch" and any(":" in t and t.rsplit(":", 1)[1].startswith(_REMOTE_REFS) for t in operands):
-        return "ask", REF_SOURCE_MSG.format(what="`git fetch` into a named remote-tracking ref")
+    # 0.13.0 (item #109): a fetch or pull refspec into refs/remotes/ writes a remote-tracking ref (it asked at 0.12.3)
+    spec = next((t for t in operands if sub in ("fetch", "pull") and ":" in t
+                 and t.rsplit(":", 1)[1].lower().startswith((_REMOTE_REFS, "remotes/"))), None)
+    if spec:
+        return "deny", REF_REWRITE_MSG.format(what=f"`git {sub} {spec}`")
     return None
 
 
@@ -3210,6 +3214,12 @@ def rule_protected_branch(ev: Event, cfg: dict) -> Optional[Decision]:
         return None
     if ev.kind == "shell" and ev.command:
         command = strip_heredocs(ev.command)
+        # 0.13.0 (item #109): `git update-ref --stdin` with refs/heads/<protected> on the line moves that branch
+        named = next((p for p in sorted(protected) if re.search(f"refs/heads/{re.escape(p)}(?![\\w./-])", ev.command,
+                                                                re.IGNORECASE)), None)
+        if named and any(_git_subcommand(seg)[0] == "update-ref" and "--stdin" in seg for seg in segments(command)):
+            what = f"`git update-ref --stdin` with refs/heads/{named} on the line moves the branch"
+            return "deny", PROTECTED_MSG.format(what=what, branch=named, root=ev.cwd)
         asks = []  # 0.9.0: `git update-ref --stdin` asks; a later deny of the line still wins
         for seg in segments(command):
             d = _commit_on_protected(seg, ev.cwd, protected)
@@ -3233,6 +3243,9 @@ def _commit_on_protected(seg: list[str], cwd: str, protected: set) -> Optional[D
     sub, rest = _git_subcommand(seg)
     if sub == "update-ref":
         return _update_ref_on_protected(seg, rest, cwd, protected)
+    moved = _branch_write_on_protected(sub, rest, protected)
+    if moved:
+        return "deny", PROTECTED_MSG.format(what=moved[0], branch=moved[1], root=_git_c_dir(seg, cwd))
     if sub != "commit":
         return None
     where = _git_c_dir(seg, cwd)
@@ -3240,6 +3253,43 @@ def _commit_on_protected(seg: list[str], cwd: str, protected: set) -> Optional[D
     if branch in protected:
         return "deny", PROTECTED_MSG.format(what="`git commit`", branch=branch, root=where)
     return None
+
+
+def _protected_name(name: str, protected: set) -> Optional[str]:
+    """The protected branch a branch name or refspec destination writes (`main`, `refs/heads/main`, a glob such as
+    `refs/heads/*`), compared without case as F18 compares an update-ref (0.13.0), or None."""
+    name = name.lstrip("+")
+    name = name[len("refs/heads/"):] if name.lower().startswith("refs/heads/") else name
+    return next((p for p in sorted(protected) if fnmatch.fnmatchcase(p.lower(), name.lower())), None)
+
+
+def _branch_write_on_protected(sub: Optional[str], rest: list[str], protected: set) -> Optional[tuple]:
+    """(what, branch) when one git call writes a protected branch other than by a commit or update-ref (0.13.0,
+    item #109): `git branch -f|-m|-M|-c|-C`, `git checkout -B`, `git switch -C`, a fetch or pull refspec into it."""
+    shown = f"`git {sub} {' '.join(rest)}` writes the branch"
+    names: list[str] = []
+    if sub == "branch":
+        longs, shorts = _git_options(sub, rest)
+        operands = [t for t in rest if not t.startswith("-")]
+        if shorts & set("mMcC") or _git_prefix(longs, ("move", "copy")):
+            names = operands
+        elif "f" in shorts or _git_prefix(longs, ("force",)):
+            names = operands[:1]
+    elif sub in ("checkout", "switch"):
+        flags = ("-B",) if sub == "checkout" else ("-C", "--force-create")
+        for k, t in enumerate(rest):
+            if t in flags:
+                names += rest[k + 1 : k + 2]
+            elif t.startswith(flags[0]) and len(t) > 2 and not t.startswith("--"):
+                names.append(t[2:])
+    elif sub in ("fetch", "pull"):
+        for t in rest:
+            if ":" in t and not t.startswith("-"):
+                hit = _protected_name(t.rsplit(":", 1)[1], protected)
+                if hit:
+                    return f"`git {sub} {t}` writes the branch", hit
+    hit = next((h for h in (_protected_name(n, protected) for n in names) if h), None)
+    return (shown, hit) if hit else None
 
 
 UPDATE_REF_STDIN_MSG = ("protected-branch: `git update-ref --stdin` takes the refs it moves from its input, which "
@@ -3262,6 +3312,8 @@ def _update_ref_on_protected(seg: list[str], rest: list[str], cwd: str, protecte
     name = ref[len("refs/heads/"):] if ref.lower().startswith("refs/heads/") else None
     if name is None and ref == "HEAD":
         name = current_branch(where)
+    elif name is None:  # 0.13.0: a short name (`git update-ref main`) is read as the branch it names
+        name = ref
     name = next((p for p in protected if name is not None and p.lower() == name.lower()), name)
     if name in protected:
         return "deny", PROTECTED_MSG.format(what=f"`git update-ref {ref}` moves the branch", branch=name, root=where)

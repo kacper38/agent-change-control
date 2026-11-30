@@ -207,9 +207,9 @@ G2 | feat/x | git-guard | ask | git config remote.origin.pushurl https://example
 G2 | feat/x | git-guard | ask | git config --add remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
 G2 | feat/x | git-guard | ask | git config --unset remote.origin.url
 G2 | feat/x | git-guard | ask | git config --remove-section remote.origin
-G2 | feat/x | git-guard | ask | git fetch origin main:refs/remotes/origin/main
-G2 | feat/x | git-guard | ask | git fetch origin +refs/heads/*:refs/remotes/origin/*
-G2 | feat/x | git-guard | ask | git fetch . abc123:refs/remotes/origin/main
+G2 | feat/x | git-guard | deny | git fetch origin main:refs/remotes/origin/main
+G2 | feat/x | git-guard | deny | git fetch origin +refs/heads/*:refs/remotes/origin/*
+G2 | feat/x | git-guard | deny | git fetch . abc123:refs/remotes/origin/main
 G2 | feat/x | git-guard | ask | git remote add self .
 G2 | feat/x | git-guard | ask | git remote add self /tmp/other-repo
 G2 | feat/x | git-guard | ask | git remote add -t main self .

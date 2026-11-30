@@ -516,6 +516,14 @@ R4-kept | silent | - | git worktree add ../x main | -
 R4-kept | silent | - | git worktree add -b feat/y ../x main | -
 R4-kept | silent | - | git branch feat/y main | -
 R4-kept | silent | - | git checkout -b feat/y main | -
+C1-new | deny | git-guard | git config http.cookieFile /tmp/c | http.cookieFile
+C1-new | deny | git-guard | git config --global http.sslKey /tmp/k | http.sslKey
+C1-new | deny | git-guard | git config --add http.https://github.com/.sslCert /tmp/c | http.https://github.com/.sslCert
+C4-kept | silent | - | git config --get http.cookieFile | -
+T4-new | deny | git-guard | git push ssh://u:p@github.com/o/r.git feat/x | URL with user information
+T5-kept | silent | - | git clone ssh://git@github.com/o/r.git sub | -
+T5-kept | silent | - | git remote add up ssh://git@github.com/o/r.git | -
+T5-kept | silent | - | git fetch git+ssh://git@github.com/o/r.git | -
 """  # noqa: E501 (a row holds its command and reason as written)
 
 # id | expected | rule | kind (write, edit, read, call) | the path in the work clone, or the tool's op | the tool's

@@ -218,7 +218,7 @@ G2 | feat/x | git-guard | ask | git remote add self file:///tmp/r
 G2 | feat/x | git-guard | ask | git remote add -m main self .
 G2 | feat/x | git-guard | ask | git remote add --track main self .
 G2 | feat/x | git-guard | ask | git remote add self ssh://localhost/tmp/r
-G2 | feat/x | git-guard | deny | git remote add self ssh://git@127.0.0.1:2222/tmp/r
+G2 | feat/x | git-guard | ask | git remote add self ssh://git@127.0.0.1:2222/tmp/r
 G2 | feat/x | git-guard | ask | git remote add self localhost:/tmp/r
 G2 | feat/x | git-guard | ask | git remote add self "[::1]:/tmp/r"
 G2 | feat/x | git-guard | ask | git remote set-branches origin main

@@ -661,6 +661,14 @@ M7-kept | host | nested={"approval": "required"} | ask | tracker-guard | gh pr m
 # worktree of the work clone at that path below it, where the call runs
 M1-new | host | ref={"approval": "required"}; worktree=.wt/x | logged | tracker-guard | gh pr merge 76 --merge --match-head-commit {SHA} | -
 M7-kept | host | ref={"approval": "required"}; nested={} | ask | tracker-guard | gh pr merge 76 --merge --match-head-commit {SHA} | tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
+# round 6: gh merges on the repository its remotes name, so the anchor holds only when the call's clone has one
+# remote, `origin` (every setup adds it), that gh does not point elsewhere. `remote=NAME`: a second remote;
+# `resolved=V`: `remote.origin.gh-resolved` (gh's own mark of the default repository); `ghrepo=V`: GH_REPO set
+M1-new | host | ref={"approval": "required"}; resolved=base | logged | tracker-guard | gh pr merge 76 --merge --match-head-commit {SHA} | -
+M7-kept | host | ref={"approval": "required"}; remote=upstream | ask | tracker-guard | gh pr merge 76 --merge --match-head-commit {SHA} | tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
+M7-kept | host | ref={"approval": "required"}; remote=fork | ask | tracker-guard | gh pr merge 76 --merge --match-head-commit {SHA} | tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
+M7-kept | host | ref={"approval": "required"}; resolved=o/other | ask | tracker-guard | gh pr merge 76 --merge --match-head-commit {SHA} | tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
+M7-kept | host | ref={"approval": "required"}; ghrepo=o/other | ask | tracker-guard | gh pr merge 76 --merge --match-head-commit {SHA} | tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
 """  # noqa: E501
 
 SHELL = _rows(ROWS, 5)
@@ -716,6 +724,7 @@ def _policy_clone(root, policy: dict):
     (root / ".claude").mkdir(exist_ok=True)
     for key, value in (("user.name", "t"), ("user.email", "t@example.invalid"), ("commit.gpgsign", "false")):
         BP._git(root, "config", key, value)
+    BP._git(root, "remote", "add", "origin", "https://github.com/o/r.git")  # round 6
     BP._git(root, "update-ref", "refs/remotes/origin/main", _commit(root, json.dumps(dict(G.WORK_POLICY, **policy))))
     return root
 
@@ -725,6 +734,7 @@ def _merge_setup(work, setup: str) -> tuple:
     (the head a `head=` item made, the call's folder, the project folder or None)."""
     for key, value in (("user.name", "t"), ("user.email", "t@example.invalid"), ("commit.gpgsign", "false")):
         BP._git(work, "config", key, value)
+    BP._git(work, "remote", "add", "origin", "https://github.com/o/r.git")  # round 6: the project's one remote
     items: dict = {}
     for item in ([] if setup == "-" else [s.strip() for s in setup.split(";")]):
         if item.startswith("ref:"):
@@ -735,7 +745,8 @@ def _merge_setup(work, setup: str) -> tuple:
             items["head"] = item[len("head="):]
         else:
             key, _, value = item.partition("=")
-            items[key] = value if key in ("receipt", "cwd", "worktree") or value == "none" else json.loads(value)
+            items[key] = value if key in ("receipt", "cwd", "worktree", "remote", "resolved", "ghrepo") \
+                or value == "none" else json.loads(value)
     if "noref" not in items:
         text = items.get("raw", json.dumps(dict(G.WORK_POLICY, **items.get("ref", {}))))
         BP._git(work, "update-ref", "refs/remotes/origin/main", _commit(work, text))
@@ -764,11 +775,19 @@ def _merge_setup(work, setup: str) -> tuple:
     if "worktree" in items:  # round 6: a linked worktree of the work clone, inside it
         cwd = work / items["worktree"]
         BP._git(work, "worktree", "add", "-q", "--detach", str(cwd))
-    return head, cwd, project
+    if "remote" in items:  # round 6: MERGE_ROWS' header
+        BP._git(work, "remote", "add", items["remote"], "https://github.com/o/other.git")
+    if "resolved" in items:
+        BP._git(work, "config", "remote.origin.gh-resolved", items["resolved"])
+    return head, cwd, project, items.get("ghrepo")
 
 
 def _merge(guard, monkeypatch, judge, work, prof: str, setup: str, command: str) -> tuple:
-    head, cwd, project = _merge_setup(work, setup)
+    head, cwd, project, ghrepo = _merge_setup(work, setup)
+    if ghrepo is None:  # round 6: the hook's own environment, which a session's shell cannot change
+        monkeypatch.delenv("GH_REPO", raising=False)
+    else:
+        monkeypatch.setenv("GH_REPO", ghrepo)
     if project is None:
         monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
     else:

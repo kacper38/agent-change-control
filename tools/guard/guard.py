@@ -6846,6 +6846,9 @@ def _is_reader_reason(reason: str) -> bool:
 # runs without a prompt and is logged. The key is read from refs/remotes/origin/main as last fetched (a hook never
 # calls the network; a write of that ref is denied), never from the working tree or guard.local.json. Any failure of
 # the read keeps the ask. Named residual: on the host a session runs as the owner's user and can forge local state.
+# Round 5: the ref is the project folder's (CLAUDE_PROJECT_DIR, which the harness sets and a session's shell cannot
+# change for the hook), read only for a call inside that folder; a clone a session makes elsewhere or inside it
+# (`git clone` of a forged repository) is no anchor, and without the variable the ask stays.
 _HOST_MERGE_ASK = ("ask", MERGE_ASK_MSG.format(what="`gh pr merge`"))
 _POLICY_REF = "refs/remotes/origin/main:.claude/guard.json"
 
@@ -6854,8 +6857,12 @@ def host_merge_turn(decision: Decision, ev: Event) -> Decision:
     """tracker-guard's decision on the host: ("logged", "") for the exact-head merge under approval: required."""
     if tuple(decision) != _HOST_MERGE_ASK or _merge_form(ev)[0] is not None:  # no git call for any other command
         return decision
+    root = os.environ.get("CLAUDE_PROJECT_DIR", "")
     try:
-        r = subprocess.run(["git", "--no-replace-objects", "cat-file", "blob", _POLICY_REF], cwd=ev.cwd,
+        project = os.path.realpath(root)
+        if not (root and ev.cwd) or os.path.commonpath([project, os.path.realpath(ev.cwd)]) != project:
+            return decision
+        r = subprocess.run(["git", "--no-replace-objects", "cat-file", "blob", _POLICY_REF], cwd=project,
                            capture_output=True, text=True, timeout=2, stdin=subprocess.DEVNULL, env=_box_git_env())
         policy = json.loads(r.stdout) if r.returncode == 0 and len(r.stdout) <= _RECEIPT_MAX else None
     except (OSError, subprocess.SubprocessError, ValueError):  # no folder, no git, a timeout, no JSON

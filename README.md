@@ -89,7 +89,9 @@ merge; and not withdrawn, that is, its author wrote no review that requests
 changes, and none that is now dismissed, after it and before the merge. The done mark names the approver, the form, the head and the bot that
 merged. Any other bot merge is refused, and so is every bot merge on Azure
 DevOps. `whoami` asks GraphQL `viewer.login` when `/user` is refused, which
-an installation token gets.
+an installation token gets. Since guard 0.13.0 (item #109) a session can
+post neither such a comment nor an approving review itself; the forms it
+still does not see are listed with that version below.
 
 The owner can hand both acts to a session (tracker 0.3.0, GitHub only). One
 committed line does it, `"owner_verbs": "delegated"` in `.claude/guard.json`.
@@ -287,6 +289,40 @@ variables (`KZ_TRACKER_REPO`, `KZ_TRACKER_AREA`, `KZ_TRACKER_ADO_MODE`,
   that is the agreed route for installs. The guard reads text and prompts; it
   is no sandbox, and `DECISIONS.md` (2026-11-16, 2026-11-17, 2026-11-18 and
   2026-11-19) lists the forms it does not see.
+- Since guard 0.13.0 (item #109, Phase 2 step 2.1b) a session works only as
+  the clone's identity, with the token it was started with, and never
+  approves. Denied: a commit, merge, revert, tag, cherry-pick, rebase, am,
+  pull, push, stash or notes call under another identity (`-c user.*=`,
+  `--config-env`, `--author`, `GIT_AUTHOR_*` or `GIT_COMMITTER_*` in front,
+  through `env` or exported on the line); a `git config` at any scope of the
+  clone's identity, signing, credential helper or includes, or of
+  `core.askPass`, `core.sshCommand` or `http.extraHeader`, and a write of
+  `.git/config`; a token, login or credential source of another origin
+  (`GH_TOKEN`, `GITHUB_TOKEN` or `GH_CONFIG_DIR` set to a value, another
+  `HOME` or `XDG_CONFIG_HOME` for `gh` or `git`, `gh auth
+  login|logout|switch|refresh|setup-git`, `GIT_ASKPASS`, `GIT_CONFIG_*`,
+  `GIT_SSH`, `GIT_SSH_COMMAND`, `-c credential.*`); a `security` call that
+  names the App's key (`agent-app-key`) or exports; an approving review in
+  any form (`gh pr review --approve`, the reviews API, GraphQL, the
+  harness's GitHub tools) and a comment the tracker would count as
+  `/approve` (a line that starts `/approve` after any white space, in `gh pr
+  comment`, `gh api`, GraphQL or the harness's tools, and a body the line
+  does not show as plain text when it names `/approve` anywhere); a write of
+  a protected branch by `git branch -f|-m|-M`, the new name of `git branch
+  -c|-C`, `git checkout -B`, `git switch -C`, a fetch or pull refspec or
+  `git update-ref --stdin`, and a fetch into `refs/remotes/`. Plumbing that
+  takes the identity from its input (`git commit-tree` with an override,
+  `git hash-object -w -t commit`, `git fast-import`) asks. `guard-config`
+  also covers `tools/egress/`, `tools/box/`, `tools/identity/` and
+  `.github/rulesets/`. On the host, once `.claude/guard.json` on
+  `refs/remotes/origin/main` holds `"approval": "required"` (step 2.7 writes
+  it), the exact-head merge `gh pr merge N --match-head-commit SHA` runs with
+  no ask and leaves a `logged` line in the decision log; the guard reads
+  that file with one local `git cat-file`, only for that form, and any
+  failure keeps the ask. Not seen: a body in a file or built at run time
+  without `/approve` on the line, a script that calls `git config` or
+  `security` itself, and local refs or files a host session forges
+  (`DECISIONS.md`, 2026-11-30).
 - Since guard 0.12.3 (item #119) `host-install` also asks before a host call
   whose command is `cargo`, `rustup`, `rustc`, a `cargo-<tool>` or another
   `rustup` proxy (`rustdoc`, `rustfmt`, `clippy-driver`, `rust-analyzer`,

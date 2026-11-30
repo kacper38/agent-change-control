@@ -14,7 +14,9 @@ SHELL_RULES = ("delete-guard", "secret-shell", "git-guard", "deploy-ask", "egres
                "tracker-guard", "host-install")
 
 # Shell rows: id | branch[@boundary] | rule | expected | command. `@client` sets the client boundary (default own);
-# rule `shell` stands for the eight shell rules, all silent; a command that starts with `"` is a JSON string.
+# rule `shell` stands for the eight shell rules, all silent (0.13.0: a row 0.13.0 made stricter keeps its input and
+# names the strongest answer of the eight, as test_never_weaker.py reads `shell`); a command that starts with `"` is
+# a JSON string.
 # File rows: id | tool | rule | expected | path.
 # --- row tables: begin (generated from the brief's row files) ---
 ROWS_B = r"""
@@ -572,7 +574,7 @@ Vs | feat/x | shell | silent | echo vault kv get secret/app
 Vs | feat/x | shell | silent | grep -rn "op read" docs
 Vs | feat/x | shell | silent | man vault
 Vs | feat/x | shell | silent | vault --help
-Vs | feat/x | shell | silent | gh auth login
+Vs | feat/x | shell | deny | gh auth login
 """  # noqa: E501 (a row holds its command as written)
 ROWS_B4_AZ = r"""
 Z1 | feat/x | deploy-ask | ask | az vm start -g rg -n vm
@@ -2745,6 +2747,8 @@ def _answers(guard, monkeypatch, branch: str, boundary: str, rule: str, command:
                          ids=[f"{row[0]}-{n}" for n, row in enumerate(TABLE)])
 def test_row(guard, monkeypatch, rid, branch, boundary, rule, expected, command):
     got = _answers(guard, monkeypatch, branch, boundary, rule, command)
+    if rule == "shell" and expected != "silent":  # 0.13.0: the strongest of the eight (see the table's head)
+        got = {"shell": max(got.values(), key=("silent", "ask", "deny").index)}
     assert {k: v for k, v in got.items() if v != expected} == {}, command
 
 

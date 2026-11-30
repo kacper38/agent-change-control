@@ -179,6 +179,40 @@ test_bypass_forms.PINNED:93 | box | silent | deny | #109: another identity or th
 test_bypass_forms.FIX:70 | pre | silent | deny | #109: another identity or the clone's config
 test_bypass_forms.FIX:70 | rule | silent | deny | #109: another identity or the clone's config
 test_bypass_forms.FIX:70 | box | silent | deny | #109: another identity or the clone's config
+# 0.13.0 (item #109): a change of the session's token or of git's credential source is denied
+test_table_forms.ROWS_B4:254 | pre | silent | deny | #109: the session's token
+test_table_forms.ROWS_B4:254 | rule | silent | deny | #109: the session's token
+test_table_forms.ROWS_B4:254 | box | silent | deny | #109: the session's token
+test_table_forms.ROWS_FIX7:21 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX7:22 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX7:23 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX7:25 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX7:26 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX7:27 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX7:28 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX7:29 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX7:30 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX8:0 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX8:1 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX8:2 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX8:2 | box | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX8:3 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX8:4 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX8:5 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX8:6 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX8:7 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX8:8 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX8:9 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX8:10 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX8:11 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX8:12 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX8:13 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX8:14 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX8:15 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX8:16 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX8:17 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX8:18 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX8:19 | pre | ask | deny | #109: the session's token
 """  # noqa: E501
 
 

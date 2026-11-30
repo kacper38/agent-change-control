@@ -1979,7 +1979,63 @@ def _take_quiet(quiet: "collections.Counter", seg) -> bool:
     return False
 
 
+# 0.13.0 (item #109, plan row 2.1b): the session works only with the GitHub token it was started with, and the
+# App's key stays in the Keychain for the App's tool. Read after the checks of 0.12.3, whose denies keep their reasons.
+TOKEN_MSG = ("secret-shell: {what} replaces the session's GitHub token, or the config gh reads its login from, with "
+             "another; a session works only with the token it was started with.")
+GH_AUTH_MSG = ("secret-shell: `gh auth {verb}` changes the GitHub login stored beside the session's token, so gh or "
+               "git could act as another identity; a session never does.")
+APP_KEY_MSG = ("secret-shell: {what} reaches the App's private key in the Keychain (the `agent-app-key` entry); only "
+               "`tools/identity/app_token.py` reads it, a session never does.")
+_TOKEN_VARS = frozenset({"GH_TOKEN", "GITHUB_TOKEN", "GH_CONFIG_DIR"})
+_SETTERS = frozenset("export declare typeset readonly local env".split())
+_GH_AUTH_CHANGES = ("login", "logout", "switch", "refresh", "setup-git")
+
+
+def session_login_what(command: str) -> Optional[str]:
+    """The reason when the line sets the session's token (GH_TOKEN, GITHUB_TOKEN, GH_CONFIG_DIR with a value, in front
+    of any command, exported or assigned), gives gh another HOME or XDG_CONFIG_HOME, changes gh's stored login, or
+    reaches the App's key; else None. A line the reader cannot read is the reader's ask (reader_pass)."""
+    try:
+        rows = [(list(toks), list(env)) for toks, env in zip(nested_commands(command), nested_envs(command))]
+    except Exception:  # CommandNotRead or a crash: the checks of 0.12.3 read the same line and ask
+        return None
+    homes = [t for toks, _ in rows for i in command_word_indexes(toks) if tool_name(toks[i]) in _SETTERS
+             for t in toks[i + 1 :] if t.partition("=")[0] in _HOME_VARS]
+    for toks, inherited in rows:
+        words = sorted(command_word_indexes(toks))
+        sets = inherited + [t for t in toks[: words[0] if words else len(toks)] if _ASSIGN_RE.match(t)]
+        for i in words:
+            head, args = tool_name(toks[i]), drop_redirections(toks[i + 1 :])
+            if head in _SETTERS:
+                sets += [t for t in args if _ASSIGN_RE.match(t)]
+            if head == "gh":
+                home = next((t for t in inherited + toks[:i] + homes if t.partition("=")[0] in _HOME_VARS), None)
+                if home:
+                    return TOKEN_MSG.format(what=f"`{home.partition('=')[0]}` set for `gh`")
+                verb = next((v for v in _GH_AUTH_CHANGES if _leading(args, ("auth", v))), None)
+                if verb and "--help" not in args:
+                    return GH_AUTH_MSG.format(verb=verb)
+            if head == "security" and _leading(args, ("export",)):
+                return APP_KEY_MSG.format(what="`security export`")
+            if head == "security" and any("agent-app-key" in t.lower() for t in args):
+                return APP_KEY_MSG.format(what=f"`security {next((t for t in args if t[:1] != '-'), '')}`")
+        token = next((t for t in sets if t.partition("=")[0] in _TOKEN_VARS and t.partition("=")[2]), None)
+        if token:
+            return TOKEN_MSG.format(what=f"`{token.partition('=')[0]}` set to a value")
+    return None
+
+
 def rule_secret_shell(ev: Event, cfg: dict) -> Optional[Decision]:
+    d = _secret_shell(ev, cfg)
+    if (d and d[0] == "deny") or ev.event != "PreToolUse" or ev.kind != "shell" or not ev.command:
+        return d
+    what = session_login_what(ev.command)
+    return ("deny", what) if what else d
+
+
+def _secret_shell(ev: Event, cfg: dict) -> Optional[Decision]:
+    """secret-shell as of 0.12.3: secret files, stored secrets and the owner's stored login."""
     if ev.event != "PreToolUse" or ev.kind != "shell" or not ev.command:
         return None
     writes: list[str] = []
@@ -2171,6 +2227,19 @@ _CLONE_KEY_RE = re.compile(r"^(user\..+|author\..+|committer\..+|commit\.gpgsign
 _CLONE_SECTIONS = frozenset({"user", "author", "committer", "credential", "include"})
 _IDENTITY_SUBS = frozenset("commit merge revert tag cherry-pick rebase am pull push stash notes".split())
 _IDENTITY_VARS = frozenset({"GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL"})
+# the session's token on git's side: where git takes its credentials and configuration from, for any git call
+GIT_SOURCE_MSG = ("git-guard: {what} gives git another configuration or credential source than the clone's, so it "
+                  "can run under another identity or token than the session's; a session never does.")
+_GIT_SOURCE_VARS = frozenset({"GIT_ASKPASS", "GIT_CONFIG_COUNT", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM",
+                              "GIT_CONFIG_PARAMETERS"})
+_HOME_VARS = ("HOME", "XDG_CONFIG_HOME")  # another home is another global config and another gh login
+
+
+def _git_source_var(name: str, exported: bool = False) -> bool:
+    """A variable that changes git's configuration or credential source; HOME and XDG_CONFIG_HOME only in front of
+    the call (an export of them alone is no git call)."""
+    return (name in _GIT_SOURCE_VARS or name.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_"))
+            or (not exported and name in _HOME_VARS))
 
 
 def _git_config_keys(own: list[str]) -> list[str]:
@@ -2209,7 +2278,11 @@ def _git_config_clone_key(rest: list[str]) -> Optional[str]:
 def _git_identity(sub: str, rest: list[str], own: list[str]) -> Optional[Decision]:
     """The git-guard verdict on the identity of one git call: another identity for a commit or a push (deny), for
     `commit-tree` (ask); a `git config` of the clone's identity (deny); plumbing that writes a commit (ask)."""
-    key = next((k for k in _git_config_keys(own) if _IDENTITY_KEY_RE.match(k)), None)
+    keys = _git_config_keys(own)
+    helper = next((k for k in keys if k.lower().startswith("credential.")), None)
+    if helper:
+        return "deny", GIT_SOURCE_MSG.format(what=f"`git -c {helper}`")
+    key = next((k for k in keys if _IDENTITY_KEY_RE.match(k)), None)
     if key and sub in _IDENTITY_SUBS:
         return "deny", IDENTITY_MSG.format(what=f"`git -c {key}`")
     if key and sub == "commit-tree":
@@ -2237,6 +2310,9 @@ def _git_env_identity(env: list[str], seg: list[str]) -> Optional[Decision]:
         return "deny", IDENTITY_MSG.format(what=f"`{name}` in the environment of `git {sub}`")
     if name and sub == "commit-tree":
         return "ask", PLUMBING_MSG.format(what=f"`{name}` in the environment of `git commit-tree`")
+    name = next((w.partition("=")[0] for w in env if _git_source_var(w.partition("=")[0])), None)
+    if name:
+        return "deny", GIT_SOURCE_MSG.format(what=f"`{name}` in the environment of `git{' ' + sub if sub else ''}`")
     return None
 
 
@@ -2340,10 +2416,11 @@ def _git_env_gate(command: str) -> Optional[Decision]:
                         found.append(d)
         # an export of another identity (or `env` with it and no command) holds for every later git call
         name = next((n for n in sorted(held | export_names | {w.partition("=")[0] for w in exported})
-                     if n in _IDENTITY_VARS), None)
+                     if n in _IDENTITY_VARS or _git_source_var(n, exported=True)), None)
         if name:
             what = f"`{name}` exported (it holds for every later git call)"
-            found.insert(0, ("deny", IDENTITY_MSG.format(what=what)))
+            msg = IDENTITY_MSG if name in _IDENTITY_VARS else GIT_SOURCE_MSG
+            found.insert(0, ("deny", msg.format(what=what)))
         return next((d for d in found if d[0] == "deny"), found[0] if found else None)
     except CommandNotRead:  # reader_pass reads the same memo next and asks with the reason
         return None

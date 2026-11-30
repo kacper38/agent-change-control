@@ -29,6 +29,7 @@ import importlib.util
 import json
 import os
 import pathlib
+import subprocess
 import sys
 import tempfile
 from unittest import mock
@@ -201,6 +202,13 @@ test_table_forms.ROWS_FIX8:18 | pre | ask | deny | #109: the session's token
 test_table_forms.ROWS_FIX8:19 | pre | ask | deny | #109: the session's token
 """  # noqa: E501
 
+# The one move toward silence, in the form of CHANGES (id | which | 0.9.0 | now | decision): the merge of M1
+# (test_guard_0130.py). No input above names it, since it needs a clone whose refs/remotes/origin/main holds the key,
+# so test_the_one_move_toward_silence builds one; `silent` there means no answer and a `logged` line.
+TOWARD_SILENCE = r"""
+merge:M1 | pre | ask | silent | #109, Phase 2 plan section 6, decision 8: once the committed .claude/guard.json on main holds approval: required, the exact-head merge on the host runs with no ask and is logged
+"""  # noqa: E501
+
 
 def _changes() -> dict:
     out = {}
@@ -359,6 +367,44 @@ def test_every_090_verdict_holds_or_gets_stricter(guard):
                for (rid, which), (old, new, why) in changes.items() if (rid, which) not in seen]
     assert weaker == [], "a move toward silence:\n" + "\n".join(weaker)
     assert unlisted == [] and wrong == [] and missing == [], "\n".join(unlisted + wrong + missing)
+
+
+MERGE_HEAD = "0123456789abcdef0123456789abcdef01234567"
+
+
+def _merge_in_a_clone(guard, monkeypatch, repo: pathlib.Path, policy: dict) -> tuple:
+    """(the answer, the decision log rows) of the host's exact-head merge in a clone whose origin/main holds policy."""
+    git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c",
+           "commit.gpgsign=false"]
+    subprocess.run(["git", "init", "-q", "-b", "feat/x", str(repo)], check=True)
+    (repo / ".claude").mkdir()
+    (repo / ".claude" / "guard.json").write_text(json.dumps({"protected_branches": ["main"], **policy}))
+    subprocess.run([*git, "add", ".claude/guard.json"], check=True)
+    subprocess.run([*git, "commit", "-q", "-m", "policy"], check=True)
+    subprocess.run([*git, "update-ref", "refs/remotes/origin/main", "HEAD"], check=True)
+    raw = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": str(repo),
+           "tool_input": {"command": "gh pr merge 76 --merge --match-head-commit " + MERGE_HEAD}}
+    log = pathlib.Path(os.environ["KZ_TELEMETRY_DIR"]) / "decisions.jsonl"
+    before = len(log.read_text().splitlines()) if log.exists() else 0
+    seen: list = []
+    monkeypatch.setattr(guard, "_read_event", lambda: copy.deepcopy(raw))
+    monkeypatch.setattr(guard, "respond", lambda final, name: seen.append(final) or 0)
+    guard.run_hook("pre", None)
+    return seen[-1], [json.loads(ln) for ln in log.read_text().splitlines()[before:]]
+
+
+def test_the_one_move_toward_silence(guard, monkeypatch, tmp_path):
+    """The merge of M1 is the only listed move toward silence: with `"approval": "required"` on origin/main the hook
+    answers nothing and logs the call as tracker-guard's `logged`; without the key the same call asks, as at 0.9.0."""
+    lines = [ln for ln in TOWARD_SILENCE.splitlines() if ln.strip() and not ln.startswith("#")]
+    assert len(lines) == 1, lines
+    _rid, which, old, new, why = (p.strip() for p in lines[0].split(" | ", 4))
+    assert (which, old, new) == ("pre", "ask", "silent") and "decision 8" in why
+    final, rows = _merge_in_a_clone(guard, monkeypatch, tmp_path / "without", {})
+    assert _word(final) == old and [r["rules"] for r in rows] == [{"tracker-guard": "ask"}], (final, rows)
+    final, rows = _merge_in_a_clone(guard, monkeypatch, tmp_path / "with", {"approval": "required"})
+    assert _word(final) == new and [(r["verdict"], r["rules"]) for r in rows] == [
+        ("logged", {"tracker-guard": "logged"})], (final, rows)
 
 
 # ----------------------------------------------------------------------------

@@ -3896,19 +3896,26 @@ _RECEIPT_MAX = 1024 * 1024
 def _box_merge_failed(ev: Event, judge: Optional[str] = None) -> Optional[str]:
     """None when the call is the merge a box runs (D7), else the first condition that failed, in words. `judge`:
     the judge's commit as the marker names it."""
+    failed, sha = _merge_form(ev)
+    return failed or _receipt_failed(ev.cwd, sha) or _merge_paths_failed(ev.cwd, sha, judge)
+
+
+def _merge_form(ev: Event) -> tuple[Optional[str], str]:
+    """(None, the head) when the call is the exact-head merge of D7 (one simple command, a full hash, at most one
+    of --merge, --squash, --rebase, no other word), else (the first condition that failed, in words, "")."""
     if ev.tool != "Bash" or not ev.command:
-        return "only a Bash command can merge"
+        return "only a Bash command can merge", ""
     text = ev.command.strip()
     if any(mark in text for mark in _MERGE_SHELL_MARKS):
-        return "the command is not one simple command"
+        return "the command is not one simple command", ""
     try:
         words = shlex.split(text, posix=True)
     except ValueError:  # an open quote
-        return "the command could not be split into words"
+        return "the command could not be split into words", ""
     if words[:3] != ["gh", "pr", "merge"]:
-        return "the command does not start with `gh pr merge`"
+        return "the command does not start with `gh pr merge`", ""
     if len(words) < 4 or not _PR_NUMBER_RE.fullmatch(words[3]):
-        return "`gh pr merge` is not followed by a pull request number"
+        return "`gh pr merge` is not followed by a pull request number", ""
     sha = style = None
     rest = words[4:]
     i = 0
@@ -3916,26 +3923,26 @@ def _box_merge_failed(ev: Event, judge: Optional[str] = None) -> Optional[str]:
         word = rest[i]
         if word == _MERGE_HEAD or word.startswith(_MERGE_HEAD + "="):
             if sha is not None:
-                return f"`{_MERGE_HEAD}` is given twice"
+                return f"`{_MERGE_HEAD}` is given twice", ""
             if word == _MERGE_HEAD:
                 if i + 1 == len(rest):
-                    return f"`{_MERGE_HEAD}` has no value"
+                    return f"`{_MERGE_HEAD}` has no value", ""
                 i += 1
                 sha = rest[i]
             else:
                 sha = word.split("=", 1)[1]
         elif word in _MERGE_STYLES:
             if style is not None:
-                return "more than one of --merge, --squash, --rebase is given"
+                return "more than one of --merge, --squash, --rebase is given", ""
             style = word
         else:
-            return f"`{word}` is not a word a merge in a box takes"
+            return f"`{word}` is not a word a merge in a box takes", ""
         i += 1
     if sha is None:
-        return f"`{_MERGE_HEAD} SHA` is missing"
+        return f"`{_MERGE_HEAD} SHA` is missing", ""
     if not _FULL_SHA_RE.fullmatch(sha):
-        return "the head is not a full 40-character lower-case hash"
-    return _receipt_failed(ev.cwd, sha) or _merge_paths_failed(ev.cwd, sha, judge)
+        return "the head is not a full 40-character lower-case hash", ""
+    return None, sha
 
 
 # review of 0.11.0 (MAJOR): in a box guard-config edits are logged and the receipt is a file the session could
@@ -6408,6 +6415,8 @@ def _rule_verdict(name: str, ev: Event, cfg: dict) -> Optional[Decision]:
     """One rule's decision; in the box profile (run_hook names it in cfg) after the box table, so the checks of
     D6 and D7 run in the child, inside the budget."""
     d = RULES[name](ev, cfg)
+    if d and cfg.get("profile") == "host" and name == "tracker-guard":
+        return host_merge_turn(d, ev)
     return box_turn(name, d, ev, cfg) if d and cfg.get("profile") == "box" else d
 
 
@@ -6684,6 +6693,28 @@ def _is_reader_reason(reason: str) -> bool:
     return any(mark in reason for mark in _READER_MARKS)
 
 
+# 0.13.0 (item #109, Phase 2 plan section 6, decision 8): once `.claude/guard.json` on main holds `"approval":
+# "required"`, the forge's ruleset gates the merge on the owner's /approve, so the host's exact-head merge (D7's form)
+# runs without a prompt and is logged. The key is read from refs/remotes/origin/main as last fetched (a hook never
+# calls the network; a write of that ref is denied), never from the working tree or guard.local.json. Any failure of
+# the read keeps the ask. Named residual: on the host a session runs as the owner's user and can forge local state.
+_HOST_MERGE_ASK = ("ask", MERGE_ASK_MSG.format(what="`gh pr merge`"))
+_POLICY_REF = "refs/remotes/origin/main:.claude/guard.json"
+
+
+def host_merge_turn(decision: Decision, ev: Event) -> Decision:
+    """tracker-guard's decision on the host: ("logged", "") for the exact-head merge under approval: required."""
+    if tuple(decision) != _HOST_MERGE_ASK or _merge_form(ev)[0] is not None:  # no git call for any other command
+        return decision
+    try:
+        r = subprocess.run(["git", "--no-replace-objects", "cat-file", "blob", _POLICY_REF], cwd=ev.cwd,
+                           capture_output=True, text=True, timeout=2, stdin=subprocess.DEVNULL, env=_box_git_env())
+        policy = json.loads(r.stdout) if r.returncode == 0 and len(r.stdout) <= _RECEIPT_MAX else None
+    except (OSError, subprocess.SubprocessError, ValueError):  # no folder, no git, a timeout, no JSON
+        return decision
+    return ("logged", "") if isinstance(policy, dict) and policy.get("approval") == "required" else decision
+
+
 def box_turn(name: str, decision: Decision, ev: Event, cfg: Optional[dict] = None) -> Decision:
     """A decision after the box table (D5): a deny stays as it is; an ask becomes ("logged", "") when its class
     logs (and, for delete-guard, the delete is local) or it is the merge of D7, and a deny otherwise. An ask a
@@ -6775,7 +6806,7 @@ def run_hook(target: str, wrapper: Optional[str]) -> int:
         fired = {name: "deny" if v == "ask" else v for name, v in fired.items()}
     if final:
         log_decision(final, fired, ev, cfg, facts)
-    elif fired:  # only a box gets here: every rule that spoke was logged, and the guard stays silent
+    elif fired:  # a box, or the host's merge under approval: required (0.13.0): every rule that spoke was logged
         log_decision(("logged", ""), fired, ev, cfg, facts)
     if skipped:
         log_decision(("skipped", "rules_off"), skipped, ev, cfg, facts)

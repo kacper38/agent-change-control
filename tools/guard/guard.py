@@ -3344,8 +3344,10 @@ def _branch_write_on_protected(sub: Optional[str], rest: list[str], protected: s
         elif not shorts - set("tq") and all(n in ("track", "no-track", "quiet", "create-reflog") for n in longs):
             names = operands[:1]  # round 4: `git branch <name> [<start>]` creates the branch
     elif sub in ("checkout", "switch") or (sub == "worktree" and rest[:1] == ["add"]):
-        # round 6: git takes a unique prefix of a long option (`--cr`; `--force` is an option of its own)
-        letters, flags = ("cC", (("create", 2), ("force-create", 6))) if sub == "switch" else ("bB", ())
+        # round 6: git takes a unique prefix of a long option (`--cr`; `--force` is an option of its own); round 7:
+        # `--orphan` creates the branch it names
+        letters, flags = ("cC", (("create", 2), ("force-create", 6), ("orphan", 2))) if sub == "switch" else (
+            "bB", (("orphan", 2),) if sub == "checkout" else ())
         for k, t in enumerate(rest):
             opt, eq, value = t[2:].partition("=")
             if t[:2] == "--" and any(len(opt) >= n and f.startswith(opt) for f, n in flags):
@@ -3832,17 +3834,25 @@ def _ansi_c(word: str) -> Optional[str]:
 
 
 @functools.lru_cache(maxsize=8)
-def _single_quoted(line: str) -> frozenset:
-    """The words the line single-quotes whole, less any another token gives too: there `$(` or a backtick is text."""
+def _quoted_words(line: str) -> tuple:
+    """(the words the line single-quotes whole, the words every other token gives); both empty when it cannot split."""
     lex = shlex.shlex(line, posix=False)
     lex.whitespace_split, lex.commenters = True, ""
     try:
         tokens = list(lex)
-        single = {t[1:-1] for t in tokens if len(t) > 1 and t[0] == t[-1] == "'"}
-        other = {w for t in tokens if not (len(t) > 1 and t[0] == t[-1] == "'") for w in shlex.split(t)}
+        whole = {t for t in tokens if len(t) > 1 and t[0] == t[-1] == "'"}
+        other = tuple(w for t in tokens if t not in whole for w in shlex.split(t))
     except ValueError:
-        return frozenset()
-    return frozenset(single - other)
+        return frozenset(), ()
+    return frozenset(t[1:-1] for t in whole), other
+
+
+def _single_quoted(word: str, line: str) -> bool:
+    """The line single-quotes the word whole and no other token's word holds it: there `$(` or a backtick is text.
+    Round 7: held anywhere, not only whole, since the reader takes a body from `--body=…`, `-b…` or `body=…` and a
+    token keeps the operator after it (`--body="$X";`)."""
+    single, other = _quoted_words(line)
+    return word in single and not any(word in w for w in other)
 
 
 def _word_approves(word: str, line: str) -> Optional[str]:
@@ -3850,7 +3860,7 @@ def _word_approves(word: str, line: str) -> Optional[str]:
     no backtick) or `$'…'` decoded (round 4) with a line that starts `/approve`. Round 6: a body bash builds at run
     time (any other `$` on the line, a backtick, a NUL) is no plain text, and names approve when the word or the
     line does."""
-    if word in _single_quoted(line) or not ("$" in word or "`" in word):
+    if _single_quoted(word, line) or not ("$" in word or "`" in word):
         text: Optional[str] = word
     else:
         text = _ansi_c(word) if "`" not in word and not _EXPANSION_RE.search(line) else None

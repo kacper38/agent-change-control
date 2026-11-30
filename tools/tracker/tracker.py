@@ -177,15 +177,16 @@ class Approval:
     at: str  # written (comment) or submitted (review)
     url: str
     body: str = ""  # comment
-    commit: str = ""  # review: the head it approves
+    commit: str = ""  # review: the head it reviewed
     edited: bool = False  # comment
+    state: str = ""  # review: APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED, PENDING
 
 
 APPROVE_RE = re.compile(r"/approve ([0-9a-fA-F]{40})")
 APPROVALS_QUERY = (
     "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){"
     "comments(first:100){pageInfo{hasNextPage} nodes{author{login __typename} body createdAt lastEditedAt url}} "
-    "reviews(first:100,states:[APPROVED]){pageInfo{hasNextPage} nodes{author{login __typename} commit{oid} "
+    "reviews(first:100){pageInfo{hasNextPage} nodes{author{login __typename} state commit{oid} "
     "submittedAt url}}}}}")
 _SHA_RE = re.compile(r"[0-9a-f]{40}")
 _LOGIN_RE = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?")  # a GitHub user's login
@@ -206,13 +207,17 @@ def counted_approval(pr: PR, found: list, can_write) -> tuple:
     """(the approval of the merged head that counts, or None; why each candidate does not count).
 
     It counts when it names the merged head in full: a comment whose whole text is `/approve <40-hex SHA>`, never
-    edited, or an approving review of that commit; by a login that is no bot and can write to the repository; and
-    written before the merge."""
+    edited, or an approving review of that commit (not dismissed); by a login that is no bot and can write to the
+    repository; written before the merge; and not withdrawn: its author wrote no review that requests changes
+    after it and before the merge (GitHub keeps an approving review approved when its author later requests
+    changes, and counts only the latest)."""
     head, merged_at = (pr.head_sha or "").lower(), _forge_time(pr.merged_at)
     if not _SHA_RE.fullmatch(head):
         return None, [f"the merged head is unknown ({pr.head_sha or 'empty'})"]
     if merged_at is None:
         return None, [f"the merge time is unknown ({pr.merged_at or 'empty'})"]
+    changes = [(w.login.lower(), _forge_time(w.at), w) for w in found
+               if w.form == "review" and w.state == "CHANGES_REQUESTED"]
     counted, why = [], []
     for a in found:
         if a.form == "comment":
@@ -221,9 +226,13 @@ def counted_approval(pr: PR, found: list, can_write) -> tuple:
                 continue  # an ordinary comment
             m = APPROVE_RE.fullmatch(text)
             sha = m.group(1).lower() if m else None
-        else:
+        elif a.state == "APPROVED":
             sha = (a.commit or "").lower()
+        else:
+            continue  # a review that approves nothing
         at = _forge_time(a.at)
+        withdrawn = [w for login, w_at, w in changes if login == a.login.lower()
+                     and (at is None or w_at is None or at <= w_at < merged_at)]
         if sha is None:
             problem = "not `/approve <40-hex SHA>`"
         elif sha != head:
@@ -234,6 +243,8 @@ def counted_approval(pr: PR, found: list, can_write) -> tuple:
             problem = f"by a bot (`{a.login or '?'}`)"
         elif at is None or at >= merged_at:
             problem = f"not written before the merge ({a.at or '?'})"
+        elif withdrawn:
+            problem = f"withdrawn by the review that requests changes {withdrawn[-1].url}"
         elif not can_write(pr, a.login):
             problem = f"`{a.login}` has no write access"
         else:
@@ -635,12 +646,14 @@ class GitHubBackend(Backend):
             head_sha=d.get("headRefOid") or "", merged_at=d.get("mergedAt") or "",
         )
 
-    @staticmethod
-    def _pr_repo(pr: PR) -> tuple:
+    def _pr_repo(self, pr: PR) -> tuple:
+        """(owner, name) of the tracker's repository, when the pull request lies in it; no approval is read else."""
         m = re.fullmatch(r"https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)/pull/[0-9]+", pr.url or "")
         if not m:
             raise TrackerError(f"{pr.url or '(no address)'} is not a GitHub pull request address; "
                                "no approval is read")
+        if f"{m.group(1)}/{m.group(2)}".lower() != self.repo_full().lower():
+            raise TrackerError(f"{pr.url} is not in {self.repo_full()}; no approval is read")
         return m.group(1), m.group(2)
 
     def approvals(self, pr: PR) -> Optional[list]:
@@ -664,7 +677,7 @@ class GitHubBackend(Backend):
                 found.append(Approval(form, author.get("login") or "", author.get("__typename") != "User",
                                       n.get(at) or "", n.get("url") or "", body=n.get("body") or "",
                                       commit=(n.get("commit") or {}).get("oid") or "",
-                                      edited=n.get("lastEditedAt") is not None))
+                                      edited=n.get("lastEditedAt") is not None, state=n.get("state") or ""))
         return found
 
     def can_write(self, pr: PR, login: str) -> bool:

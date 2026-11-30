@@ -31,8 +31,8 @@ def comment(tracker, body, login=OWNER, at=BEFORE, bot=False, edited=False):
     return tracker.Approval("comment", login, bot, at, COMMENT_URL, body=body, edited=edited)
 
 
-def review(tracker, commit=HEAD, login=OWNER, at=BEFORE, bot=False):
-    return tracker.Approval("review", login, bot, at, REVIEW_URL, commit=commit)
+def review(tracker, commit=HEAD, login=OWNER, at=BEFORE, bot=False, state="APPROVED", url=REVIEW_URL):
+    return tracker.Approval("review", login, bot, at, url, commit=commit, state=state)
 
 
 def bot_merged(tracker, fb, tmp_path, *found, head=HEAD, merged_at=MERGED_AT):
@@ -247,18 +247,19 @@ def test_approvals_reads_comments_and_approving_reviews(tracker, monkeypatch):
         {"author": {"login": "agent-control-kacper", "__typename": "Bot"}, "body": "x", "createdAt": BEFORE,
          "lastEditedAt": AFTER, "url": COMMENT_URL + "2"},
         {"author": None, "body": "ghost", "createdAt": BEFORE, "lastEditedAt": None, "url": COMMENT_URL + "3"}]
-    reviews = [{"author": {"login": "kacper38", "__typename": "User"}, "commit": {"oid": OLDER},
-                "submittedAt": BEFORE, "url": REVIEW_URL}]
+    reviews = [{"author": {"login": "kacper38", "__typename": "User"}, "state": "CHANGES_REQUESTED",
+                "commit": {"oid": OLDER}, "submittedAt": BEFORE, "url": REVIEW_URL}]
     backend, fake = gh(tracker, monkeypatch, (["api", "graphql"], graphql(comments, reviews)))
     found = backend.approvals(a_pr(tracker))
     assert found == [
         tracker.Approval("comment", "kacper38", False, BEFORE, COMMENT_URL, body=f"/approve {HEAD}"),
         tracker.Approval("comment", "agent-control-kacper", True, BEFORE, COMMENT_URL + "2", body="x", edited=True),
         tracker.Approval("comment", "", True, BEFORE, COMMENT_URL + "3", body="ghost"),
-        tracker.Approval("review", "kacper38", False, BEFORE, REVIEW_URL, commit=OLDER)]
+        tracker.Approval("review", "kacper38", False, BEFORE, REVIEW_URL, commit=OLDER, state="CHANGES_REQUESTED")]
     call = fake.calls[0]
     assert "owner=kacper38" in call and "name=agent-change-control" in call and "number=5" in call
-    assert "states:[APPROVED]" in " ".join(call).replace(" ", "")
+    query = " ".join(call)
+    assert "reviews(first:100){" in query and "state commit{oid}" in query  # every state: a change request withdraws
 
 
 @pytest.mark.parametrize("answer, why", [
@@ -297,3 +298,96 @@ def test_can_write_puts_no_odd_login_into_a_path(tracker, monkeypatch, login):
 def test_the_version_is_0_4_0_and_the_help_names_the_bot_merge(tracker):
     assert tracker.VERSION == "0.4.0"
     assert "comment `/approve <40-hex SHA>` or an approving review of that head" in tracker.__doc__
+
+
+# --- after the first review of pull request #123 ----------------------------------------------------------
+
+BETWEEN = "2026-11-29T19:59:30Z"  # after BEFORE, before MERGED_AT
+CHANGES_URL = "https://fake/pull/1#pullrequestreview-2"
+
+
+def changes(tracker, at=BETWEEN, login=OWNER):
+    return review(tracker, commit=HEAD, login=login, at=at, state="CHANGES_REQUESTED", url=CHANGES_URL)
+
+
+@pytest.mark.parametrize("form", ["comment", "review"])
+@pytest.mark.parametrize("withdrawal_at", [BETWEEN, BEFORE, "yesterday"])
+def test_an_approval_its_author_withdrew_before_the_merge_is_refused(tracker, fb, tmp_path, form, withdrawal_at):
+    """GitHub keeps an approving review APPROVED when its author later requests changes; the tracker does not."""
+    found = comment(tracker, f"/approve {HEAD}") if form == "comment" else review(tracker)
+    bot_merged(tracker, fb, tmp_path, found, changes(tracker, at=withdrawal_at))
+    code, out = run(tracker, fb, DONE, human=True)
+    refused(tracker, fb, out, code)
+    assert f"withdrawn by the review that requests changes {CHANGES_URL}" in out
+
+
+@pytest.mark.parametrize("case", ["before the approval", "by someone else", "after the merge"])
+def test_a_change_request_that_withdraws_nothing_leaves_the_approval(tracker, fb, tmp_path, case):
+    other = {"before the approval": changes(tracker, at="2026-11-29T19:58:00Z"),
+             "by someone else": changes(tracker, login="someone"), "after the merge": changes(tracker, at=AFTER)}
+    bot_merged(tracker, fb, tmp_path, other[case], comment(tracker, f"/approve {HEAD}"))
+    code, out = run(tracker, fb, DONE, human=True)
+    assert code == 0, out
+
+
+@pytest.mark.parametrize("state", ["COMMENTED", "DISMISSED", "PENDING", ""])
+def test_a_review_that_is_not_approved_is_no_approval(tracker, fb, tmp_path, state):
+    bot_merged(tracker, fb, tmp_path, review(tracker, state=state))
+    code, out = run(tracker, fb, DONE, human=True)
+    refused(tracker, fb, out, code)
+    assert "no `/approve` comment and no approving review" in out
+
+
+@pytest.mark.parametrize("url", ["https://github.com/someone/agent-change-control/pull/5",
+                                 "https://github.com/kacper38/other/pull/5"])
+def test_approvals_and_write_access_are_read_only_in_the_trackers_repository(tracker, monkeypatch, url):
+    backend, fake = gh(tracker, monkeypatch)
+    with pytest.raises(tracker.TrackerError, match="is not in kacper38/agent-change-control"):
+        backend.approvals(a_pr(tracker, url=url))
+    with pytest.raises(tracker.TrackerError, match="is not in kacper38/agent-change-control"):
+        backend.can_write(a_pr(tracker, url=url), "kacper38")
+    assert fake.calls == []
+    backend, _ = gh(tracker, monkeypatch, (["api"], "write\n"))
+    assert backend.can_write(a_pr(tracker, url="https://github.com/Kacper38/Agent-Change-Control/pull/5"), "kacper38")
+
+
+@pytest.mark.parametrize("failing", ["approvals", "can_write"])
+def test_a_read_error_stops_owner_done_before_any_write(tracker, fb, tmp_path, monkeypatch, failing):
+    bot_merged(tracker, fb, tmp_path, comment(tracker, f"/approve {HEAD}"))
+
+    def fail(*args):
+        raise tracker.TrackerError(f"gh api graphql failed: {failing} (HTTP 502)")
+
+    monkeypatch.setattr(fb, failing, fail)
+    code, out = run(tracker, fb, DONE, human=True)
+    assert code == 1 and "tracker: error:" in out and "HTTP 502" in out
+    issue = fb.get_issue(1)
+    assert issue.state == "open" and statuses(issue) == ["status/review"]
+    assert not [e for e in fb.log if e[0] in ("comment", "add", "remove", "close", "body")]
+
+
+GH_STANDIN = """#!/bin/sh
+# Stands in for gh: `api user` fails as gh 2.92.0 does (stderr `gh: <message> (HTTP <status>)`, exit 1).
+if [ "$1" = api ] && [ "$2" = user ]; then
+  echo "gh: Resource not accessible by integration (HTTP $FAKE_GH_STATUS)" >&2
+  exit 1
+fi
+echo "agent-control-kacper[bot]"
+"""
+
+
+@pytest.mark.parametrize("status, login", [("403", APP), ("401", None)])
+def test_whoami_reads_the_status_from_the_real_run(tracker, tmp_path, monkeypatch, status, login):
+    """`_run` as it is, with a stand-in `gh` first on the PATH: the status reaches the check in the form it tests."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "gh").write_text(GH_STANDIN)
+    (bin_dir / "gh").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}:/usr/bin:/bin")
+    monkeypatch.setenv("FAKE_GH_STATUS", status)
+    backend = tracker.GitHubBackend("kacper38/agent-change-control")
+    if login:
+        assert backend.whoami() == login
+    else:
+        with pytest.raises(tracker.TrackerError, match=r"\(HTTP 401\)"):
+            backend.whoami()

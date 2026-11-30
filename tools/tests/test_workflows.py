@@ -1,11 +1,12 @@
 """The test jobs of `.github/workflows/ci.yml` leave folders to other jobs (tracker item #118). Every folder the job
 `test` gives pytest as `--ignore` is the whole pytest run of exactly one other job, on the same Pythons; no job that
-runs pytest has an `if:`, a `continue-on-error`, a matrix `include:` or `exclude:`, or its Pythons in any form but
-one `python: [...]` line; and the job `ci` runs always, has no other `if:` and no `continue-on-error`, exits with 1
-only, and exits 1 unless that job succeeded. So the jobs together run what one full `pytest` runs, in the forms this
-test reads. It reads the workflow's text, not what pytest does or what `ci`'s script runs: an environment variable
-that reaches pytest, a changed conftest, or a shell construct other than `exit` that keeps `ci`'s script from its
-check is left to review (reviews of item #118)."""
+runs pytest has an `if:`, a `continue-on-error`, a matrix `include:` or `exclude:` (each key bare or quoted), or its
+Pythons in any form but one `python: [...]` line; and the job `ci` runs always, has no other `if:` and no
+`continue-on-error`, exits with 1 only, and exits 1 unless that job succeeded. So the jobs together run what one full
+`pytest` runs, in the forms this test reads. It reads the workflow's text, not what pytest does or what `ci`'s script
+runs: an environment variable that reaches pytest, a changed conftest, a key in YAML's flow style (`{if: false}`) or
+through an anchor, or a shell construct other than `exit` that keeps `ci`'s script from its check is left to review
+(reviews of item #118)."""
 import pathlib
 import re
 import shlex
@@ -15,6 +16,9 @@ import pytest
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 CI = ROOT / ".github/workflows/ci.yml"
 PYTEST = "python -m pytest"
+# a key, bare or quoted, with or without a space before its colon, as a list item or not
+SKIPS = re.compile(r"""(?:-\s*)?["']?(?:if|continue-on-error)["']?\s*:""")
+SKIPS_OR_MATRIX = re.compile(r"""(?:-\s*)?["']?(?:if|continue-on-error|include|exclude)["']?\s*:""")
 
 
 def jobs(text: str) -> dict:
@@ -79,14 +83,14 @@ def split_problems(text: str) -> list:
             problems.append(f"`test` ignores {folder}, and {len(runs.get(folder, []))} other jobs run it, not 1")
     for name in sorted({"test", *(n for names in runs.values() for n in names)}):
         problems += [f"`{name}` runs pytest and has `{s}`" for s in js[name]["lines"]
-                     if re.match(r"(?:- )?(?:if|continue-on-error|include|exclude):", s)]
+                     if SKIPS_OR_MATRIX.match(s)]
         if not (js[name]["python"] or "").startswith("["):
             problems.append(f"`{name}` runs pytest and lists its Pythons in no one-line `python: [...]`")
     ci = js.get("ci", {"needs": [], "lines": [], "keys": []})
     if "if: always()" not in ci["keys"]:
         problems.append("`ci` does not run always: a failed job it needs would skip it, and a skipped check passes")
     problems += [f"`ci` has `{s}`: only the job's own `if: always()` may stand in it" for s in ci["lines"]
-                 if re.match(r"(?:- )?(?:if|continue-on-error):", s) and not (s == "if: always()" and s in ci["keys"])]
+                 if SKIPS.match(s) and not (s == "if: always()" and s in ci["keys"])]
     problems += [f"`ci` exits otherwise than with 1: {s}" for s in ci["lines"] if re.search(r"\bexit\b(?! 1\b)", s)]
     top, depth = [], 0  # the lines of ci's script outside any shell `if`
     for s in ci["lines"]:
@@ -176,6 +180,10 @@ BREAKS = [
     ("the Pythons as a block list", 'timeout-minutes: 20\n    strategy:\n      fail-fast: false\n      matrix:\n'
      '        python: ["3.9", "3.13"]', 'timeout-minutes: 20\n    strategy:\n      fail-fast: false\n      matrix:\n'
      '        python:\n          - "3.9"\n          - "3.13"', "`conformance` runs pytest and lists its Pythons in no"),
+    ("a quoted key on ci's step", "      - name: every needed job succeeded",
+     "      - \"if\" : false\n        name: every needed job succeeded", "`ci` has `- \"if\" : false`"),
+    ("a quoted key in the other job", "    timeout-minutes: 20\n",
+     "    timeout-minutes: 20\n    'continue-on-error' : true\n", "has `'continue-on-error' : true`"),
 ]
 
 

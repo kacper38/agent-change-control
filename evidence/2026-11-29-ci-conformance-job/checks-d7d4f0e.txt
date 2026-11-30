@@ -1,0 +1,26 @@
+checks.sh sha256 5f2df5c8967d41e3223fc502db5a70715f89ba89842d808071d141d9251f9ff9
+head d7d4f0e42de13abaecdb3bd9f0177cc1caf7a2ef (test(workflows): match a key quoted or with a space before its colon)
+clean: yes
+uname Darwin arm64
+
+== ruff (Python 3.13)
+ruff 0.17.3
+All checks passed!
+
+== actionlint
+1.7.12
+no finding
+
+== Python 3.9: 3.9.6 pytest 8.4.2
+collected, one full run:           10256 tests collected in 1.72s
+collected, test (--ignore=tools/guard/tests/conformance): 10222 tests collected in 1.69s
+collected, conformance (tools/guard/tests/conformance):   34 tests collected in 0.02s
+run, test job's call:        10212 passed, 10 skipped in 339.29s (0:05:39)
+run, conformance job's call: 34 passed in 319.44s (0:05:19)
+
+== Python 3.13: 3.13.13 pytest 9.2.0
+collected, one full run:           10256 tests collected in 3.20s
+collected, test (--ignore=tools/guard/tests/conformance): 10222 tests collected in 3.36s
+collected, conformance (tools/guard/tests/conformance):   34 tests collected in 0.04s
+run, test job's call:        10212 passed, 10 skipped in 340.02s (0:05:40)
+run, conformance job's call: 34 passed in 115.50s (0:01:55)

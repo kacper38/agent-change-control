@@ -9,4 +9,4 @@ Typed: 2026-11-30T14:32:45.519Z
 Text: fix reviews and then merge
 
 Copied from: c4339422-100a-40c3-b3f8-ab2e1acfcbc9.jsonl, row 1179, sha256 of the row 75ecdd584afee27d7041779ee63c3945aeef628531f2adf7919512b4d0ff42ef
-owner-word-export.py sha256 3a269487ca76c5789741fcf6ed1d52edfde64a93dc1a80c7a1ba8479be866848
+owner-word-export.py sha256 b405d08707c5ca9c73178abbf4f7dcef13c372b1bd2c1932209517bd8124da50

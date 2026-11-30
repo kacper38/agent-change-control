@@ -19,8 +19,10 @@ end, so the owner can run the script on it again. The time is UTC, as the transc
 path, number = pathlib.Path(sys.argv[1]), int(sys.argv[2])
 line = path.read_text(encoding="utf-8").split("\n")[number - 1]
 row = json.loads(line)
-content = row["message"]["content"]
-if row.get("type") != "user" or row.get("userType") != "external" or not isinstance(content, str):
+content = (row.get("message") or {}).get("content")
+# rows the harness writes as the user's (a command's caveat or expansion, a compaction summary) are no typed message
+if (row.get("type") != "user" or row.get("userType") != "external" or row.get("isMeta")
+        or row.get("isCompactSummary") or not isinstance(content, str)):
     sys.exit(f"refused: row {number} is no message the owner typed")
 print(HEAD)
 print(f"Typed: {row['timestamp']}")

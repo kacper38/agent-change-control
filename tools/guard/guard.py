@@ -38,7 +38,7 @@ import time
 from collections.abc import Mapping
 from typing import Callable, Optional
 
-VERSION = "0.12.3"
+VERSION = "0.13.0"
 
 # ----------------------------------------------------------------------------
 # Harness normalization

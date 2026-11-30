@@ -1,0 +1,6 @@
+FAILED tools/guard/tests/test_guard_0130.py::test_the_merge_row[M7-kept-42]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_merge_row[M7-kept-44]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_merge_row[M7-kept-45]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_merge_row[M7-kept-46]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_merge_row[M7-kept-47]
+5 failed, 47 passed, 1502 deselected in 19.88s

@@ -1,0 +1,45 @@
+'security dump-keychain -d'
+   0.12.3: deny: secret-shell: `security dump-keychain` reads stored credentials (a keychain item, a credential helper or the o
+   0.13.0: deny: secret-shell: `security dump-keychain` reads stored credentials (a keychain item, a credential helper or the o
+'security dump-keychain'
+   0.12.3: deny: secret-shell: `security dump-keychain` reads stored credentials (a keychain item, a credential helper or the o
+   0.13.0: deny: secret-shell: `security dump-keychain` reads stored credentials (a keychain item, a credential helper or the o
+'security find-generic-password -l mylabel -w'
+   0.12.3: deny: secret-shell: `security find-generic-password` with the secret shown reads stored credentials (a keychain item
+   0.13.0: deny: secret-shell: `security find-generic-password` with the secret shown reads stored credentials (a keychain item
+'security find-generic-password -a me -g'
+   0.12.3: deny: secret-shell: `security find-generic-password` with the secret shown reads stored credentials (a keychain item
+   0.13.0: deny: secret-shell: `security find-generic-password` with the secret shown reads stored credentials (a keychain item
+'s=agent-app; security find-generic-password -s "${s}-key" -w'
+   0.12.3: deny: secret-shell: `security find-generic-password` with the secret shown reads stored credentials (a keychain item
+   0.13.0: deny: secret-shell: `security find-generic-password` with the secret shown reads stored credentials (a keychain item
+'security find-generic-password -s other-entry'
+   0.12.3: silent
+   0.13.0: silent
+'git checkout -fB main'
+   0.12.3: ask: Deletion guard (owner rule: never auto-approve deletions, scripts included): command contains a delete/discard
+   0.13.0: deny: protected-branch: `git checkout -fB main` writes the branch on 'main' (<scratch>
+'git switch -fC main'
+   0.12.3: silent
+   0.13.0: deny: protected-branch: `git switch -fC main` writes the branch on 'main' (<scratch>
+'git switch --force-create=main'
+   0.12.3: silent
+   0.13.0: deny: protected-branch: `git switch --force-create=main` writes the branch on 'main' (<scratch>
+'git branch main abc123'
+   0.12.3: silent
+   0.13.0: deny: protected-branch: `git branch main abc123` writes the branch on 'main' (<scratch>
+'git checkout -b main'
+   0.12.3: silent
+   0.13.0: deny: protected-branch: `git checkout -b main` writes the branch on 'main' (<scratch>
+'git worktree add -B main ../x'
+   0.12.3: silent
+   0.13.0: deny: protected-branch: `git worktree add -B main ../x` writes the branch on 'main' (<scratch>
+'git worktree add ../x main'
+   0.12.3: silent
+   0.13.0: silent
+"printf '[user]\\n name = x\\n' >> ~/.gitconfig"
+   0.12.3: silent
+   0.13.0: deny: Secret boundary (AGENTS.md rule 6): ~/.gitconfig is the global git configuration, which holds the identity and
+'git config --remove-section credential.https://github.com'
+   0.12.3: silent
+   0.13.0: deny: git-guard: `git config --remove-section credential.https://github.com` changes the clone's identity, signing o

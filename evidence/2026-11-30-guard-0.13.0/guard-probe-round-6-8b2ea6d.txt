@@ -1,0 +1,30 @@
+'gh pr comment 5 --body " $X/approve 0123456789abcdef0123456789abcdef01234567"'
+   0.12.3: silent
+   0.13.0: deny: tracker-guard: `gh pr comment` posts a comment whose body the guard cannot read as plain text, on a line that 
+'X=\'/approve 0123456789abcdef0123456789abcdef01234567\'; gh pr comment 5 --body "$X"'
+   0.12.3: silent
+   0.13.0: deny: tracker-guard: `gh pr comment` posts a comment whose body the guard cannot read as plain text, on a line that 
+'gh pr comment 5 --body " "$\'\\0x\'"/approve 0123456789abcdef0123456789abcdef01234567"'
+   0.12.3: silent
+   0.13.0: deny: tracker-guard: `gh pr comment` posts a comment whose body the guard cannot read as plain text, on a line that 
+'gh pr comment 5 --body "cost \\$5, owner to /approve later"'
+   0.12.3: silent
+   0.13.0: deny: tracker-guard: `gh pr comment` posts a comment whose body the guard cannot read as plain text, on a line that 
+'gh pr comment 5 --body "see $URL, owner to /approve later"'
+   0.12.3: silent
+   0.13.0: deny: tracker-guard: `gh pr comment` posts a comment whose body the guard cannot read as plain text, on a line that 
+'echo APPROVE | gh api repos/o/r/pulls/5/reviews -F event=@- -f commit_id=0123456789abcdef0123456789
+   0.12.3: silent
+   0.13.0: deny: tracker-guard: `gh api repos/o/r/pulls/5/reviews` takes its body or a field from standard input on a line that
+'echo x >> ~/.GitConfig'
+   0.12.3: silent
+   0.13.0: deny: Secret boundary (AGENTS.md rule 6): ~/.GitConfig is the global git configuration, which holds the identity and
+'echo /tmp/f/.git > .git/commondir'
+   0.12.3: silent
+   0.13.0: deny: Secret boundary (AGENTS.md rule 6): .git/commondir is a ref file of the clone (packed-refs or below refs/), or
+"printf 'gitdir: /tmp/f/.git' > sub/.git"
+   0.12.3: silent
+   0.13.0: deny: Secret boundary (AGENTS.md rule 6): sub/.git is a ref file of the clone (packed-refs or below refs/), or a fil
+'git switch --cr main'
+   0.12.3: silent
+   0.13.0: deny: protected-branch: `git switch --cr main` writes the branch on 'main' (<scratch>

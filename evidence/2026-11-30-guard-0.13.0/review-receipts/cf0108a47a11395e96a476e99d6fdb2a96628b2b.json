@@ -1,0 +1,30 @@
+{
+  "base": "1a58430",
+  "base_sha": "1a584302f675ad87c90259401fc0480abc83d795",
+  "base_tree": "0c7c50c42c21ede86db9706da90fb2cbcb2b2001",
+  "cost_usd": 1.119276,
+  "diff_command": "env -u GIT_CONFIG_PARAMETERS -u GIT_CONFIG_COUNT -u GIT_DIFF_OPTS GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null git diff --full-index --no-ext-diff --no-color --no-textconv --diff-algorithm=myers --src-prefix=a/ --dst-prefix=b/ --unified=3 --find-renames --no-relative --indent-heuristic --inter-hunk-context=0 --submodule=short --ignore-submodules=none -O/dev/null -l1000 1a584302f675ad87c90259401fc0480abc83d795...cf0108a47a11395e96a476e99d6fdb2a96628b2b",
+  "diff_sha256": "69b3f73b83e1f10d5fb132643ff620a200ee801524700b18967a56b81b09d4fc",
+  "duration_ms": 21975,
+  "findings": [
+    {
+      "file": "DECISIONS.md",
+      "line": 856,
+      "severity": "MINOR",
+      "summary": "The new sentence says \"the commit after it adds only that file and this sentence\". That commit also adds two rows to evidence/2026-11-30-guard-0.13.0/SUMMARY.md (lines 45 and 159 in this diff). The claim matters because it is why the checks over 1a58430 can stand in for HEAD, so it should list every file the commit changes. The SUMMARY.md change is index rows only and does not change that reasoning. Suggested wording: \"adds only that file, its two SUMMARY.md rows and this sentence\", or the earlier form \"adds only evidence files and this line\"."
+    }
+  ],
+  "head_tree": "904b8e844bb91fedb0c50b458faea2d403d29c69",
+  "merge_base": "1a584302f675ad87c90259401fc0480abc83d795",
+  "model_requested": "opus",
+  "models": [
+    "claude-opus-5-5"
+  ],
+  "prompt_file": "../../../tools/review/prompt.md",
+  "prompt_sha256": "11634cc77d2c40d1ed755733037c83e24d55c11f75196ac6be331aaece3b648e",
+  "sha": "cf0108a47a11395e96a476e99d6fdb2a96628b2b",
+  "summary": "This diff changes records only. It adds one sentence to DECISIONS.md, two rows to evidence/2026-11-30-guard-0.13.0/SUMMARY.md and a new evidence file with the checks over merge commit 1a58430. No test, check, CI step or code changes. No secrets or client data appear: the home path is redacted as `<home>`. The evidence file supports the numbers in the new sentence: ruff clean; 11,902 passed and 10 skipped on Python 3.13 and 3.9; conformance 4,939 cases, 0 differ; 72 commits checked, none rejected; and the head is 1a584302. One statement in the record is wrong about what the follow-up commit changes. The sha256 in the SUMMARY.md row could not be checked against the file from the diff alone.",
+  "ts": "2026-11-30T17:14:05Z",
+  "verdict": "COMMENT",
+  "verdict_as_answered": "COMMENT"
+}

@@ -1,0 +1,69 @@
+# agent-approval-check: the owner's approval of a pull request with agent work, and a DECISIONS.md line for a
+# change to a control (item #107, Phase 2 plan steps 2.2 and 2.6).
+#
+# Both events run this file as it is on the default branch, never a pull request's copy, and each job checks out
+# the default branch only, so a pull request cannot change its judge. No trigger of the pull-request-target kind
+# (GitHub blocks it by default in public repositories from 2026-12-02; tools/tests/test_workflows.py refuses the
+# name in every workflow). Each job posts a commit status on the pull request's head;
+# .github/rulesets/main.json requires both by name, pinned to GitHub Actions (app 15368), once step 2.7 applies it.
+# Text from the event (a comment's body) is read in `if:` expressions only, never in a shell line.
+name: agent-approval-check
+
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+  issue_comment:
+    # edited and deleted too: an approval edited or removed after it counted turns the status back to pending
+    types: [created, edited, deleted]
+
+permissions: {}
+
+jobs:
+  approval:
+    if: >-
+      (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request') ||
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
+       (startsWith(github.event.comment.body, '/approve') || startsWith(github.event.changes.body.from, '/approve')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    # per job, not per workflow: a comment run that skips both jobs must not take a queued judgement's place
+    concurrency:
+      group: approval-${{ github.event.issue.number || github.event.workflow_run.pull_requests[0].number || github.run_id }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: the owner's approval of the head (tools/guard/approval_check.py)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.issue.number || github.event.workflow_run.pull_requests[0].number }}
+        run: python3 tools/guard/approval_check.py --post
+
+  decision-line:
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    concurrency:
+      group: decision-line-${{ github.event.workflow_run.pull_requests[0].number || github.run_id }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: a control changed needs a DECISIONS.md line (tools/guard/decision_line.py)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
+        run: python3 tools/guard/decision_line.py --post

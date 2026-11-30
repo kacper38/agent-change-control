@@ -43,9 +43,17 @@ def _name_problem(ln: str, foreign: list) -> str:
     value = value.strip("'\"")
     if "${{" in value:
         start = value.split("${{", 1)[0]
-        hit = next((c for c in foreign if c.startswith(start)), None)
-        return f"a `name:` expression that may come out as the required context {hit}" if hit else ""
+        hits = [c for c in foreign if c.startswith(start)]
+        return f"a `name:` expression that may come out as a required context ({', '.join(hits)})" if hits else ""
     return f"a job named like the required context {value}" if value in foreign else ""
+
+
+# Review 3 of #107: YAML spells a key or a text without its letters through a double-quoted escape (`"\x63i"`, a
+# line ended by `\`) or puts a key on a line of its own (`? ci`). Outside the shell text of a `run:` block, either
+# counts against the workflow; this reader is a text tripwire, not a YAML parser.
+_EXPLICIT_KEY = re.compile(r"^\s*(?:-\s+)?\?(\s|$)")
+_ESCAPED = re.compile(r"""(?:^|[\s{,:\[-])"[^"]*\\""")
+_RUN_BLOCK = re.compile(r"^(\s*(?:-\s+)?)run\s*:\s*[|>]")  # group 1 ends at the key's column
 
 
 def problems(folder: pathlib.Path) -> list:
@@ -54,7 +62,17 @@ def problems(folder: pathlib.Path) -> list:
     for wf in files:
         text = wf.read_text()
         lines = text.splitlines()
+        block = None  # the column of a `run: |` or `run: >` key while its shell text follows (indented deeper)
         for n, ln in enumerate(lines, 1):
+            indent = len(ln) - len(ln.lstrip())
+            if block is not None and (not ln.strip() or indent > block):
+                continue  # shell text, not YAML
+            rb = _RUN_BLOCK.match(ln)
+            block = len(rb.group(1)) if rb else None
+            if _EXPLICIT_KEY.match(ln):
+                found.append(f"{wf.name}:{n}: an explicit `?` key this reader cannot place")
+            if _ESCAPED.search(ln):
+                found.append(f"{wf.name}:{n}: a double-quoted text with an escape this reader cannot read")
             m = _USES.match(ln)
             if m and not _PINNED.fullmatch(m.group(1)):
                 found.append(f"{wf.name}:{n}: `uses: {m.group(1)}` is not pinned to a full commit SHA")
@@ -110,7 +128,7 @@ def test_the_workflows_keep_the_rules():
      "required context decision-line"),
     ("a.yml", "on: pull_request\npermissions: {}\njobs:\n  x:\n    name: 'ci'\n", "required context ci"),
     ("a.yml", "on: pull_request\npermissions: {}\njobs:\n  x:\n    name: ${{ 'agent-approval-check' }}\n",
-     "may come out as the required context"),
+     "may come out as a required context (ci, agent-approval-check, decision-line)"),
     ("ci.yml", "on: pull_request\npermissions: {}\njobs:\n  decision-line:\n    runs-on: x\n",
      "required context decision-line"),
     # review 2 of #107: keys
@@ -124,10 +142,22 @@ def test_the_workflows_keep_the_rules():
     ("a.yml", "permissions: {}\njobs:\n  \"decision-line\":\n    runs-on: x\n", "required context decision-line"),
     ("a.yml", "permissions: {}\njobs:\n  x:\n    name: >-\n      ci\n", "cannot read"),
     ("a.yml", "permissions: {}\njobs:\n  x:\n    name:\n      ci\n", "cannot read"),
-    ("a.yml", "permissions: {}\njobs:\n  x:\n    name: c${{ '' }}i\n", "may come out as the required context ci"),
+    ("a.yml", "permissions: {}\njobs:\n  x:\n    name: c${{ '' }}i\n", "may come out as a required context (ci)"),
     ("a.yml", "permissions: {}\njobs:\n  x:\n    name: ${{ matrix.n }}\n", "may come out"),
     ("a.yml", "permissions: {}\njobs:\n  x: {name: ci, runs-on: x}\n", "cannot read"),
     ("a.yml", "permissions: {}\njobs:\n  x:\n    name: ci # c\n", "required context ci"),
+    # review 3 of #107: escapes and explicit keys
+    ("a.yml", "permissions: {}\njobs:\n  \"\\x63i\":\n    runs-on: x\n", "escape"),
+    ("a.yml", "permissions: {}\njobs:\n  x:\n    name: \"\\u0063i\"\n", "escape"),
+    ("a.yml", "permissions: {}\njobs:\n  x:\n    name: \"c\\\n      i\"\n", "escape"),
+    ("a.yml", "permissions:\n  \"st\\x61tuses\": write\n", "escape"),
+    ("a.yml", "permissions: {\"st\\x61tuses\": write}\n", "escape"),
+    ("a.yml", "permissions: {}\njobs:\n  ? ci\n  : {runs-on: x}\n", "explicit"),
+    ("a.yml", "permissions:\n  ? statuses\n  : write\n", "explicit"),
+    ("a.yml", "permissions: {}\njobs:\n  x:\n    steps:\n      - run: echo hi\n    name: ci\n", "required context ci"),
+    # a sibling key of a `- run: |` step is YAML again, not shell text
+    ("a.yml", "permissions: {}\njobs:\n  x:\n    steps:\n      - run: |\n          echo hi\n        name: \"\\x63i\"\n",
+     "escape"),
 ])
 def test_each_rule_catches_its_break(tmp_path, name, body, expect):
     (tmp_path / name).write_text(body)
@@ -140,6 +170,8 @@ def test_each_rule_catches_its_break(tmp_path, name, body, expect):
     "permissions: {}\njobs:\n  x:\n    name: test (python ${{ matrix.python }})\n",
     "permissions: {}\njobs:\n  x:\n    steps:\n      - name: guards (test tampering, image tags)\n",
     "permissions: {}\non:\n  workflow_run:\n    workflows: [ci]\n",
+    "permissions: {}\njobs:\n  x:\n    steps:\n      - run: |\n"
+    "          printf \"a\\tb\"\n          echo \"ci: statuses: write\"\n",
 ])
 def test_what_the_reader_lets_through(tmp_path, body):
     (tmp_path / "a.yml").write_text(body)

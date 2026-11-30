@@ -330,7 +330,8 @@ def test_a_new_target_never_inherits_the_kits_owner_verbs(tmp_path, boundary):
     mine = json.loads((kit / ".claude/guard.json").read_text())
     got = json.loads((t / ".claude/guard.json").read_text())
     assert mine["owner_verbs"] == "delegated" and "owner_verbs" not in got
-    assert got == {**{k: v for k, v in mine.items() if k != "owner_verbs"}, "boundary": boundary, "workflows": []}
+    drop = ("owner_verbs", "identity")  # item #107: the kit's identity is never a new target's either
+    assert got == {**{k: v for k, v in mine.items() if k not in drop}, "boundary": boundary, "workflows": []}
 
 
 IDENTITY_LINE = ('  "identity": {"logins": ["agent-x[bot]"], "emails": ["1+agent-x[bot]@users.noreply.github.com", '

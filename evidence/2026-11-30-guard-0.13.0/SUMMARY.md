@@ -105,6 +105,22 @@ every finding.
   cap; B's tree is `47e8405`'s) and `review-8-head-cf0108a.txt`, each with its receipt in `review-receipts/` (only
   the last was the pull request's head). `DECISIONS.md` answers every finding.
 
+## Round 7
+
+| Step | Commits | Evidence, run by the orchestrator |
+|---|---|---|
+| Rows: the review of round 6 | `fb59b1b` | `round-7-rows-red-496474d.txt` (the rows on the code of `496474d`) |
+| Code | `6f49366` | `done-evidence-final-6f49366.txt` (`done-evidence-final.sh` at the code head) |
+
+- `guard-probe-round-7.py`: the review's cases, with `guard-probe-round-7-496474d.txt` (before the fix; the confirmed
+  form `read X <<< …; --body="$X"; echo '$X'` is silent there) and `guard-probe-round-7-6f49366.txt`.
+- `probes-6f49366-vs-8b2ea6d.txt`: every earlier probe again at `6f49366`, each with the same answers as at `8b2ea6d`.
+- `tags-check.py` now counts a `new` row as red only when it FAILED; `tags-0123-6f49366.txt`: 614 `kept` tests pass
+  on 0.12.3, 978 `new` tests fail, none against its tag, no ERROR.
+- The replay at `6f49366`: `replay-6f49366-own.txt` and `replay-6f49366-client.txt`. Weaker: none. Stronger: 61
+  occurrences in 60 cells, those of `8b2ea6d` plus this session's own debugging command of round 7.
+- The review of round 6: `review-9-head-496474d.txt` with its receipt (the pull request's head then).
+
 ## Names
 
 Each file here was cut from a file of the orchestrating session (machine paths replaced). The scripts that cut them
@@ -187,7 +203,7 @@ are not kept; this table gives each file's source and the sha256 of the committe
 | `round-6-remote-rows-red-2542bad.txt` | `<scratch>/m2/r6-rows2-red.txt` | `f53a1c73809e4b18218af6b2a2ea7c5b6f3376b4cc8779b61ee1b7103295c493` |
 | `round-6-switch-rows-red-d1901b7.txt` | `<scratch>/m2/r6-switch-rows-red-d1901b7.txt` | `0488149cda3c3823629e6a8852a23c9b86c18c9995abe1ad3beb4b62d0396917` |
 | `round-4-rows-red-5eadc55.txt` | `<scratch>/m2/round-4-rows-red-5eadc55.txt` | `42854c7ae458e5d14f7e5bf970b64e28d437040c97b6b1b2d4e2f67113b4796d` |
-| `tags-check.py` | `<scratch>/ev-r6/tags-check.py` | `ad2ab455b5389fc55434686e1d81c8b3ac2e3cf94133a9957e31bc84ec4e528c` |
+| `tags-check.py` | `<scratch>/ev-r7/tags-check.py` (round 7; round 6 cut it from `<scratch>/ev-r6/tags-check.py`) | `683f69e36b31cc6c4d5e75d992b501d3e10e92df845876e1fa39190b9b95f544` |
 | `tags-0123-8b2ea6d.txt` | `<scratch>/ev-r6/tags-0123-8b2ea6d.txt` | `1e7311042a93bc09f6306689973dd4a04891ac565778aab1634866876757b163` |
 | `guard-probe-round-6.py` | `<scratch>/m2/probe-r6.py` | `0d11a1f0abe4984209c95fec33076c7bdf62005c0512827cb30d0cc00e288a52` |
 | `guard-probe-round-6-7e6eadf.txt` | `<scratch>/m2/probe-r6-7e6eadf.txt` | `a01e2a97c5b6a91d240e652a5950616720cd35930f6fbf3b08124c6ce3f6fb05` |
@@ -210,3 +226,14 @@ are not kept; this table gives each file's source and the sha256 of the committe
 | `review-receipts/e1d038efcb8dd206d7c32215f33c7671c7fae57f.json` | `<main checkout>/.git/worktrees/evA/fresh-review/e1d038efcb8dd206d7c32215f33c7671c7fae57f.json` | `599038415add021e8be6ca5efc72e217153780917cb7f15d5b24347f29bcfeb9` |
 | `review-receipts/6a7f40ae885a12a936581fe8f4805edec87adf8b.json` | `<main checkout>/.git/worktrees/evsplit/fresh-review/6a7f40ae885a12a936581fe8f4805edec87adf8b.json` | `7997bf0d60fbf9ec1157ac27ca5f6994c781674f2fc365c7f2668756d0ea2eda` |
 | `review-receipts/cf0108a47a11395e96a476e99d6fdb2a96628b2b.json` | `<main checkout>/.git/worktrees/guard-0130/fresh-review/cf0108a47a11395e96a476e99d6fdb2a96628b2b.json` | `46eb106ff11961d6484f43c3e9e729a5ee5f4a398426d74bbc3f03df4282c86f` |
+| `round-7-rows-red-496474d.txt` | `<scratch>/m2/r7-rows-red-496474d.txt` | `2ca278e7a5918fb5a619068040e2d3735b0a0f4f5e98523b973488f72316282c` |
+| `guard-probe-round-7.py` | `<scratch>/m2/probe-r7.py` | `af32d827e8099e440e9087a12c1ddb6d28a5f7c2e39074a855b1c2106c575272` |
+| `guard-probe-round-7-496474d.txt` | `<scratch>/ev-r7/probe-round-7-496474d.txt` | `359b590a9218601580f14eef636bd8c0532ec2d2410207e5f54be00d05fd56f4` |
+| `guard-probe-round-7-6f49366.txt` | `<scratch>/ev-r7/probe-round-7-6f49366.txt` | `5f6d56f5e89d70339eff30704c17d2009b6a6ff13370e30d40cb0d519974a2f7` |
+| `probes-6f49366-vs-8b2ea6d.txt` | `<scratch>/ev-r7/probes-6f49366-vs-8b2ea6d.txt` | `f8b077bbcb9e789b1c0b6db0028da33e605b540c58630a545947c78cfdb21d54` |
+| `tags-0123-6f49366.txt` | `<scratch>/ev-r7/tags-0123-6f49366.txt` | `fcd2b1a53f53bb38479f834e7e2a238bb88df673ead15dd8531812d688d3564e` |
+| `replay-6f49366-own.txt` | `<scratch>/replay/out-6f49366/own.log` | `8d5be3b56f6e43d850c90a36af6aa91d55b283f37f24ca13199f3ff5f260dda1` |
+| `replay-6f49366-client.txt` | `<scratch>/replay/out-6f49366/client.log` | `c5768ddcb057113aeab28da393e035514059d3a1cffce2de7018cec493d53d37` |
+| `review-9-head-496474d.txt` | `<scratch>/fr/review-r6-head.txt` | `007d6bd6882d0ab1e3619bf5fe6709ff44db2c46821a9ab0a918ba014a281642` |
+| `review-receipts/496474d05778d6033c633e66a3d6f5246bf7de38.json` | `<main checkout>/.git/worktrees/guard-0130/fresh-review/496474d05778d6033c633e66a3d6f5246bf7de38.json` | `a660b8132ad149a0995b01e7c80045797f50bbb6cd3b55b75ed7982e7c087d5b` |
+| `done-evidence-final-6f49366.txt` | `<scratch>/ev-r7/done-evidence-final-6f49366.txt` | `37d259a52bec4170728af6f35c2c45f2cf762ec40d1de4c39d39e8398fc66601` |

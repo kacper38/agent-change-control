@@ -2,7 +2,9 @@
 `test` gives pytest as `--ignore` is the whole pytest run of exactly one other job, on the same Pythons; no job that
 runs pytest has an `if:` or `continue-on-error`; and the job `ci` runs always and exits 1 unless that job succeeded.
 So the jobs together run what one full `pytest` runs, in the forms this test reads. It reads the workflow's text,
-not what pytest does: an environment variable that reaches pytest or a changed conftest is left to review."""
+not what pytest does: an environment variable that reaches pytest or a changed conftest is left to review, and so is
+`ci`'s own step: an `if:` or `continue-on-error` on it, `if: always()` moved onto it, or an `exit 0` before its check
+(second review of item #118)."""
 import pathlib
 import re
 import shlex

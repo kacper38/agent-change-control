@@ -3277,8 +3277,10 @@ def _branch_write_on_protected(sub: Optional[str], rest: list[str], protected: s
     if sub == "branch":
         longs, shorts = _git_options(sub, rest)
         operands = [t for t in rest if not t.startswith("-")]
-        if shorts & set("mMcC") or _git_prefix(longs, ("move", "copy")):
-            names = operands
+        if shorts & set("mM") or _git_prefix(longs, ("move",)):
+            names = operands  # a rename removes the old name and writes the new one
+        elif shorts & set("cC") or _git_prefix(longs, ("copy",)):
+            names = operands[1:2] or operands[:1]  # round 3: a copy writes only its new name
         elif "f" in shorts or _git_prefix(longs, ("force",)):
             names = operands[:1]
     elif sub in ("checkout", "switch"):

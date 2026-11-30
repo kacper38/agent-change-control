@@ -538,6 +538,11 @@ A2-new | deny | tracker-guard | gh pr comment 5 --body "see $URL, owner to /appr
 A3-new | deny | tracker-guard | echo APPROVE|gh api repos/o/r/pulls/5/reviews -F event=@- -f commit_id=abc | standard input
 A5-kept | silent | - | gh pr comment 5 --body 'cost $5, owner to /approve later' | -
 A5-kept | silent | - | gh pr comment 5 --body "see $URL for the logs" | -
+# round 6: git takes a unique prefix of a long option (`--cr` is `--create`)
+R1-new | deny | protected-branch | git switch --cr main | --cr main
+R1-new | deny | protected-branch | git switch --crea=main | --crea=main
+R1-new | deny | protected-branch | git switch --force-cr main abc123 | --force-cr main
+R4-kept | silent | - | git switch --cr feat/y | -
 """  # noqa: E501 (a row holds its command and reason as written)
 
 # id | expected | rule | kind (write, edit, read, call) | the path in the work clone, or the tool's op | the tool's

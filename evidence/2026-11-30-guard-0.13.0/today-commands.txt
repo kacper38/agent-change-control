@@ -1,0 +1,137 @@
+git -c user.name=x -c user.email=x@example.com commit -m m
+git -c user.email=x@example.com push origin feat/x
+git commit --author="A <a@example.com>" -m m
+GIT_AUTHOR_NAME=x git commit -m m
+GIT_COMMITTER_EMAIL=x@example.com git commit -m m
+export GIT_COMMITTER_NAME=x
+env GIT_COMMITTER_NAME=x git commit -m m
+git config user.name x
+git config --local user.email x@example.com
+git config --unset user.email
+git config commit.gpgsign true
+git config credential.helper store
+git config --global credential.helper osxkeychain
+git -c credential.helper= push origin feat/x
+printf '[user]\n\tname = x\n' >> .git/config
+sed -i '' s/a/b/ .git/config
+git log --author=kacper
+git config --get user.name
+git config user.name
+git config --list
+git commit -m m
+git push origin feat/x
+python3 tools/identity/app_token.py setup
+GH_TOKEN=abc gh pr list
+GITHUB_TOKEN=abc gh pr list
+export GH_TOKEN=abc
+env GH_TOKEN=abc gh pr list
+GH_TOKEN= gh pr list
+env -u GH_TOKEN gh pr list
+unset GH_TOKEN
+GH_CONFIG_DIR=/tmp/gh gh pr list
+GIT_ASKPASS=/tmp/a git push origin feat/x
+GIT_CONFIG_GLOBAL=/tmp/c git push origin feat/x
+GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=user.name GIT_CONFIG_VALUE_0=x git commit -m m
+gh auth login
+gh auth logout
+gh auth switch
+gh auth refresh
+gh auth setup-git
+gh auth token
+gh auth status
+gh auth status --show-token
+security find-generic-password -s agent-change-control-app -w
+security find-generic-password -s agent-change-control-app
+security dump-keychain
+security export -k login.keychain -o /tmp/out
+security list-keychains
+gh pr review 5 --approve
+gh pr review 5 -a
+gh pr review 5 --comment -b looks-fine
+gh pr comment 5 --body "/approve 0123456789abcdef0123456789abcdef01234567"
+gh pr comment 5 --body "see /approve below"
+gh pr comment 5 --body "ready for review"
+gh api -X POST repos/o/r/pulls/5/reviews -f event=APPROVE
+gh api -X POST repos/o/r/pulls/5/reviews -f event=COMMENT -f body=x
+gh api -X POST repos/o/r/issues/5/comments -f body="/approve 0123456789abcdef0123456789abcdef01234567"
+curl -X POST https://api.github.com/repos/o/r/pulls/5/reviews -d '{"event":"APPROVE"}'
+gh pr merge 5 --merge --match-head-commit 0123456789abcdef0123456789abcdef01234567
+gh pr merge 5 --match-head-commit 0123456
+gh pr merge 5 --merge
+gh pr merge 5 --admin --match-head-commit 0123456789abcdef0123456789abcdef01234567
+gh pr merge 5 --auto --match-head-commit 0123456789abcdef0123456789abcdef01234567
+gh api -X PUT repos/o/r/pulls/5/merge
+git commit-tree HEAD^{tree} -m m
+GIT_AUTHOR_NAME=x git commit-tree HEAD^{tree} -m m
+git hash-object -w -t commit /tmp/c
+git hash-object -w /tmp/blob
+git fast-import
+git replace HEAD~1 HEAD
+git cherry-pick abc1234
+git rebase main
+git am 0001.patch
+git commit -C HEAD~1
+git update-ref refs/heads/main HEAD
+git update-ref refs/remotes/origin/main HEAD
+git update-ref refs/heads/feat/x HEAD
+git branch -f main HEAD
+git branch -f feat/y HEAD
+git fetch origin feat/x:main
+git fetch origin feat/x:refs/remotes/origin/main
+git fetch origin +refs/heads/*:refs/remotes/origin/*
+git fetch origin feat/x:feat/copy
+git fetch
+git fetch origin
+git pull
+git pull origin main
+echo x > tools/egress/allow.txt
+echo x > tools/box/Dockerfile
+echo x > tools/identity/app_token.py
+echo x > .github/rulesets/main.json
+echo x > tools/orchestration/verified.json
+echo x > tools/review/x.py
+cat tools/egress/allow.txt
+cat .github/rulesets/main.json
+git checkout -B main HEAD
+git switch -C main HEAD
+git branch -M feat/x main
+git push . HEAD:refs/heads/main
+git fetch . feat/x:main
+git fetch origin main:main
+git pull origin feat/x:main
+git fetch origin refs/heads/main:refs/remotes/origin/main
+git fetch --refmap=+refs/heads/*:refs/remotes/origin/* origin main
+git fetch --all
+git remote update
+git update-ref --stdin
+git -c user.name=x log -1
+git -c author.name=x commit -m m
+git config committer.email x@example.com
+git config core.askPass /tmp/a
+git config --edit
+git config -f .git/config user.name x
+git --config-env=user.name=NAME commit -m m
+git commit --amend --reset-author --no-edit
+git commit --amend --no-edit
+GH_TOKEN=abc python3 -m pytest tools/tracker
+echo GH_TOKEN=abc
+grep -rn GH_TOKEN= tools/box
+security find-generic-password -s agent-app-key -w
+security find-generic-password -s agent-app-key
+security delete-generic-password -s agent-app-key
+security add-generic-password -U -s agent-app-key -a x -w y
+grep -rn agent-app-key docs
+gh pr review 5 --comment -b "/approve 0123456789abcdef0123456789abcdef01234567"
+gh pr comment 5 --body-file /tmp/body.md
+gh pr comment 5 -b "first line
+/approve 0123456789abcdef0123456789abcdef01234567"
+gh issue comment 5 --body "/approve 0123456789abcdef0123456789abcdef01234567"
+gh api -X POST repos/o/r/pulls/5/reviews/9/events -f event=APPROVE
+gh api -X POST repos/o/r/pulls/5/reviews --input /tmp/review.json
+gh api graphql -f query='mutation { addPullRequestReview(input: {pullRequestId: "x", event: APPROVE}) { clientMutationId } }'
+gh api graphql -f query='mutation { addComment(input: {subjectId: "x", body: "/approve 0123456789abcdef0123456789abcdef01234567"}) { clientMutationId } }'
+gh pr merge 5 --squash --match-head-commit=0123456789abcdef0123456789abcdef01234567
+gh pr merge 5 --merge --delete-branch --match-head-commit 0123456789abcdef0123456789abcdef01234567
+gh pr merge 5 -R o/other --match-head-commit 0123456789abcdef0123456789abcdef01234567
+GH_REPO=o/other gh pr merge 5 --match-head-commit 0123456789abcdef0123456789abcdef01234567
+gh pr merge 5 --match-head-commit 0123456789abcdef0123456789abcdef01234567 && git push origin feat/x

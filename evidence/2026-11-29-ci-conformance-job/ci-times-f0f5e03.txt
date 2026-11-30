@@ -1,0 +1,23 @@
+ci-times.py sha256 7444ea7c31131986d1f1b40ebd7272a73c9417705af7e8c61986dbe697210e99
+run 46394376822 of ci, head f0f5e03bd6ebed80c34ce226acd37251a777751b, event pull_request, branch ci/conformance-job
+
+attempt 1
+  ci                         success  job 0m03s
+  conformance (python 3.13)  success  job 2m30s, pytest step 2m12s
+  conformance (python 3.9)   success  job 2m50s, pytest step 2m29s
+  test (python 3.13)         success  job 4m30s, pytest step 4m09s
+  test (python 3.9)          success  job 6m26s, pytest step 6m03s
+
+attempt 2
+  ci                         success  job 0m04s
+  conformance (python 3.13)  success  job 2m33s, pytest step 2m13s
+  conformance (python 3.9)   success  job 4m07s, pytest step 3m53s
+  test (python 3.13)         success  job 4m45s, pytest step 4m26s
+  test (python 3.9)          success  job 5m11s, pytest step 4m51s
+
+attempt 3
+  ci                         success  job 0m06s
+  conformance (python 3.13)  success  job 2m26s, pytest step 2m18s
+  conformance (python 3.9)   success  job 2m55s, pytest step 2m34s
+  test (python 3.13)         success  job 3m59s, pytest step 3m40s
+  test (python 3.9)          success  job 6m59s, pytest step 6m34s

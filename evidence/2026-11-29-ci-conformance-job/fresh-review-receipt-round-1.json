@@ -1,0 +1,42 @@
+{
+  "base": "f214685",
+  "base_sha": "f21468511b6c8f6b4936172f30ec90b32733fb35",
+  "base_tree": "f20404fbd70eb2a7a2d90a87d38c68aac0598baa",
+  "cost_usd": 0.5731877999999999,
+  "diff_command": "env -u GIT_CONFIG_PARAMETERS -u GIT_CONFIG_COUNT -u GIT_DIFF_OPTS GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null git diff --full-index --no-ext-diff --no-color --no-textconv --diff-algorithm=myers --src-prefix=a/ --dst-prefix=b/ --unified=3 --find-renames --no-relative --indent-heuristic --inter-hunk-context=0 --submodule=short --ignore-submodules=none -O/dev/null -l1000 f21468511b6c8f6b4936172f30ec90b32733fb35...db37d5327f1088cc8e6f9253b1a5f0db07b7196f",
+  "diff_sha256": "385b23d8e0888a9408260babf7162cb481994ed1bf42b82c9691c7a47330d178",
+  "duration_ms": 131571,
+  "findings": [
+    {
+      "file": "tools/tests/test_workflows.py",
+      "line": 33,
+      "severity": "MINOR",
+      "summary": "The reader takes any line `run: python -m pytest \u2026` as a pytest run. It ignores a step's or job's `if:` and `continue-on-error: true`, so `- if: false` or `continue-on-error: true` on the conformance step leaves the job and `ci` green with the tests unrun, and the test still passes. Line 83 checks only the prefix `[ \"$CONFORMANCE\" = \"success\" ] || `. A guard line with no `exit 1`, or one moved inside the `pull_request`-only `if` block (indentation is stripped at line 31), also passes. The test also does not check that `ci` keeps `if: always()`. Rejecting `if:` and `continue-on-error` in jobs that run pytest, and requiring `exit 1` on the guard line, would close most of this."
+    },
+    {
+      "file": "docs/RULES.md",
+      "line": 30,
+      "severity": "MINOR",
+      "summary": "Row NN-3 says `tools/tests/test_workflows.py` \"fails when what the jobs run together is not one full `pytest` run\", and the docstring at tools/tests/test_workflows.py:3-4 says none of it \"can be skipped or fail while `ci` stays green\". Both say more than the test checks (see the finding above). DECISIONS.md:800 lists the checked conditions accurately. The rules table, which maps rules to their enforcers, should be narrowed to match, or the test extended."
+    },
+    {
+      "file": "DECISIONS.md",
+      "line": 805,
+      "severity": "MINOR",
+      "summary": "\"CI: the times of three runs at one head follow in the record commit.\" The CI timing evidence is not in this diff. The decision's limit (\"the conformance job itself over ten minutes on 3.9\") rests on it, and the owner dialog expects a second push. Merged at this head, the record would hold an unmet promise. The timings commit should land before merge."
+    }
+  ],
+  "head_tree": "30ca4e7691090066a35c4964d107647f23db4bd9",
+  "merge_base": "f21468511b6c8f6b4936172f30ec90b32733fb35",
+  "model_requested": "opus",
+  "models": [
+    "claude-opus-5-5"
+  ],
+  "prompt_file": "tools/review/prompt.md",
+  "prompt_sha256": "fd0c513750200b523a11f693aaf8747410faa9b58ef60afec77ee991bfc8549b",
+  "sha": "db37d5327f1088cc8e6f9253b1a5f0db07b7196f",
+  "summary": "The change moves the 34 conformance tests out of the `test` job and into a new `conformance` job on the same two Pythons, with the same pinned actions. `ci` needs the new job and fails unless its result is `success`, so no check is lost. The new test `tools/tests/test_workflows.py` holds the split. Its eleven planted breaks match the conditions DECISIONS.md lists. The evidence counts add up: 10,162 = 10,128 + 34, and 10,150 on main plus the 12 new tests. The diff holds no secrets and adds no permissions. Three minor findings: (1) the test cannot see some ways to skip the conformance step while `ci` stays green; (2) the docstring and RULES.md claim more than the test checks; (3) the CI timings the decision rests on are not in this diff yet.",
+  "ts": "2026-11-29T20:33:05Z",
+  "verdict": "COMMENT",
+  "verdict_as_answered": "COMMENT"
+}

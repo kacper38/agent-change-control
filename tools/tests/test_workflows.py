@@ -158,6 +158,9 @@ def test_the_workflows_keep_the_rules():
     # a sibling key of a `- run: |` step is YAML again, not shell text
     ("a.yml", "permissions: {}\njobs:\n  x:\n    steps:\n      - run: |\n          echo hi\n        name: \"\\x63i\"\n",
      "escape"),
+    # the shell text ends at the first line not indented past the `run:` key
+    ("a.yml", "permissions: {}\njobs:\n  x:\n    steps:\n      - run: |\n          echo hi\n      - name: s\n"
+     "        with:\n          ref: \"\\x63i\"\n", "escape"),
 ])
 def test_each_rule_catches_its_break(tmp_path, name, body, expect):
     (tmp_path / name).write_text(body)

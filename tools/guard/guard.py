@@ -2223,8 +2223,13 @@ CLONE_IDENTITY_MSG = ("git-guard: {what} changes the clone's identity, signing o
 PLUMBING_MSG = ("git-guard: {what}: plumbing that takes the commit's author and committer from its input can write "
                 "another identity than the clone's. Confirm the command.")
 _IDENTITY_KEY_RE = re.compile(r"^(user|author|committer)\.(name|email)$", re.IGNORECASE)
+# round 3: core.askPass, core.sshCommand and http.[<url>.]extraHeader give git another credential, as
+# credential.* and GIT_ASKPASS do
+_SOURCE_KEY_RE = re.compile(r"^(credential\..+|core\.askpass|core\.sshcommand|http\.(.+\.)?extraheader)$",
+                            re.IGNORECASE)
 _CLONE_KEY_RE = re.compile(r"^(user\..+|author\..+|committer\..+|commit\.gpgsign|credential\..+|include\.path"
-                           r"|includeif\..+\.path)$", re.IGNORECASE)
+                           r"|includeif\..+\.path|core\.askpass|core\.sshcommand|http\.(.+\.)?extraheader)$",
+                           re.IGNORECASE)
 _CLONE_SECTIONS = frozenset({"user", "author", "committer", "credential", "include"})
 _IDENTITY_SUBS = frozenset("commit merge revert tag cherry-pick rebase am pull push stash notes".split())
 _IDENTITY_VARS = frozenset({"GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL"})
@@ -2232,7 +2237,7 @@ _IDENTITY_VARS = frozenset({"GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTE
 GIT_SOURCE_MSG = ("git-guard: {what} gives git another configuration or credential source than the clone's, so it "
                   "can run under another identity or token than the session's; a session never does.")
 _GIT_SOURCE_VARS = frozenset({"GIT_ASKPASS", "GIT_CONFIG_COUNT", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM",
-                              "GIT_CONFIG_PARAMETERS"})
+                              "GIT_CONFIG_PARAMETERS", "GIT_SSH_COMMAND", "GIT_SSH"})
 _HOME_VARS = ("HOME", "XDG_CONFIG_HOME")  # another home is another global config and another gh login
 
 
@@ -2280,7 +2285,7 @@ def _git_identity(sub: str, rest: list[str], own: list[str]) -> Optional[Decisio
     """The git-guard verdict on the identity of one git call: another identity for a commit or a push (deny), for
     `commit-tree` (ask); a `git config` of the clone's identity (deny); plumbing that writes a commit (ask)."""
     keys = _git_config_keys(own)
-    helper = next((k for k in keys if k.lower().startswith("credential.")), None)
+    helper = next((k for k in keys if _SOURCE_KEY_RE.match(k)), None)
     if helper:
         return "deny", GIT_SOURCE_MSG.format(what=f"`git -c {helper}`")
     key = next((k for k in keys if _IDENTITY_KEY_RE.match(k)), None)
@@ -2293,7 +2298,8 @@ def _git_identity(sub: str, rest: list[str], own: list[str]) -> Optional[Decisio
     if sub == "config":
         key = _git_config_clone_key(rest)
         if key:
-            return "deny", CLONE_IDENTITY_MSG.format(what=f"`git config {key}`")
+            source = _SOURCE_KEY_RE.match(key) and not key.lower().startswith("credential.")
+            return "deny", (GIT_SOURCE_MSG if source else CLONE_IDENTITY_MSG).format(what=f"`git config {key}`")
     if sub == "hash-object" and "-w" in rest and any(
             t == "-tcommit" or (t == "-t" and rest[k + 1 : k + 2] == ["commit"]) for k, t in enumerate(rest)):
         return "ask", PLUMBING_MSG.format(what="`git hash-object -w -t commit`")

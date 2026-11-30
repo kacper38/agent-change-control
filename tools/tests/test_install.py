@@ -255,8 +255,10 @@ def test_a_new_target_gets_boundary_client_and_a_second_run_changes_nothing(tmp_
     assert r.returncode == 0, r.stderr
     assert boundary_of(t) == "client"
     assert "  boundary: client (new file)" in r.stdout
-    # item #103: the kit's own `owner_verbs` line, if it has one, is the only line a new target does not get
-    kit = [ln for ln in (ROOT / ".claude/guard.json").read_text().splitlines() if '"owner_verbs"' not in ln]
+    # item #103 and #107: the kit's own `owner_verbs` and `identity` lines, if it has them, are the only lines a new
+    # target does not get
+    kit = [ln for ln in (ROOT / ".claude/guard.json").read_text().splitlines()
+           if '"owner_verbs"' not in ln and '"identity"' not in ln]
     got = (t / ".claude/guard.json").read_text().splitlines()
     changed = [(a, b) for a, b in zip(kit, got) if a != b]
     assert [a for a, _ in changed][0] == '  "boundary": "own",' and len(kit) == len(got)
@@ -329,6 +331,51 @@ def test_a_new_target_never_inherits_the_kits_owner_verbs(tmp_path, boundary):
     got = json.loads((t / ".claude/guard.json").read_text())
     assert mine["owner_verbs"] == "delegated" and "owner_verbs" not in got
     assert got == {**{k: v for k, v in mine.items() if k != "owner_verbs"}, "boundary": boundary, "workflows": []}
+
+
+IDENTITY_LINE = ('  "identity": {"logins": ["agent-x[bot]"], "emails": ["1+agent-x[bot]@users.noreply.github.com", '
+                 '"a/b@box.invalid"]},\n')
+
+
+def identity_guard() -> str:
+    """The kit's own guard.json with an `identity` line, as the kit owner commits it (item #107)."""
+    lines = (ROOT / ".claude/guard.json").read_text().splitlines(keepends=True)
+    if not any('"identity"' in ln for ln in lines):
+        at = next(i for i, ln in enumerate(lines) if '"boundary"' in ln) + 1
+        lines.insert(at, IDENTITY_LINE)
+    return "".join(lines)
+
+
+@pytest.mark.parametrize("boundary", ["client", "own"])
+def test_a_new_target_never_inherits_the_kits_identity(tmp_path, boundary):
+    kit = kit_copy(tmp_path, identity_guard())
+    t = target_repo(tmp_path, None)
+
+    r = into_from(kit, t, "--boundary", boundary)
+
+    assert r.returncode == 0, r.stderr
+    mine = json.loads((kit / ".claude/guard.json").read_text())
+    got = json.loads((t / ".claude/guard.json").read_text())
+    assert mine["identity"]["logins"] and "identity" not in got
+    drop = ("identity", "owner_verbs")
+    assert got == {**{k: v for k, v in mine.items() if k not in drop}, "boundary": boundary, "workflows": []}
+
+
+@pytest.mark.parametrize("tail", [
+    '  "telemetry_dir": "x",\n  "identity": {"logins": ["a[bot]"]}\n}\n',
+    '  "identity": {\n    "logins": ["a[bot]"]},\n  "telemetry_dir": "x"\n}\n',
+    '  "identity": {"logins": ["a[bot]"]},\n  "identity": {"logins": ["b[bot]"]},\n  "telemetry_dir": "x"\n}\n',
+    '  "telemetry_dir": "x", "identity": {"logins": ["a[bot]"]},\n  "scratch_md_mode": "ask"\n}\n',
+], ids=["last-without-comma", "two-lines", "twice", "shares-a-line"])
+def test_init_stops_before_any_copy_unless_identity_can_be_dropped_safely(tmp_path, tail):
+    kit = kit_copy(tmp_path, '{\n  "boundary": "own",\n  "workflows": [],\n' + tail)
+    t = target_repo(tmp_path, None)
+
+    r = into_from(kit, t)
+
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert 'expected "identity": {...}, (with the comma) on exactly one line of its own' in r.stderr
+    assert sorted(p.name for p in t.iterdir()) == [".git"]
 
 
 @pytest.mark.parametrize("tail", [

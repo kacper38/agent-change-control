@@ -80,6 +80,17 @@ inside a box (`/etc/agent-box/box.json` exists), even at a terminal. A claim
 made in a box carries the box's seat from that marker, so the host and each
 box hold one item in progress each.
 
+`owner done` wants a human merger. Since tracker 0.4.0 (item #106) a merge
+by a bot passes as well, on GitHub only, when the merged head carries the
+owner's approval: a comment whose whole text is `/approve <40-hex SHA>`
+naming that head, never edited, or an approving review of that commit; by a
+login that is no bot and can write to the repository; written before the
+merge; and not withdrawn, that is, its author wrote no review that requests
+changes, and none that is now dismissed, after it and before the merge. The done mark names the approver, the form, the head and the bot that
+merged. Any other bot merge is refused, and so is every bot merge on Azure
+DevOps. `whoami` asks GraphQL `viewer.login` when `/user` is refused, which
+an installation token gets.
+
 The owner can hand both acts to a session (tracker 0.3.0, GitHub only). One
 committed line does it, `"owner_verbs": "delegated"` in `.claude/guard.json`.
 It counts only as it stands on the default branch of the forge, never in a

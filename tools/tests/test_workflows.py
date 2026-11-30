@@ -1,10 +1,11 @@
 """The test jobs of `.github/workflows/ci.yml` leave folders to other jobs (tracker item #118). Every folder the job
 `test` gives pytest as `--ignore` is the whole pytest run of exactly one other job, on the same Pythons; no job that
-runs pytest has an `if:` or `continue-on-error`; and the job `ci` runs always and exits 1 unless that job succeeded.
-So the jobs together run what one full `pytest` runs, in the forms this test reads. It reads the workflow's text,
-not what pytest does: an environment variable that reaches pytest or a changed conftest is left to review, and so is
-`ci`'s own step: an `if:` or `continue-on-error` on it, `if: always()` moved onto it, or an `exit 0` before its check
-(second review of item #118)."""
+runs pytest has an `if:`, a `continue-on-error`, a matrix `include:` or `exclude:`, or its Pythons in any form but
+one `python: [...]` line; and the job `ci` runs always, has no other `if:` and no `continue-on-error`, exits with 1
+only, and exits 1 unless that job succeeded. So the jobs together run what one full `pytest` runs, in the forms this
+test reads. It reads the workflow's text, not what pytest does or what `ci`'s script runs: an environment variable
+that reaches pytest, a changed conftest, or a shell construct other than `exit` that keeps `ci`'s script from its
+check is left to review (reviews of item #118)."""
 import pathlib
 import re
 import shlex
@@ -17,9 +18,10 @@ PYTEST = "python -m pytest"
 
 
 def jobs(text: str) -> dict:
-    """{job: {pytest, unread, python, needs, lines}} of a workflow's text, read by indentation as
+    """{job: {pytest, unread, python, needs, lines, keys}} of a workflow's text, read by indentation as
     `test_rules_table.ci_jobs` reads it: CI installs no YAML reader. `pytest` holds the arguments of each one-line
-    `run: python -m pytest ...` step; `unread` every other line that names pytest, apart from comments and installs."""
+    `run: python -m pytest ...` step; `unread` every other line that names pytest, apart from comments and installs;
+    `keys` the job's own keys, the lines indented by four."""
     out, job, in_jobs = {}, None, False
     for line in text.splitlines():
         if re.match(r"\S", line):
@@ -27,12 +29,15 @@ def jobs(text: str) -> dict:
             continue
         m = re.match(r"  ([A-Za-z0-9_-]+):\s*$", line)
         if in_jobs and m:
-            job = out.setdefault(m.group(1), {"pytest": [], "unread": [], "python": None, "needs": [], "lines": []})
+            job = out.setdefault(m.group(1), {"pytest": [], "unread": [], "python": None, "needs": [], "lines": [],
+                                                 "keys": []})
             continue
         if job is None:
             continue
         s = line.strip()
         job["lines"].append(s)
+        if re.match(r"    \S", line):
+            job["keys"].append(s)
         run = re.fullmatch(r"(?:- )?run: (.*)", s)
         if run and run.group(1).startswith(PYTEST + " "):
             job["pytest"].append(shlex.split(run.group(1))[len(PYTEST.split()):])
@@ -74,10 +79,15 @@ def split_problems(text: str) -> list:
             problems.append(f"`test` ignores {folder}, and {len(runs.get(folder, []))} other jobs run it, not 1")
     for name in sorted({"test", *(n for names in runs.values() for n in names)}):
         problems += [f"`{name}` runs pytest and has `{s}`" for s in js[name]["lines"]
-                     if re.match(r"(?:- )?(?:if|continue-on-error):", s)]
-    ci = js.get("ci", {"needs": [], "lines": []})
-    if "if: always()" not in ci["lines"]:
+                     if re.match(r"(?:- )?(?:if|continue-on-error|include|exclude):", s)]
+        if not (js[name]["python"] or "").startswith("["):
+            problems.append(f"`{name}` runs pytest and lists its Pythons in no one-line `python: [...]`")
+    ci = js.get("ci", {"needs": [], "lines": [], "keys": []})
+    if "if: always()" not in ci["keys"]:
         problems.append("`ci` does not run always: a failed job it needs would skip it, and a skipped check passes")
+    problems += [f"`ci` has `{s}`: only the job's own `if: always()` may stand in it" for s in ci["lines"]
+                 if re.match(r"(?:- )?(?:if|continue-on-error):", s) and not (s == "if: always()" and s in ci["keys"])]
+    problems += [f"`ci` exits otherwise than with 1: {s}" for s in ci["lines"] if re.search(r"\bexit\b(?! 1\b)", s)]
     top, depth = [], 0  # the lines of ci's script outside any shell `if`
     for s in ci["lines"]:
         depth += s.startswith("if ") - (s == "fi")
@@ -141,6 +151,31 @@ BREAKS = [
      '          if [ "$EVENT" = "pull_request" ]; then\n'
      '            [ "$CONFORMANCE" = "success" ] || { echo "conformance did not succeed"; exit 1; }\n',
      "does not fail when `conformance`"),
+    ("ci's step skipped", "      - name: every needed job succeeded",
+     "      - if: false\n        name: every needed job succeeded", "`ci` has `- if: false`"),
+    ("ci's failure allowed", "        run: |\n          echo \"test=$TEST",
+     "        continue-on-error: true\n        run: |\n          echo \"test=$TEST",
+     "`ci` has `continue-on-error: true`"),
+    ("always() moved onto ci's step",
+     "    if: always()\n    needs: [test, conformance, commit-msg, guards]\n    runs-on: ubuntu-24.04\n    steps:\n"
+     "      - name: every needed job succeeded (a skipped job is not green; GitHub would count it as passing)\n",
+     "    needs: [test, conformance, commit-msg, guards]\n    runs-on: ubuntu-24.04\n    steps:\n"
+     "      - name: every needed job succeeded (a skipped job is not green; GitHub would count it as passing)\n"
+     "        if: always()\n", "does not run always"),
+    ("an exit 0 before its check", '          [ "$CONFORMANCE" = "success" ] ||',
+     '          exit 0\n          [ "$CONFORMANCE" = "success" ] ||', "exits otherwise than with 1: exit 0"),
+    ("a Python excluded", 'timeout-minutes: 20\n    strategy:\n      fail-fast: false\n      matrix:\n'
+     '        python: ["3.9", "3.13"]\n', 'timeout-minutes: 20\n    strategy:\n      fail-fast: false\n      matrix:\n'
+     '        python: ["3.9", "3.13"]\n        exclude:\n          - python: "3.9"\n',
+     "`conformance` runs pytest and has `exclude:`"),
+    ("a Python included in test", 'test (python ${{ matrix.python }})\n    runs-on: ubuntu-24.04\n    strategy:\n'
+     '      fail-fast: false\n      matrix:\n        python: ["3.9", "3.13"]\n',
+     'test (python ${{ matrix.python }})\n    runs-on: ubuntu-24.04\n    strategy:\n'
+     '      fail-fast: false\n      matrix:\n        python: ["3.9", "3.13"]\n'
+     '        include:\n          - python: "3.12"\n', "`test` runs pytest and has `include:`"),
+    ("the Pythons as a block list", 'timeout-minutes: 20\n    strategy:\n      fail-fast: false\n      matrix:\n'
+     '        python: ["3.9", "3.13"]', 'timeout-minutes: 20\n    strategy:\n      fail-fast: false\n      matrix:\n'
+     '        python:\n          - "3.9"\n          - "3.13"', "`conformance` runs pytest and lists its Pythons in no"),
 ]
 
 

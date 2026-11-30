@@ -1,0 +1,60 @@
+{
+  "base": "4be6f47",
+  "base_sha": "4be6f471c79ff9aed473770df7916e5dc7382ab3",
+  "base_tree": "25831d15f0368ee7a0fc9f84fa593c408bd29e40",
+  "cost_usd": 1.782124,
+  "diff_command": "env -u GIT_CONFIG_PARAMETERS -u GIT_CONFIG_COUNT -u GIT_DIFF_OPTS GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null git diff --full-index --no-ext-diff --no-color --no-textconv --diff-algorithm=myers --src-prefix=a/ --dst-prefix=b/ --unified=3 --find-renames --no-relative --indent-heuristic --inter-hunk-context=0 --submodule=short --ignore-submodules=none -O/dev/null -l1000 4be6f471c79ff9aed473770df7916e5dc7382ab3...55d3375f538710090288a3740bccedbad0c50eb3",
+  "diff_sha256": "48dfa3e56203c33e1eaa178b6013749bc47b6aae02264bd82de8bd5a49654850",
+  "duration_ms": 280111,
+  "findings": [
+    {
+      "file": "tools/guard/guard.py",
+      "line": 3746,
+      "severity": "MAJOR",
+      "summary": "`if body.startswith(\"$\") or \"$(\" in body or \"`\" in body:` only spots a `$'\u2026'` that opens the token. The docstring promises `$'...'` handling, but a mid-token ANSI-C quote passes silently: `gh pr comment 5 --body \"looks fine\"$'\\n'\"/approve\"` and `gh api \u2026/pulls/5/comments -f 'body=ok'$'\\n/approve'` both reach the plain branch, where the raw `\\n` is not a line break. Bash posts \"looks fine\\n/approve\" and the tracker counts it. An escape-spelled body passes the same way: `$'\\x2fapprove'` and `$'/ap'$'prove'` start with `$` but never contain the literal `/approve`. No row covers either case. Fix: test for `$'`/`$\"` anywhere in the body (or decode ANSI-C quoting), and add A2-new rows for these forms."
+    },
+    {
+      "file": "tools/guard/guard.py",
+      "line": 2229,
+      "severity": "MAJOR",
+      "summary": "`_SOURCE_KEY_RE` (used at :2288 for per-call `-c`/`--config-env` keys) leaves out `include.path` and `includeIf.*.path`, although `_CLONE_KEY_RE` lists both at :2231-2232. Git loads an absolute `include.path` given with `-c`. So `git -c include.path=/tmp/x push origin feat/x` reads a file that can set `credential.helper`, `core.sshCommand` or `user.email`. `_git_identity` only sees the key `include.path`, which neither `_SOURCE_KEY_RE` nor `_IDENTITY_KEY_RE` matches, so, as far as the diff shows, the call is silent. Add both keys to the class and add T4-new rows."
+    },
+    {
+      "file": "tools/guard/guard.py",
+      "line": 2240,
+      "severity": "MINOR",
+      "summary": "The comments call the source class closed, but it still omits other ways to hand git a credential: `url.<base>.insteadOf`/`pushInsteadOf`, or a remote/push URL with userinfo (`https://x:TOKEN@github.com/\u2026`); `http.cookieFile`; `http.sslCert`/`http.sslKey`; and `SSH_AUTH_SOCK`/`SSH_ASKPASS` for the ssh path. `_CLONE_SECTIONS` (:2234) was not extended with `core`/`http`. If section-level writes are checked against that set, `git config x.sshCommand \u2026` followed by `git config --rename-section x core` creates `core.sshCommand`. Either extend the class or record the residual."
+    },
+    {
+      "file": "tools/guard/guard.py",
+      "line": 3746,
+      "severity": "MINOR",
+      "summary": "The shell 'not shown' heuristic (a leading `$` or any backtick switches to plain substring search) also runs on text that is already decoded: MCP bodies (:5204), GraphQL strings after `_graphql_string` (:4146), and single-quoted shell bodies, where a backtick is literal. A normal markdown comment that mentions /approve mid-line, e.g. \"`x` fixed; owner to /approve\" or \"$5 fee, /approve later\", is denied. That contradicts the A5-kept intent (\"see\u00a0/approve later\" stays silent). The failure is fail-closed, but no row pins it."
+    },
+    {
+      "file": "tools/guard/guard.py",
+      "line": 4123,
+      "severity": "MINOR",
+      "summary": "`json.loads(token)` runs in strict mode. A GraphQL string holding a raw tab (legal GraphQL, a control character to JSON) or a `\\u{\u2026}` escape raises, and the fallback decodes only `\\n`. A `\\r` or `\u00a0` escape in that same string is then left undecoded, so the verdict drops from deny to ask. `json.loads(token, strict=False)` closes the first case."
+    },
+    {
+      "file": "tools/guard/guard.py",
+      "line": 3283,
+      "severity": "MINOR",
+      "summary": "Two guard rule scopes change with no DECISIONS.md line in the diff. protected-branch is narrowed: `git branch -c|-C|--copy main <new>` goes from deny to silent. git-guard's source class is widened to cover `core.askPass`, `core.sshCommand`, `http.*.extraHeader`, `GIT_SSH_COMMAND` and `GIT_SSH`. The guard's own guard-config message says AGENTS.md rule 4 wants the why in DECISIONS.md."
+    }
+  ],
+  "head_tree": "4a45c30fd88431f31c79c08d78742c1befad0c70",
+  "merge_base": "4be6f471c79ff9aed473770df7916e5dc7382ab3",
+  "model_requested": "opus",
+  "models": [
+    "claude-opus-5-5"
+  ],
+  "prompt_file": "tools/review/prompt.md",
+  "prompt_sha256": "53024c3e999231799f6aef00ee9e1b2ee343000acb2e8f1612fe102ce6e4f604",
+  "sha": "55d3375f538710090288a3740bccedbad0c50eb3",
+  "summary": "Round 3 widens the git credential-source class, narrows `git branch` copy handling to the new name, and moves `/approve` detection to splitlines + str.strip(). Rows are added both ways. Nothing is a blocker: no test was removed and no secrets appear (the test headers and emails are dummies). Two gaps should be closed or justified before merge. First, `_approves` treats a body as not shown only when the body *starts* with `$`, so a `$'\u2026'` placed mid-token passes silently. Second, `_SOURCE_KEY_RE` leaves out `include.path`, which loads a whole config file for one call. Smaller points: the class is still incomplete; the `$`/backtick heuristic denies plain-text bodies; GraphQL strings are decoded with strict JSON; there is no DECISIONS.md line.",
+  "ts": "2026-11-30T14:40:07Z",
+  "verdict": "COMMENT",
+  "verdict_as_answered": "COMMENT"
+}

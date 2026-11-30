@@ -1,0 +1,7 @@
+FAILED tools/guard/tests/test_guard_0130.py::test_the_shell_row[R1-new-406-own]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_shell_row[R1-new-406-client]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_shell_row[R1-new-409-own]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_shell_row[R1-new-409-client]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_shell_row_in_a_box[R1-new-406]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_shell_row_in_a_box[R1-new-409]
+6 failed, 1465 passed in 51.76s

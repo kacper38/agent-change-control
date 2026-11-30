@@ -1,0 +1,7 @@
+FAILED tools/guard/tests/test_guard_0130.py::test_the_shell_row[T4-new-346-own]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_shell_row[T4-new-346-client]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_shell_row[T4-new-348-own]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_shell_row[T4-new-348-client]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_shell_row_in_a_box[T4-new-346]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_shell_row_in_a_box[T4-new-348]
+6 failed, 1465 passed in 50.22s

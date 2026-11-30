@@ -1,0 +1,117 @@
+head 7e6eadf5e43444da6dafb7b3bc4cbce72716d4fb
+
+== 1 ruff
+All checks passed!
+exit 0
+
+== 2 whole suite 3.13
+........................................................................ [ 99%]
+........................................................................ [ 99%]
+..                                                                       [100%]
+11728 passed, 10 skipped in 350.14s (0:05:50)
+exit 0
+
+== 3 guard suite 3.9
+........................................................................ [ 99%]
+........................................................................ [ 99%]
+........                                                                 [100%]
+10232 passed in 461.42s (0:07:41)
+exit 0
+
+== 4 version
+0.13.0
+exit 0
+
+== 5 conformance python
+conformance: 4939 cases, 0 differ (76.9 s; slowest: cli:fan-out-after-starts 0.66s, cli:fan-out-six-agents 0.65s, cli:fan-out-through-pre 0.55s, cli:post-after-ask 0.26s, test_bypass_forms.CAPS:122 0.19s)
+exit 0
+
+== 6a rust build
+build.sh: cargo build with <home>/.rustup/toolchains/stable-aarch64-apple-darwin/bin (rustc 1.100.0 (0ef1bc386 2026-11-09))
+    Finished `release` profile [optimized] target(s) in 0.05s
+build.sh: tools/rs/bin/guard is up to date
+exit 0
+
+== 6b rust test
+test any_other_call_prints_nothing_on_stdout_and_exits_2 ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.32s
+
+exit 0
+
+== 6c rust cli:version
+conformance: 1 cases, 0 differ (0.0 s; slowest: cli:version 0.01s)
+exit 0
+
+== 7 commit messages
+commit-msg: 46 commit(s) checked, 0 rejected
+exit 0
+
+== 8 tree
+?? result.json
+DECISIONS.md
+README.md
+docs/PLAN-2026-11-phase-3.md
+docs/RULES.md
+docs/SYSTEM.md
+evidence/2026-11-27-phase-3-plan/owner-answers-2026-11-29.txt
+evidence/2026-11-27-phase-3-plan/owner-answers-export.py
+evidence/2026-11-30-guard-0.13.0/SUMMARY.md
+evidence/2026-11-30-guard-0.13.0/brief-1-round-2.md
+evidence/2026-11-30-guard-0.13.0/brief-1-rows.md
+evidence/2026-11-30-guard-0.13.0/brief-2-code.md
+evidence/2026-11-30-guard-0.13.0/brief-2-round-3.md
+evidence/2026-11-30-guard-0.13.0/done-evidence-1-7742ffe.txt
+evidence/2026-11-30-guard-0.13.0/done-evidence-1-round-2-8a16d0a.txt
+evidence/2026-11-30-guard-0.13.0/done-evidence-1.sh
+evidence/2026-11-30-guard-0.13.0/done-evidence-2-0f1eb21.txt
+evidence/2026-11-30-guard-0.13.0/done-evidence-2-round-3-55d3375.txt
+evidence/2026-11-30-guard-0.13.0/done-evidence-2.sh
+evidence/2026-11-30-guard-0.13.0/done-evidence-final-cf134a7.txt
+evidence/2026-11-30-guard-0.13.0/done-evidence-final.sh
+evidence/2026-11-30-guard-0.13.0/guard-probe-0f1eb21.txt
+evidence/2026-11-30-guard-0.13.0/guard-probe-55d3375.txt
+evidence/2026-11-30-guard-0.13.0/guard-probe-grep-55d3375.txt
+evidence/2026-11-30-guard-0.13.0/guard-probe-grep.py
+evidence/2026-11-30-guard-0.13.0/guard-probe-neighbours-55d3375.txt
+evidence/2026-11-30-guard-0.13.0/guard-probe-neighbours.py
+evidence/2026-11-30-guard-0.13.0/guard-probe.py
+evidence/2026-11-30-guard-0.13.0/new-rows-red.py
+evidence/2026-11-30-guard-0.13.0/replay-client.txt
+evidence/2026-11-30-guard-0.13.0/replay-own.txt
+evidence/2026-11-30-guard-0.13.0/replay-run.sh
+evidence/2026-11-30-guard-0.13.0/replay-summary.txt
+evidence/2026-11-30-guard-0.13.0/worker-result-2-round-3-55d3375.json
+tools/guard/guard.py
+tools/guard/tests/baseline-0.10.0.jsonl
+tools/guard/tests/baseline-0.11.0.jsonl
+tools/guard/tests/baseline-0.11.0.sha256
+tools/guard/tests/conformance/conformance_runner.py
+tools/guard/tests/conformance/golden/guard-0.13.0.jsonl
+tools/guard/tests/conformance/test_conformance.py
+tools/guard/tests/fixtures/git-guard/claude/deny/22-git-fetch-origin-main-refs-remotes-origi.json
+tools/guard/tests/fixtures/git-guard/copilot/deny/22-git-fetch-origin-main-refs-remotes-origi.json
+tools/guard/tests/fixtures/github-tools/claude/ask/02-fork-repository-o-r.json
+tools/guard/tests/fixtures/github-tools/claude/ask/03-create-or-update-file-o-r.json
+tools/guard/tests/fixtures/github-tools/claude/deny/06-pull-request-review-write-create-o.json
+tools/guard/tests/fixtures/github-tools/copilot/ask/02-fork-repository-o-r.json
+tools/guard/tests/fixtures/github-tools/copilot/ask/03-create-or-update-file-o-r.json
+tools/guard/tests/fixtures/github-tools/copilot/deny/06-pull-request-review-write-create-o.json
+tools/guard/tests/fixtures/tracker-guard/claude/deny/45-gh-pr-review-3-approve.json
+tools/guard/tests/fixtures/tracker-guard/copilot/deny/45-gh-pr-review-3-approve.json
+tools/guard/tests/make_fixtures.py
+tools/guard/tests/test_box_profile.py
+tools/guard/tests/test_bypass_forms.py
+tools/guard/tests/test_guard_0100.py
+tools/guard/tests/test_guard_0120.py
+tools/guard/tests/test_guard_0123.py
+tools/guard/tests/test_guard_0130.py
+tools/guard/tests/test_heldout_0_10_0.py
+tools/guard/tests/test_hook_budget.py
+tools/guard/tests/test_never_weaker.py
+tools/guard/tests/test_table_forms.py
+tools/rs/guard/src/main.rs
+tools/tracker/tests/test_bot_merge.py
+tools/tracker/tests/test_delegate_verbs.py
+tools/tracker/tests/test_phase_verbs.py
+tools/tracker/tracker.py

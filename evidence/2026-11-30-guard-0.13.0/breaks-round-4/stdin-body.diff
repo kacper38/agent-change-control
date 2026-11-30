@@ -1,0 +1,20 @@
+--- guard.py@86be162
++++ guard.py (stdin-body)
+@@ -3878,7 +3878,7 @@
+     if says:
+         return "deny", APPROVE_MSG.format(what=f"`gh api {path}` {says}")
+     piped = _stdin_flag(seg, ("--input",))
+-    if (comment or review) and (piped or ("body", "@-") in fields) and (
++    if False and (comment or review) and (piped or ("body", "@-") in fields) and (
+             "/approve" in line.lower() or (review and piped and "approve" in line.lower())):
+         return "deny", APPROVE_MSG.format(what=f"`gh api {path}` {_STDIN_SAYS}")
+     if _PR_REVIEW_API_RE.search(path) and any(n == "event" and v.upper() == "APPROVE" for n, v in fields):
+@@ -4381,7 +4381,7 @@
+         bodies += [t[len("--body="):] for t in seg if t.startswith("--body=")]
+         bodies += [t[2:] for t in seg if t.startswith("-b") and len(t) > 2]  # pflag: `-b/approve`
+         says = next(filter(None, (_word_approves(b, line) for b in bodies)), None)
+-        if not says and _stdin_flag(seg, ("-F", "--body-file")) and "/approve" in line.lower():
++        if False and _stdin_flag(seg, ("-F", "--body-file")) and "/approve" in line.lower():
+             says = _STDIN_SAYS  # round 4: the body from standard input, on a line that names `/approve`
+         if says:
+             return "deny", APPROVE_MSG.format(what=f"`gh pr comment` {says}")

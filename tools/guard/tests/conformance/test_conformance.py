@@ -31,8 +31,9 @@ WORDS = {
 }
 # the table rows that expect each word at 0.13.0. Five ask rows of test_table_forms.py became deny there (#109,
 # a write of the clone's .git/config), so ask fell from 1743 by those five and deny rose from 585 by eight; ask
-# and deny together rose from 2328 to 2331.
-WORD_FLOORS = {"ask": 1738, "deny": 593}
+# and deny together rose from 2328 to 2331. Round 4: the two A15 ask rows of test_bypass_forms.py became deny (#109,
+# a dropped or renamed core section), so ask is 1736 and deny 595; together they stay 2331.
+WORD_FLOORS = {"ask": 1736, "deny": 595}
 
 # Faithfulness (scope item 5). A fixture's answer has its folder's verdict (allow = silent); a table row's `hook pre`
 # answer is at least as strict as the row's own word. Every difference: id | source's word | answer | reason. An

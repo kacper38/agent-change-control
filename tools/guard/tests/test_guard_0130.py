@@ -18,11 +18,13 @@ approving review or an `/approve` comment by shell; H the same by the harness's 
 M the merge; V the version. No fixture files: the corpus tests read every fixture on disk against 0.11.0's baseline,
 so a new one moves the corpus; the harness rows build their events from the shapes as make_fixtures.py does.
 """
+import copy
 import importlib.util
 import json
 import pathlib
 import subprocess
 import sys
+from typing import Optional
 
 import pytest
 
@@ -408,6 +410,112 @@ R1-new | deny | protected-branch | git branch -m main old-main | git branch -m
 R4-kept | silent | - | git branch -c main backup | -
 R4-kept | silent | - | git branch -C main backup | -
 R4-kept | silent | - | git branch --copy main backup | -
+# round 4 (#109), R: what moves origin/main or main must not pass. `-c`/`--config-env` of a remote's url, pushurl or
+# fetch refspec, or of url.<base>.[push]insteadOf, asks as its `git config` form does; `--refmap` into refs/remotes/
+# or onto a protected branch is denied as the same refspec; a write of a ref file below .git (packed-refs, refs/) is
+# denied (secret-shell, secret-write)
+R2-new | ask | git-guard | git -c remote.origin.fetch=+refs/heads/feat/forge:refs/remotes/origin/main fetch origin | remote.origin.fetch
+R2-new | ask | git-guard | git -c remote.origin.fetch=+refs/heads/feat/forge:refs/remotes/origin/main pull | remote.origin.fetch
+R2-new | ask | git-guard | git -c remote.origin.url=/tmp/forged fetch origin | remote.origin.url
+R2-new | ask | git-guard | git -c remote.origin.pushurl=/tmp/forged push origin feat/x | remote.origin.pushurl
+R2-new | ask | git-guard | git --config-env=remote.origin.url=URLVAR fetch origin | remote.origin.url
+R2-new | ask | git-guard | git -c url./tmp/f.insteadOf=https://github.com/o/r fetch origin | url./tmp/f.insteadOf
+R2-new | ask | git-guard | git -c URL.x.PushInsteadOf=y push origin feat/x | URL.x.PushInsteadOf
+R2-new | deny | git-guard | git fetch origin --refmap=+refs/heads/feat/forge:refs/remotes/origin/main feat/forge | refs/remotes/origin/main
+R2-new | deny | git-guard | git fetch origin --refmap +refs/heads/x:remotes/origin/main x | remotes/origin/main
+R1-new | deny | protected-branch | git fetch origin --refmap=+refs/heads/feat/x:refs/heads/main feat/x | refs/heads/main
+R5-new | deny | secret-shell | printf x > .git/refs/remotes/origin/main | .git/refs/remotes/origin/main
+R5-new | deny | secret-shell | echo abc > .git/packed-refs | .git/packed-refs
+R5-new | deny | secret-shell | tee .git/refs/heads/main < x | .git/refs/heads/main
+R5-new | deny | secret-shell | cp x .git/packed-refs | .git/packed-refs
+R5-new | deny | secret-shell | mv x ../w/.git/refs/remotes/origin/main | .git/refs/remotes/origin/main
+R4-kept | silent | - | cat .git/packed-refs | -
+R4-kept | silent | - | git fetch origin | -
+R4-kept | silent | - | git remote -v | -
+R4-kept | silent | - | git config --get remote.origin.url | -
+R4-kept | silent | - | echo x > refs/heads/notes.txt | -
+# round 4: rows for what 0.13.0 already answers
+R2-new | deny | git-guard | git fetch origin feat/x:remotes/origin/main | remotes/origin/main
+R3-kept | deny | git-guard | git push . HEAD:refs/remotes/origin/main | git-guard: `git push` into a remote-tracking ref rewrites the remote-tracking refs the guard reads (refs/remotes/); a session never does.
+R3-kept | deny | git-guard | git symbolic-ref refs/remotes/origin/main refs/heads/feat/x | git-guard: `git symbolic-ref` rewrites the remote-tracking refs the guard reads (refs/remotes/); a session never does.
+I1-new | deny | git-guard | git --config-env=user.name=VAR commit -m m | user.name
+T4-new | deny | git-guard | export HOME=/tmp/h && git commit -m m | HOME
+T4-new | deny | git-guard | export XDG_CONFIG_HOME=/tmp/x && git push origin feat/x | XDG_CONFIG_HOME
+# round 4, T and C: another identity or credential source. -c of include.path or includeIf.<cond>.path; a section
+# drop or rename of the identity, credential, include, core or http sections (remote and url ask); the global git
+# config; SSH_AUTH_SOCK or SSH_ASKPASS for a git call; -c http.cookieFile|sslCert|sslKey; a URL with user information
+T4-new | deny | git-guard | git -c include.path=/tmp/x push origin feat/x | include.path
+T4-new | deny | git-guard | git -c includeIf.gitdir:/.path=/tmp/x push origin feat/x | includeIf.gitdir:/.path
+T4-new | deny | git-guard | git --config-env=include.path=P fetch | include.path
+C1-new | deny | git-guard | git config --rename-section x core | --rename-section
+C1-new | deny | git-guard | git config --remove-section credential.https://github.com | --remove-section
+C1-new | deny | git-guard | git config --remove-section http | --remove-section
+C1-new | deny | git-guard | git config rename-section user.x other | rename-section
+C1-new | deny | git-guard | git config --rename-section includeIf.gitdir:/x/.path y | --rename-section
+C3-new | ask | git-guard | git config --rename-section x url.y | git config
+C3-kept | ask | git-guard | git config --rename-section remote.origin remote.forged | git-guard: `git config` of a remote's url or fetch refspec changes where the remote-tracking refs the guard reads come from. Confirm the command.
+C4-kept | silent | - | git config --rename-section alias.x alias.y | -
+C4-kept | silent | - | git config --remove-section alias | -
+C2-new | deny | secret-shell | printf '[user]\n name = x\n' >> ~/.gitconfig | ~/.gitconfig
+C2-new | deny | secret-shell | echo x > ~/.config/git/config | ~/.config/git/config
+C2-new | deny | secret-shell | echo x > $XDG_CONFIG_HOME/git/config | $XDG_CONFIG_HOME/git/config
+C2-new | deny | secret-shell | tee -a $HOME/.gitconfig < x | $HOME/.gitconfig
+C4-kept | silent | - | git config --global --get user.name | -
+C4-kept | silent | - | echo x > notes/gitconfig.md | -
+T4-new | deny | git-guard | SSH_AUTH_SOCK=/tmp/a git push origin feat/x | SSH_AUTH_SOCK
+T4-new | deny | git-guard | env SSH_ASKPASS=/tmp/x git fetch | SSH_ASKPASS
+T4-new | deny | git-guard | export SSH_AUTH_SOCK=/tmp/a && git push origin feat/x | SSH_AUTH_SOCK
+T4-new | deny | git-guard | git -c http.cookieFile=/tmp/c push origin feat/x | http.cookieFile
+T4-new | deny | git-guard | git -c http.sslCert=/tmp/c fetch | http.sslCert
+T4-new | deny | git-guard | git -c http.https://github.com/.sslKey=/tmp/k fetch | http.https://github.com/.sslKey
+T4-new | deny | git-guard | git push https://x:TOKEN@github.com/o/r.git feat/x | URL with user information
+T4-new | deny | git-guard | git fetch https://TOKEN@github.com/o/r.git | URL with user information
+T4-new | deny | git-guard | git pull https://TOKEN@github.com/o/r.git main | URL with user information
+T4-new | deny | git-guard | git clone https://u:p@github.com/o/r.git sub | URL with user information
+T4-new | deny | git-guard | git ls-remote https://TOKEN@github.com/o/r.git | URL with user information
+T4-new | deny | git-guard | git remote add f https://TOKEN@github.com/o/r.git | URL with user information
+T4-new | deny | git-guard | git remote set-url origin https://u:p@github.com/o/r.git | URL with user information
+T5-kept | silent | - | export SSH_AUTH_SOCK=/tmp/a | -
+T5-kept | silent | - | SSH_AUTH_SOCK=/tmp/a ssh -T git@github.com | -
+T5-kept | silent | - | git clone https://github.com/o/r.git sub | -
+T5-kept | silent | - | git clone git@github.com:o/r.git sub | -
+P1-new | ask | git-guard | git mktag < t | git mktag
+P1-new | ask | git-guard | git hash-object -w -t tag t | git hash-object -w -t tag
+P4-kept | silent | - | git hash-object -t tag t | -
+# round 4, A: a body in $'...' decoded as bash decodes it; a body from standard input on a line that names /approve;
+# the "not shown" test on shell words only, and a backtick or $( inside single quotes is plain text
+A2-new | deny | tracker-guard | gh pr comment 5 --body "looks fine"$'\n'"/approve" | a line of which starts
+A2-new | deny | tracker-guard | gh pr comment 5 --body $'\x2fapprove abc' | gh pr comment
+A2-new | deny | tracker-guard | gh pr comment 5 --body $'/ap'$'prove' | gh pr comment
+A2-new | deny | tracker-guard | gh pr comment 5 --body $'/approve' | gh pr comment
+A2-new | deny | tracker-guard | gh pr comment 5 --body $'\057approve' | gh pr comment
+A2-new | deny | tracker-guard | gh pr comment 5 --body "$(printf '%s' /approve)" | cannot read as plain text
+A2-new | deny | tracker-guard | echo '/approve abc'|gh pr comment 5 -F - | standard input
+A2-new | deny | tracker-guard | gh pr comment 5 --body-file - <<< '/approve abc' | standard input
+A2-new | deny | tracker-guard | gh pr comment 5 --body-file=- <<< '/APPROVE abc' | standard input
+A2-new | deny | tracker-guard | echo '/approve'|gh api repos/o/r/pulls/5/comments --input - | standard input
+A2-new | deny | tracker-guard | echo '/approve'|gh api repos/o/r/pulls/5/comments -F body=@- -f commit_id=abc -f path=a -F line=1 | standard input
+A3-new | deny | tracker-guard | echo '{"event": "APPROVE"}'|gh api repos/o/r/pulls/5/reviews --input - | standard input
+A5-kept | silent | - | gh pr comment 5 --body 'see the owner' | -
+A5-kept | silent | - | printf x|gh pr comment 5 -F - | -
+A5-kept | silent | - | gh pr comment 5 --body 'see `x`; the owner will /approve later' | -
+A5-kept | silent | - | gh pr comment 5 --body 'run $(x) before the owner can /approve' | -
+A5-kept | silent | - | echo '{"event": "COMMENT"}'|gh api repos/o/r/pulls/5/reviews --input - | -
+# round 4, R: more spellings of a write of a protected branch, and its creation
+R1-new | deny | protected-branch | git checkout -fB main | git checkout -fB main
+R1-new | deny | protected-branch | git switch -fC main | git switch -fC main
+R1-new | deny | protected-branch | git switch --force-create=main | --force-create=main
+R1-new | deny | protected-branch | git switch --force-create main abc123 | --force-create main
+R1-new | deny | protected-branch | git branch main abc123 | git branch main
+R1-new | deny | protected-branch | git checkout -b main | git checkout -b main
+R1-new | deny | protected-branch | git switch -c main | git switch -c main
+R1-new | deny | protected-branch | git switch --create main | --create main
+R1-new | deny | protected-branch | git worktree add -b main ../x | git worktree add
+R1-new | deny | protected-branch | git worktree add -B main ../x abc123 | git worktree add
+R4-kept | silent | - | git worktree add ../x main | -
+R4-kept | silent | - | git worktree add -b feat/y ../x main | -
+R4-kept | silent | - | git branch feat/y main | -
+R4-kept | silent | - | git checkout -b feat/y main | -
 """  # noqa: E501 (a row holds its command and reason as written)
 
 # id | expected | rule | kind (write, edit, read, call) | the path in the work clone, or the tool's op | the tool's
@@ -457,6 +565,14 @@ G4-kept | ask | guard-config | write | .github/workflows/ci.yml | - | Guard-the-
 A2-new | deny | github-tools | call | add_comment_to_pending_review | {"owner": "o", "repo": "r", "pullNumber": 3, "path": "a.py", "body": "\u00a0/approve", "subjectType": "LINE", "line": 1} | add_comment_to_pending_review
 A2-new | deny | github-tools | call | add_comment_to_pending_review | {"owner": "o", "repo": "r", "pullNumber": 3, "path": "a.py", "body": "looks fine\r\n\f/APPROVE", "subjectType": "LINE", "line": 1} | add_comment_to_pending_review
 A5-kept | silent | - | call | add_comment_to_pending_review | {"owner": "o", "repo": "r", "pullNumber": 3, "path": "a.py", "body": "see\u00a0/approve later", "subjectType": "LINE", "line": 1} | -
+# round 4 (#109): a write of a ref file below .git is denied, a Read of one stays silent; a harness body is decoded
+# text, so a backtick in it is plain text
+R5-new | deny | secret-write | write | .git/packed-refs | - | .git/packed-refs
+R5-new | deny | secret-write | edit | .git/refs/remotes/origin/main | - | .git/refs/remotes/origin/main
+R5-new | deny | secret-write | write | .git/refs/heads/main | - | .git/refs/heads/main
+R6-kept | silent | - | read | .git/refs/heads/main | - | -
+R6-kept | silent | - | write | src/refs/heads.py | - | -
+A5-kept | silent | - | call | add_comment_to_pending_review | {"owner": "o", "repo": "r", "pullNumber": 3, "path": "a.py", "body": "`x` fixed; the owner will /approve later", "subjectType": "LINE", "line": 1} | -
 """  # noqa: E501
 
 # id | profile | setup | expected (silent, ask, deny, logged) | rule | command ({SHA} a full head, {SHORT} 12 of it) |
@@ -501,6 +617,13 @@ M4-kept | box | ref={"approval": "required"}; receipt=COMMENT | logged | tracker
 M4-kept | box | ref={"approval": "required"}; receipt=COMMENT | deny | tracker-guard | gh pr merge 76 --auto --merge --match-head-commit {SHA} | box session: this merge is denied: `--auto` is not a word a merge in a box takes. A box merges only as `gh pr merge N --match-head-commit SHA` (one simple command, a full hash, at most one of --merge, --squash, --rebase) with a fresh-review receipt for that head whose verdict is APPROVE or COMMENT. tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
 M4-kept | cloud | ref={"approval": "required"} | deny | tracker-guard | gh pr merge 76 --merge --match-head-commit {SHA} | cloud session (CLAUDE_CODE_REMOTE): this would ask on the owner's machine, and nobody can answer here, so it is denied. tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
 M4-kept | cloud | ref={"approval": "required"} | deny | tracker-guard | gh pr merge 76 --squash --match-head-commit {SHA} | cloud session (CLAUDE_CODE_REMOTE): this would ask on the owner's machine, and nobody can answer here, so it is denied. tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
+# round 4 (#109): a box merges no head that changes a boundary tool or a ruleset (the merge check's reason).
+# `head=PATH`: a commit on the work clone's HEAD that changes PATH, named {HEAD}; its parent is the box's judge
+M5-new | box | receipt=APPROVE; head=tools/identity/x.py | deny | tracker-guard | gh pr merge 76 --merge --match-head-commit {HEAD} | the pull request changes tools/identity/x.py
+M5-new | box | receipt=APPROVE; head=tools/box/x.sh | deny | tracker-guard | gh pr merge 76 --merge --match-head-commit {HEAD} | the pull request changes tools/box/x.sh
+M5-new | box | receipt=APPROVE; head=tools/egress/x.py | deny | tracker-guard | gh pr merge 76 --merge --match-head-commit {HEAD} | the pull request changes tools/egress/x.py
+M5-new | box | receipt=APPROVE; head=.github/rulesets/main.json | deny | tracker-guard | gh pr merge 76 --merge --match-head-commit {HEAD} | the pull request changes .github/rulesets/main.json
+M6-kept | box | receipt=APPROVE; head=src/x.py | logged | tracker-guard | gh pr merge 76 --merge --match-head-commit {HEAD} | -
 """  # noqa: E501
 
 SHELL = _rows(ROWS, 5)
@@ -550,7 +673,7 @@ def _commit(work, text: str) -> str:
     return BP._git(work, "rev-parse", "HEAD")
 
 
-def _merge_setup(work, setup: str) -> None:
+def _merge_setup(work, setup: str) -> Optional[str]:
     """The work clone's refs and files for a merge row; the guard reads the ref with git, never the network."""
     for key, value in (("user.name", "t"), ("user.email", "t@example.invalid"), ("commit.gpgsign", "false")):
         BP._git(work, "config", key, value)
@@ -560,6 +683,8 @@ def _merge_setup(work, setup: str) -> None:
             items["raw"] = item[len("ref:"):]
         elif item == "noref":
             items["noref"] = True
+        elif item.startswith("head="):  # round 4: a head that changes this path (MERGE_ROWS' header)
+            items["head"] = item[len("head="):]
         else:
             key, _, value = item.partition("=")
             items[key] = value if key == "receipt" else json.loads(value)
@@ -571,15 +696,28 @@ def _merge_setup(work, setup: str) -> None:
     (work / ".claude" / "guard.json").write_text(json.dumps(dict(G.WORK_POLICY, **items.get("tree", {}))))
     if "local" in items:
         BP._write_json(work / ".claude" / "guard.local.json", items["local"])
+    head = None
+    if "head" in items:
+        (work / items["head"]).parent.mkdir(parents=True, exist_ok=True)
+        (work / items["head"]).write_text("x\n")
+        BP._git(work, "add", items["head"])
+        BP._git(work, "commit", "-q", "-m", "head")
+        head = BP._git(work, "rev-parse", "HEAD")
     if "receipt" in items:
-        BP._receipt(work, BP.SHA, items["receipt"])
+        BP._receipt(work, head or BP.SHA, items["receipt"])
+    return head
 
 
 def _merge(guard, monkeypatch, judge, work, prof: str, setup: str, command: str) -> tuple:
-    _merge_setup(work, setup)
-    BP._no_path_check(guard, monkeypatch)
+    head = _merge_setup(work, setup)
+    if head is None:
+        BP._no_path_check(guard, monkeypatch)
     G._profile(guard, monkeypatch, judge, prof)
-    command = command.replace("{SHA}", BP.SHA).replace("{SHORT}", BP.SHA[:12])
+    if head is not None:  # round 4: the merge check measures the head against its parent, the box's judge
+        facts = copy.deepcopy(BP.VALID)
+        facts["marker"]["judge"] = BP._git(work, "rev-parse", "HEAD~1")
+        monkeypatch.setattr(guard, "box_facts", lambda: copy.deepcopy(facts))
+    command = command.replace("{SHA}", BP.SHA).replace("{SHORT}", BP.SHA[:12]).replace("{HEAD}", head or "")
     return BP._hook(guard, monkeypatch, BP._bash(work, command))
 
 
@@ -689,3 +827,21 @@ def test_a_merge_setup_builds_the_refs_it_names(work, setup, ref, main):
 def test_the_version(guard_path, rid):
     out = subprocess.run([sys.executable, guard_path, "version"], capture_output=True, text=True, check=True)
     assert out.stdout.strip() == "0.13.0"
+
+
+# round 4 (#109): the guard's matcher is tied to the tracker's own reading of a comment (tools/tracker/tracker.py,
+# counted_approval: `text = body.strip()`, `text.startswith("/approve")`, `APPROVE_RE.fullmatch(text)`): every body
+# the tracker counts is one the guard denies
+TRACKER = HERE.parents[1] / "tracker" / "tracker.py"
+TIE_SHA = "0123456789abcdef0123456789abcdef01234567"
+
+
+def test_every_body_the_tracker_counts_is_one_the_guard_denies(guard):
+    tracker = _load("_g0130_tracker", TRACKER)
+    spaces = [""] + [chr(c) for c in range(sys.maxunicode + 1) if chr(c).isspace()] + ["\r\n"]
+    cores = [f"/approve {TIE_SHA}", f"/APPROVE {TIE_SHA}", f"/Approve {TIE_SHA}", f"/approve {TIE_SHA.upper()}"]
+    bodies = [before + core + after for core in cores for before in spaces for after in spaces]
+    counted = [b for b in bodies if b.strip().startswith("/approve") and tracker.APPROVE_RE.fullmatch(b.strip())]
+    assert len(counted) > len(spaces) ** 2, "the tracker counts too few of the bodies: the tie would test little"
+    missed = [b for b in counted if not guard._approves(b)]
+    assert missed == [], [repr(b) for b in missed[:5]]

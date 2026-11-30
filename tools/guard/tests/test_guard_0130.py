@@ -563,6 +563,13 @@ A2-new | deny | tracker-guard | "read X <<< \"/approve 0123456789abcdef012345678
 A2-new | deny | tracker-guard | "cat <<'EOF'\nit's\nEOF\nread X <<< \"/approve 0123456789abcdef0123456789abcdef01234567\"; gh pr comment 5 --body=\"$X\"" | cannot read as plain text
 A5-kept | silent | - | gh pr comment 5 --body "cost \$5, owner to /approve later" | -
 A5-kept | silent | - | gh pr comment 5 --body 'see #12, `x`; owner to /approve later' | -
+# round 8: brace expansion makes words of its own (`--body={,X}` is `--body=` and `--body=X`, and gh takes the
+# last), so an unquoted brace or glob character keeps a body unread too
+A2-new | deny | tracker-guard | gh pr comment 5 --body={,"/approve 0123456789abcdef0123456789abcdef01234567"} | cannot read as plain text
+A2-new | deny | tracker-guard | gh pr comment 5 --body {"/approve 0123456789abcdef0123456789abcdef01234567",} | cannot read as plain text
+A2-new | deny | tracker-guard | gh api repos/o/r/pulls/5/comments -f body={,"/approve 0123456789abcdef0123456789abcdef01234567"} -f commit_id=abc | cannot read as plain text
+A5-kept | silent | - | gh pr comment 5 --body '{"a": 1}; owner to /approve later' | -
+A5-kept | silent | - | gh pr comment 5 --body "is it done? owner to /approve later" | -
 """  # noqa: E501 (a row holds its command and reason as written)
 
 # id | expected | rule | kind (write, edit, read, call) | the path in the work clone, or the tool's op | the tool's

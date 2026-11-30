@@ -218,6 +218,23 @@ On the server and in CI:
   range and the guards (test tampering, image tags); `label-lint.yml` reports
   label mistakes on issue events and nightly, as a comment plus one tracking
   issue, and never edits.
+- GitHub, since item #107 (Phase 2 steps 2.2 and 2.6):
+  `agent-approval-check.yml` runs from `main`, after `ci` and on an
+  `/approve` comment that is written, edited or deleted, and checks out
+  `main` only. Its job `approval` (`tools/guard/approval_check.py`) posts the
+  status `agent-approval-check`: `success` when neither the opener nor any
+  commit's author or committer is in the key `identity` of
+  `.claude/guard.json`; otherwise only once the owner's approval of the head
+  counts by the tracker's own rule (above). Its job `decision-line`
+  (`tools/guard/decision_line.py`) fails a change to a control (every path
+  of the guard's `guard-config` rule, and `tools/orchestration/`,
+  `tools/review/`, `tools/egress/`, `tools/box/`, `tools/identity/`,
+  `.github/rulesets/`) without an added `DECISIONS.md` line. Without
+  `identity` neither job posts a status. A pull request into another branch
+  gets none either. `.github/rulesets/main.json` is the ruleset that
+  requires both statuses and `ci`, pinned to GitHub Actions. The owner
+  applies it at step 2.7, and `assert_run.py ruleset` compares the live
+  ruleset with it. Until then the forge requires `ci` only.
 - Azure DevOps: `azure-pipelines.yml` runs the same gates on `main` and, through
   a build-validation branch policy, on every PR, and leases every run that is
   not a PR build so the logs of `main` outlive retention;
@@ -609,6 +626,11 @@ or gap, 2 usage):
   findings of a COMMENT are not checked: answer each before the merge) and it
   adds a `DECISIONS.md` line;
   prints `gh pr merge N --merge --match-head-commit <sha>`, never merges.
+- `tools/orchestration/assert_run.py ruleset [--file PATH] [--repo DIR]`
+  (item #107): the live ruleset named as in the file (default
+  `.github/rulesets/main.json`) equals it rule by rule, and the default
+  workflow token is `read` and cannot approve. Before step 2.7 applies the
+  file it fails by design.
 - `tools/orchestration/brief_lint.py FILE...`: a brief has every field of
   `brief-template.md` once, none empty, a command as done evidence and a
   number as size limit.

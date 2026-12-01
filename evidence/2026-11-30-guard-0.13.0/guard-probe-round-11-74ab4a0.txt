@@ -1,0 +1,99 @@
+"gh pr comment 5 -b {repo}>/dev/null '/approve 0123456789abcdef0123456789abcdef01234567'"
+   0.12.3: silent
+   0.13.0: silent
+"gh pr comment 5 --body {owner}>/dev/null '/approve 0123456789abcdef0123456789abcdef01234567'"
+   0.12.3: silent
+   0.13.0: silent
+"gh pr comment 5 -b {branch}>/dev/null '/approve 0123456789abcdef0123456789abcdef01234567'"
+   0.12.3: silent
+   0.13.0: silent
+"gh pr comment 5 -b {repo}</dev/null '/approve 0123456789abcdef0123456789abcdef01234567'"
+   0.12.3: silent
+   0.13.0: silent
+"gh pr comment 5 -b {x}>/dev/null '/approve 0123456789abcdef0123456789abcdef01234567'"
+   0.12.3: silent
+   0.13.0: deny: tracker-guard: `gh pr comment` posts a comment the guard cannot read as plain text, on a line that names `/app
+'gh api repos/o/r/pulls/5/comments -f {repo}>/dev/null body=/approve\\ 0123456789abcdef0123456789abc
+   0.12.3: silent
+   0.13.0: silent
+'gh api repos/{owner}/{repo}/pulls/5/comments -f {repo}>/dev/null body=/approve\\ 0123456789abcdef01
+   0.12.3: silent
+   0.13.0: silent
+'gh api repos/o/r/pulls/5/reviews -f {repo}>/dev/null event=APPROVE'
+   0.12.3: silent
+   0.13.0: silent
+'gh api repos/{owner}/{repo}/pulls/5/reviews -f {branch}>/dev/null event=APPROVE'
+   0.12.3: silent
+   0.13.0: silent
+'gh api {repo}>/dev/null repos/o/r/pulls/5/comments -f body=/approve\\ 0123456789abcdef0123456789abc
+   0.12.3: silent
+   0.13.0: silent
+'gh pr review 5 {repo}>/dev/null --approve'
+   0.12.3: ask: tracker-guard: `gh pr review --approve` approves a pull request, and an approval counts as a person's, which i
+   0.13.0: deny: tracker-guard: `gh pr review --approve` approves a pull request; an approval is the owner's, never a session's
+'gh pr review 5 -c {repo}>/dev/null -b ok'
+   0.12.3: silent
+   0.13.0: silent
+'gh api repos/{owner}/{repo}/pulls/5/reviews'
+   0.12.3: silent
+   0.13.0: silent
+'gh api repos/{owner}/{repo}/branches/{branch}'
+   0.12.3: silent
+   0.13.0: silent
+"gh api 'repos/{owner}/{repo}/pulls/5/reviews' -f event=COMMENT -f body=ok"
+   0.12.3: silent
+   0.13.0: silent
+"gh api repos/{owner}/{repo}/pulls/5/comments -f body='looks fine' -f commit_id=abc"
+   0.12.3: silent
+   0.13.0: silent
+"gh pr comment 5 --body 'see {owner}/{repo} for it'"
+   0.12.3: silent
+   0.13.0: silent
+"gh pr comment 5 -b >/dev/null '/approve 0123456789abcdef0123456789abcdef01234567'"
+   0.12.3: silent
+   0.13.0: deny: tracker-guard: `gh pr comment` posts a comment a line of which starts `/approve`; an approval is the owner's, 
+"gh pr comment 5 -b 2>/dev/null '/approve 0123456789abcdef0123456789abcdef01234567'"
+   0.12.3: silent
+   0.13.0: deny: tracker-guard: `gh pr comment` posts a comment a line of which starts `/approve`; an approval is the owner's, 
+"gh pr comment 5 -b 2>&1 '/approve 0123456789abcdef0123456789abcdef01234567'"
+   0.12.3: silent
+   0.13.0: deny: tracker-guard: `gh pr comment` posts a comment a line of which starts `/approve`; an approval is the owner's, 
+"gh pr comment 5 -b > /dev/null '/approve 0123456789abcdef0123456789abcdef01234567'"
+   0.12.3: silent
+   0.13.0: deny: tracker-guard: `gh pr comment` posts a comment a line of which starts `/approve`; an approval is the owner's, 
+"gh pr comment 5 --body &>/dev/null '/approve 0123456789abcdef0123456789abcdef01234567'"
+   0.12.3: silent
+   0.13.0: deny: tracker-guard: `gh pr comment` posts a comment a line of which starts `/approve`; an approval is the owner's, 
+'gh api repos/o/r/pulls/5/comments -f >/dev/null body=/approve\\ 0123456789abcdef0123456789abcdef012
+   0.12.3: silent
+   0.13.0: deny: tracker-guard: `gh api repos/o/r/pulls/5/comments` posts a comment a line of which starts `/approve`; an appro
+'gh api repos/o/r/pulls/5/comments -f 2>/dev/null body=/approve\\ 0123456789abcdef0123456789abcdef01
+   0.12.3: silent
+   0.13.0: deny: tracker-guard: `gh api repos/o/r/pulls/5/comments` posts a comment a line of which starts `/approve`; an appro
+'gh api repos/o/r/pulls/5/reviews -f >/dev/null event=APPROVE'
+   0.12.3: silent
+   0.13.0: deny: tracker-guard: `gh api repos/o/r/pulls/5/reviews` with event=APPROVE approves a pull request; an approval is t
+'gh api >/dev/null repos/o/r/pulls/5/comments -f body=/approve\\ 0123456789abcdef0123456789abcdef012
+   0.12.3: silent
+   0.13.0: deny: tracker-guard: `gh api repos/o/r/pulls/5/comments` posts a comment a line of which starts `/approve`; an appro
+'gh api 2>/dev/null repos/o/r/pulls/5/reviews -f event=APPROVE'
+   0.12.3: silent
+   0.13.0: deny: tracker-guard: `gh api repos/o/r/pulls/5/reviews` with event=APPROVE approves a pull request; an approval is t
+'gh api 2>/dev/null -X DELETE repos/o/r/issues/5/labels/x'
+   0.12.3: deny: tracker-guard: `gh api DELETE repos/o/r/issues/5/labels/x` writes issues or labels. Use the tracker verbs; the
+   0.13.0: deny: tracker-guard: `gh api DELETE repos/o/r/issues/5/labels/x` writes issues or labels. Use the tracker verbs; the
+'gh api -X DELETE 2>/dev/null repos/o/r/issues/5/labels/x'
+   0.12.3: deny: tracker-guard: `gh api DELETE repos/o/r/issues/5/labels/x` writes issues or labels. Use the tracker verbs; the
+   0.13.0: deny: tracker-guard: `gh api DELETE repos/o/r/issues/5/labels/x` writes issues or labels. Use the tracker verbs; the
+"gh pr comment 5 --body 'looks fine' 2>/dev/null"
+   0.12.3: silent
+   0.13.0: silent
+'gh api repos/o/r/pulls/5/reviews 2>/dev/null'
+   0.12.3: silent
+   0.13.0: silent
+'gh api {x}>/dev/null -X DELETE repos/o/r/issues/5/labels/x'
+   0.12.3: silent
+   0.13.0: silent
+'gh api {repo}>/dev/null -X DELETE repos/o/r/issues/5/labels/x'
+   0.12.3: silent
+   0.13.0: silent

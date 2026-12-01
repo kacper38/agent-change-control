@@ -615,6 +615,21 @@ A2-new | deny | tracker-guard | gh api graphql -f=query='mutation { addComment(i
 A4-new | deny | tracker-guard | gh api graphql -if query='mutation { createIssue(input: {repositoryId: "X", title: "t"}) { clientMutationId } }' | createIssue
 # round 9: a false value of `--approve` is no approval, as gh's bool parser reads it
 A5-kept | silent | - | gh pr review 5 --approve=false -c -b x | -
+# round 10 (#109), from the review of round 9: a body or a field the line shows as plain text is read even where
+# another word of the call is unread, as round 8 read it; gh's own path placeholders `{owner}`, `{repo}` and
+# `{branch}` are no shell brace; `-F=-` is standard input; a read of reviews with an unread word on a line that names
+# approve denies (named in DECISIONS.md)
+A2-new | deny | tracker-guard | gh pr comment 5 --body /appro\ve\ 0123456789abcdef0123456789abcdef01234567 $X | gh pr comment
+A2-new | deny | tracker-guard | gh pr comment 5 --body "/app""rove 0123456789abcdef0123456789abcdef01234567" --repo "$R" | gh pr comment
+A2-new | deny | tracker-guard | gh api repos/o/r/pulls/5/comments -f body=/appro\ve\ 0123456789abcdef0123456789abcdef01234567 -f commit_id=$C | repos/o/r/pulls/5/comments
+A3-new | deny | tracker-guard | gh api repos/o/r/pulls/5/reviews -f event=APPRO\VE -f body=$B | event=APPROVE
+A2-new | deny | tracker-guard | echo '/approve 0123456789abcdef0123456789abcdef01234567'|gh pr comment 5 -F=- | standard input
+A3-new | ask | tracker-guard | gh api repos/{owner}/{repo}/pulls/5/reviews -f event=$E | cannot read as plain text
+A3-new | deny | tracker-guard | gh api repos/o/r/pulls/5/reviews --jq ".[]|select(.user.login == \"$ME\")|.state"|grep -c APPROVED | cannot read as plain text
+A5-kept | silent | - | echo 'looks fine'|gh pr comment 5 -F=- | -
+A5-kept | silent | - | gh api repos/{owner}/{repo}/pulls/5/reviews | -
+A5-kept | silent | - | gh api repos/{owner}/{repo}/pulls/5/reviews --jq '.[]|select(.state == "APPROVED")|.user.login' | -
+A5-kept | silent | - | gh api repos/{owner}/{repo}/pulls/5/comments -f body='see /approve later' -f commit_id=abc | -
 """  # noqa: E501 (a row holds its command and reason as written)
 
 # id | expected | rule | kind (write, edit, read, call) | the path in the work clone, or the tool's op | the tool's

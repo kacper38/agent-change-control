@@ -636,6 +636,45 @@ or gap, 2 usage):
   the session. What the probe found is the `box` key of
   `tools/orchestration/verified.json` (`python3 tools/box/box_probe.py`).
 
+### Identity (`tools/identity/`; Phase 2 step 2.1a, item #108)
+
+A session on the host works on GitHub as the GitHub App named by the key
+`app` of `.claude/guard.json`, never as the owner.
+
+- `python3 tools/identity/app_token.py token` prints an installation token
+  for this repository alone, with the App's three permissions (Contents, Pull
+  requests and Issues, write). It keeps the last one in
+  `agent-app-token.json`, mode 0600, in the clone's git directory, and makes a
+  new one when less than 10 minutes are left. The App's private key stays in
+  the Keychain entry `agent-app-key` (the PEM as one base64 line);
+  `/usr/bin/security` hands it over a pipe to `/usr/bin/openssl`, which signs
+  the JWT. The key is never an argument, a file or output.
+- `python3 tools/identity/app_token.py setup`, run once per clone, writes the
+  clone's own git configuration, which its worktrees share: the bot's name
+  and address (`<user id>+<slug>[bot]@users.noreply.github.com`),
+  `commit.gpgsign=false`, and for this repository's https address an emptied
+  helper list followed by `app_token.py git-credential`. From then on every
+  commit and push in this clone is the App's, the owner's own terminal
+  included: a commit of his own here needs `git -c user.name=… -c
+  user.email=… -c commit.gpgsign=true commit …` (plan section 6, line 4).
+  When no token can be made the helper answers `quit=1`, so git stops and
+  nothing falls back to his stored login; after a 401 git's `erase` drops
+  the rejected token from the cache, so the next push makes a new one.
+- The `SessionStart` hook `app_token.py session-env` appends one line to the
+  file `CLAUDE_ENV_FILE` names; Claude Code sources it before each Bash call,
+  a subagent's included, so `gh` takes `GH_TOKEN` from `token` at each call.
+  Without a token `GH_TOKEN` is `app-token-unavailable` and `gh` fails with
+  401. The hook warns when `setup` has not run. It reads no Keychain and
+  calls no network (hooks stay fast, harness notes in `AGENTS.md`): the
+  first Bash call makes the token.
+- `python3 tools/identity/probe.py` answers what the token is and may do into
+  the key `identity` of `tools/orchestration/verified.json` (rerun it after a
+  new key); `--live` also writes, as the App, on two throwaway branches.
+- The key is rotated by hand once a quarter: the next by 2027-02-28.
+- It is not: an identity for Copilot, whose `gh` acts as the person (only its
+  commits show the App, where `setup` ran), a key out of reach of the owner's
+  own processes, or a check: the forge's ruleset and the approval check are.
+
 ### Rust workspace (`tools/rs/`; Phase 3 step 3.2, a skeleton)
 
 - `tools/rs/build.sh build|test|clippy|fmt` is the one way to build the Rust

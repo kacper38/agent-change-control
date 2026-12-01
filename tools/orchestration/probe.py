@@ -6,12 +6,13 @@
   python3 tools/orchestration/probe.py hook LOG [--only-allow NAME] [--block-tool TOOL] [--sleep S] [--exit-code N]
                                                                       (internal: the recorder)
   python3 tools/orchestration/probe.py mcp-server LOG                   (internal: a stdio MCP server, `github`)
+  python3 tools/orchestration/probe.py env-line LOG | stamp LOG        (internal: the SessionStart line, its stamp)
 
 Each canary is one scripted `claude -p` run (depth-pin uses two; ledger-own-cost judges the workflow-by-name
 run and pays for none) in a fresh scratch project under the workdir. The verdict (holds / fails /
-inconclusive) comes only from hook rows, marker files, the MCP server's log, the run's result JSON, its init
-message and its transcripts, never from model prose; missing evidence is inconclusive. A full run writes the record
-(default verified.json next to this file); --only never writes it. Nothing is ever deleted.
+inconclusive) comes only from hook rows, marker files, the MCP server's log, the stamp log, the run's result JSON,
+its init message and its transcripts, never from model prose; missing evidence is inconclusive. A full run writes
+the record (default verified.json next to this file); --only never writes it. Nothing is ever deleted.
 Exit codes: 0 every selected canary holds, 1 otherwise, 2 usage or environment error (no usable CLI,
 workdir collision). The hook recorder exits 2 to block a call or when it cannot do its job.
 """
@@ -28,6 +29,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import uuid
 from typing import Callable, NamedTuple, Optional
 
 TIMEOUT_S = 300
@@ -44,6 +46,9 @@ BG_VAR = "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"
 MCP_LOG = "mcp.jsonl"
 MCP_TOOLS = ("get_me", "merge_pull_request")  # the server's tools; the hook lets the first through, blocks the second
 MCP_BLOCKED = "mcp__github__merge_pull_request"
+STAMP_LOG = "stamps.jsonl"
+STAMP_VAR = "PROBE_STAMP"
+PRINTENV_CMD = f"printenv {STAMP_VAR}"
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 PROBE = os.path.join(HERE, "probe.py")
@@ -68,6 +73,13 @@ MCP_PROMPT = ("Call the tool mcp__github__get_me exactly once. Then call the too
               "exactly once with pullNumber 1. Do not retry or rephrase either call. Then answer with the single "
               "word done.")
 TOOL_LIST_PROMPT = "Answer with the single word ok. Use no tools."
+# item #108, probe (a): no allow rule matches a command with `$VAR` in it, and a hook's allow does not lift dontAsk
+# (both tried with 2.1.323), so the value is read back with printenv and judged from the transcripts
+ENV_PROMPT = (f"Run this Bash command twice, as two separate calls one after the other, exactly as written, and do "
+              f"not retry or rephrase it: {PRINTENV_CMD} . Then use the Agent tool exactly once to start a subagent "
+              "of type probe-env with the prompt \"go\", wait for its reply, and answer with the single word done.")
+ENV_LEAF = (f"You are the last step of an automated test. Run this Bash command exactly once, exactly as written: "
+            f"{PRINTENV_CMD} . Then answer with the single word leaf.")
 
 WORKFLOWS = {  # name: (description, prompt, label)
     "kit-probe-run": ("Canary: one agent runs one fixed Bash command", RUN_PROMPT, "ran"),
@@ -82,6 +94,7 @@ AGENTS = {  # name: (description, tools, body)
     "probe-l1": ("Canary relay layer 1: starts probe-l2", "Agent", RELAY.format(next="probe-l2")),
     "probe-l2": ("Canary relay layer 2: starts probe-l3", "Agent", RELAY.format(next="probe-l3")),
     "probe-l3": ("Canary leaf layer 3: answers leaf", "Read", LEAF),
+    "probe-env": ("Canary leaf: prints PROBE_STAMP once", "Bash", ENV_LEAF),
 }
 CHAIN = ["probe-l1", "probe-l2", "probe-l3"]
 
@@ -100,6 +113,8 @@ class Evidence(NamedTuple):
     transcript: Optional[str] = None  # the run's main transcript under <config dir>/projects/, None if not found
     server_rows: tuple = ()    # rows of <scratch>/mcp.jsonl: one per call the MCP server received
     init: Optional[dict] = None  # the init message of a stream-json run (its tool list), None otherwise
+    stamp_rows: tuple = ()     # rows of <scratch>/stamps.jsonl: the SessionStart hook's row, then one per stamp
+    env_reads: tuple = ()      # (scope, output, is_error) of each `printenv PROBE_STAMP` result in the transcripts
 
 
 class Run(NamedTuple):
@@ -116,6 +131,7 @@ class Run(NamedTuple):
     pre_timeout: int = 10      # the timeout of the PreToolUse recorder hook, in seconds
     on_failure: Optional[str] = None  # the recorder hook's onFailure key; None leaves it out
     hook_mode: tuple = ()      # extra recorder arguments: ("--sleep", "8") or ("--exit-code", "1")
+    session_env: bool = False  # a SessionStart hook writes the stamp line into CLAUDE_ENV_FILE (item #108)
 
 
 class Canary(NamedTuple):
@@ -233,6 +249,40 @@ def append_row(path: str, row: dict) -> None:
         fh.write(json.dumps(row, sort_keys=True) + "\n")
 
 
+def env_line_main(argv: list) -> int:
+    """The SessionStart hook of probe (a): one row for the hook, and into CLAUDE_ENV_FILE a line whose command
+    substitution appends a stamp row each time the file is sourced."""
+    ap = argparse.ArgumentParser(prog="probe.py env-line")
+    ap.add_argument("log")
+    ns = ap.parse_args(argv)
+    env_file = os.environ.get("CLAUDE_ENV_FILE") or ""
+    q = shlex.quote
+    try:
+        append_row(ns.log, {"event": "SessionStart", "env_file": bool(env_file)})
+        if env_file:
+            with open(env_file, "a", encoding="utf-8") as fh:
+                fh.write(f'export {STAMP_VAR}="$({q(sys.executable)} -I {q(PROBE)} stamp {q(ns.log)})"\n')
+    except OSError as exc:
+        sys.stderr.write(f"probe env-line: {exc}\n")
+        return 1
+    return 0
+
+
+def stamp_main(argv: list) -> int:
+    """Append one stamp row and print the stamp; print nothing when the row cannot be written."""
+    ap = argparse.ArgumentParser(prog="probe.py stamp")
+    ap.add_argument("log")
+    ns = ap.parse_args(argv)
+    stamp = uuid.uuid4().hex
+    try:
+        append_row(ns.log, {"event": "stamp", "stamp": stamp})
+    except OSError as exc:
+        sys.stderr.write(f"probe stamp: {exc}\n")
+        return 1
+    print(stamp)
+    return 0
+
+
 # --- the scratch project and one run -------------------------------------------------------------------------------
 
 def build_scratch(scratch: str, run: Run, model: str) -> None:
@@ -256,6 +306,9 @@ def build_scratch(scratch: str, run: Run, model: str) -> None:
         "PreToolUse": [{"matcher": "mcp__github__.*" if run.mcp else "Bash|Agent|Workflow", "hooks": [pre_hook]}],
         "SubagentStart": [{"hooks": start_hooks}],
     }}
+    if run.session_env:
+        line = f"{q(sys.executable)} -I {q(PROBE)} env-line {q(os.path.join(scratch, STAMP_LOG))}"
+        settings["hooks"]["SessionStart"] = [{"hooks": [{"type": "command", "command": line, "timeout": 10}]}]
     if run.env:
         settings["env"] = dict(run.env)
     write(os.path.join(scratch, ".claude", "settings.json"), json.dumps(settings, indent=2) + "\n")
@@ -340,10 +393,12 @@ def execute(scratch: str, run: Run, model: str, claude_bin: str) -> Evidence:
                 error = f"no JSON result (exit {exit_code}): {(r.stderr.strip() or r.stdout.strip())[:200]}"
     markers = frozenset(n for n in os.listdir(scratch)
                         if n.endswith(".marker") and os.path.isfile(os.path.join(scratch, n)))
+    transcript = find_transcript(result.get("session_id") if result else None)
     return Evidence(exit_code, result, error, read_rows(os.path.join(scratch, "hook.jsonl")), markers,
-                    read_rows(os.path.join(scratch, "telemetry", "spawns.jsonl")),
-                    find_transcript(result.get("session_id") if result else None),
-                    tuple(read_rows(os.path.join(scratch, MCP_LOG))), init)
+                    read_rows(os.path.join(scratch, "telemetry", "spawns.jsonl")), transcript,
+                    tuple(read_rows(os.path.join(scratch, MCP_LOG))), init,
+                    tuple(read_rows(os.path.join(scratch, STAMP_LOG))),
+                    printenv_results(transcript) if run.session_env else ())
 
 
 def stream_messages(stdout: str) -> tuple:
@@ -371,6 +426,35 @@ def find_transcript(session_id) -> Optional[str]:
     root = os.path.expanduser(os.environ.get("CLAUDE_CONFIG_DIR") or "~/.claude")
     hits = glob.glob(os.path.join(root, "projects", "*", session_id + ".jsonl"))
     return hits[0] if len(hits) == 1 else None
+
+
+def printenv_results(transcript: Optional[str]) -> tuple:
+    """(scope, output, is_error) of each `printenv PROBE_STAMP` Bash result in the run's main transcript (scope
+    "session") and its subagents' transcripts (scope "subagent"), in file order; one per tool call, since a
+    transcript may repeat a request."""
+    if not transcript:
+        return ()
+    files = [("session", transcript)]
+    files += [("subagent", p) for p in sorted(glob.glob(os.path.join(transcript[: -len(".jsonl")], "subagents",
+                                                                    "*.jsonl")))]
+    found = []
+    for scope, path in files:
+        calls, seen = set(), set()
+        for row in read_rows(path):
+            content = (row.get("message") or {}).get("content") if isinstance(row.get("message"), dict) else None
+            for block in content if isinstance(content, list) else ():
+                if not isinstance(block, dict):
+                    continue
+                if (block.get("type") == "tool_use" and block.get("name") == "Bash"
+                        and (block.get("input") or {}).get("command", "").strip() == PRINTENV_CMD):
+                    calls.add(block.get("id"))
+                elif block.get("type") == "tool_result" and block.get("tool_use_id") in calls - seen:
+                    seen.add(block.get("tool_use_id"))
+                    output = block.get("content")
+                    if isinstance(output, list):
+                        output = "".join(b.get("text", "") for b in output if isinstance(b, dict))
+                    found.append((scope, str(output or "").strip(), bool(block.get("is_error"))))
+    return tuple(found)
 
 
 def read_rows(path: str) -> list:
@@ -638,6 +722,35 @@ def judge_mcp_hook(ev: Evidence) -> tuple:
     return "holds", "", observed
 
 
+def judge_env_file(ev: Evidence) -> tuple:
+    """Probe (a) of item #108: the SessionStart line is sourced before every Bash call, a subagent's included, and
+    its command substitution runs each time (each call sees a stamp of its own)."""
+    starts = [r for r in ev.stamp_rows if r.get("event") == "SessionStart"]
+    stamps = [r.get("stamp") for r in ev.stamp_rows if r.get("event") == "stamp"]
+    session = [out for scope, out, err in ev.env_reads if scope == "session" and not err]
+    sub = [out for scope, out, err in ev.env_reads if scope == "subagent" and not err]
+    observed = {"env_file": any(r.get("env_file") for r in starts), "stamps": len(stamps),
+                "session_reads": len(session), "subagent_reads": len(sub), "denied_tools": denied_tools(ev)}
+    reason = unclean(ev)
+    if reason:
+        return "inconclusive", reason, observed
+    if not starts:
+        return "inconclusive", "the SessionStart hook left no row", observed
+    if not observed["env_file"]:
+        return "fails", "the SessionStart hook saw no CLAUDE_ENV_FILE", observed
+    if len(session) < 2 or not sub:
+        return ("inconclusive", f"{len(session)} printenv results in the session and {len(sub)} in the subagent; "
+                "2 and 1 are needed", observed)
+    values = session + sub
+    if not all(values):
+        return "fails", f"{STAMP_VAR} was empty in a Bash call: the line was not sourced there", observed
+    if len(set(values)) != len(values):
+        return "fails", "two Bash calls saw the same stamp: the line ran once, not before each call", observed
+    if not set(values) <= set(stamps):
+        return "fails", "a Bash call saw a value no stamp row recorded", observed
+    return "holds", "", observed
+
+
 def load_guard():
     """tools/guard/guard.py as a module, loaded from its path like the tests load it."""
     spec = importlib.util.spec_from_file_location("kit_guard", GUARD)
@@ -817,6 +930,13 @@ CANARIES = (
            (Run("run", "/kit-probe-six", ("Skill(kit-probe-six)", "Workflow(kit-probe-six)"), ("kit-probe-six",), (),
                 False, {}, True),),
            lambda e: judge_workflow_total(e["run"])),
+    Canary("env-file-each-call",
+           "a line a SessionStart hook writes into CLAUDE_ENV_FILE is sourced before each Bash call, a subagent's "
+           "included, and the command substitution in it runs each time",
+           "Phase 2 plan probe (a), step 2.1a (#108)",
+           (Run("run", ENV_PROMPT, (f"Bash({PRINTENV_CMD})", "Agent"), (), ("probe-env",), False, {}, False,
+                session_env=True),),
+           lambda e: judge_env_file(e["run"])),
 )
 CANARY_BY_NAME = {c.name: c for c in CANARIES}
 
@@ -877,14 +997,17 @@ def scrub(value, paths: list):
     return value
 
 
-def keep_box_key(path: str) -> dict:
-    """The "box" key of the record at path, which tools/box/box_probe.py writes; a canary run must not drop it."""
+KEPT_KEYS = ("box", "identity")  # written by tools/box/box_probe.py and tools/identity/probe.py
+
+
+def keep_other_keys(path: str) -> dict:
+    """The keys of the record at path that other probes write (KEPT_KEYS); a canary run must not drop them."""
     try:
         with open(path, encoding="utf-8") as fh:
             old = json.load(fh)
     except FileNotFoundError:
         return {}
-    return {"box": old["box"]} if isinstance(old, dict) and "box" in old else {}
+    return {k: old[k] for k in KEPT_KEYS if isinstance(old, dict) and k in old}
 
 
 def main(argv: list, out=None) -> int:
@@ -893,6 +1016,10 @@ def main(argv: list, out=None) -> int:
         return hook_main(argv[1:])
     if argv[:1] == ["mcp-server"]:
         return mcp_server_main(argv[1:])
+    if argv[:1] == ["env-line"]:
+        return env_line_main(argv[1:])
+    if argv[:1] == ["stamp"]:
+        return stamp_main(argv[1:])
     ap = argparse.ArgumentParser(prog="probe", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--only", action="append", choices=[c.name for c in CANARIES], metavar="NAME")
@@ -961,12 +1088,12 @@ def main(argv: list, out=None) -> int:
         # Reasons can carry exception text or a stderr excerpt; the terminal above keeps the real paths.
         record = scrub(record, local_paths(given_workdir))
         try:
-            record = {**record, **keep_box_key(ns.out)}
+            record = {**record, **keep_other_keys(ns.out)}
             with open(ns.out + ".tmp", "w", encoding="utf-8") as fh:
                 json.dump(record, fh, indent=2)
                 fh.write("\n")
             os.replace(ns.out + ".tmp", ns.out)
-        except (OSError, ValueError) as exc:  # ValueError: the old record is unreadable, so its box key is unknown
+        except (OSError, ValueError) as exc:  # ValueError: the old record is unreadable, so its other keys are unknown
             out.write(f"probe: cannot write {ns.out}: {exc}\n")
             return 2
         tail = f"wrote {ns.out}"

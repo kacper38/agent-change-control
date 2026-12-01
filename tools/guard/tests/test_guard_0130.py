@@ -606,6 +606,13 @@ A5-kept | silent | - | gh pr comment 5 -b='see /approve later' | -
 A5-kept | silent | - | gh pr comment 5 --body 'see ~/notes, owner to /approve later' | -
 A5-kept | silent | - | cd ~/x && gh pr comment 5 --body 'looks fine' | -
 A5-kept | silent | - | gh api repos/o/r/pulls/5/reviews -if event=COMMENT -f body=ok | -
+# round 9: gh api graphql's query field as pflag reads it too (`-if query=…`, `-f=query=…`, a group before the
+# path); the reader is shared, so the older GraphQL deny of an issue write gains the spellings as well
+A3-new | deny | tracker-guard | gh api graphql -if query='mutation { addPullRequestReview(input: {pullRequestId: "X", event: APPROVE}) { clientMutationId } }' | addPullRequestReview
+A3-new | deny | tracker-guard | gh api graphql -f=query='mutation { addPullRequestReview(input: {pullRequestId: "X", event: APPROVE}) { clientMutationId } }' | addPullRequestReview
+A3-new | deny | tracker-guard | gh api -if query='mutation { addPullRequestReview(input: {pullRequestId: "X", event: APPROVE}) { clientMutationId } }' graphql | addPullRequestReview
+A2-new | deny | tracker-guard | gh api graphql -f=query='mutation { addComment(input: {subjectId: "X", body: "/approve 0123456789abcdef0123456789abcdef01234567"}) { clientMutationId } }' | addComment
+A4-new | deny | tracker-guard | gh api graphql -if query='mutation { createIssue(input: {repositoryId: "X", title: "t"}) { clientMutationId } }' | createIssue
 """  # noqa: E501 (a row holds its command and reason as written)
 
 # id | expected | rule | kind (write, edit, read, call) | the path in the work clone, or the tool's op | the tool's

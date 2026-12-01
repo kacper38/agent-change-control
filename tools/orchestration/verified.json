@@ -565,8 +565,15 @@
       "read_on_pull_request": {
         "date": "2026-12-01",
         "pull_request": 131,
-        "head": "6d7ffce531d497c1672edc35e6021cb48e446e2e",
+        "head": "1c0aeacec00131d4a0de4ca417819fa34d702971",
         "why": "the live run's own pull request (#128) ended with `ci` red, so the parameter is read on the App's first pull request that passes `ci` (DECISIONS.md, 2026-12-01)",
+        "how": [
+          "the App's installation token through gh",
+          "GET /repos/kacper38/agent-change-control/pulls/131: head, mergeable_state",
+          "GET /repos/{slug}/commits/{head}/check-runs: the run named ci",
+          "GraphQL repository.pullRequest: mergeStateStatus, reviewDecision",
+          "GET /repos/kacper38/agent-change-control/rules/branches/main: the rules in force"
+        ],
         "questions": {
           "unattributed-parameter": {
             "status": "holds",

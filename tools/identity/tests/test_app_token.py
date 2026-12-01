@@ -3,6 +3,8 @@ standard input only, and the API is a fake."""
 import base64
 import io
 import json
+import os
+import pathlib
 import stat
 import subprocess
 import time
@@ -277,3 +279,137 @@ def test_the_cache_holds_no_key_byte(app_token, clone, key, monkeypatch):
     app_token.token(clone, lambda: NOW, lambda root, now: app_token.mint(root, now, lambda: key))
     text = cache_of(clone).read_text()
     assert not any(line in text for line in body_lines(key)) and "BEGIN" not in text
+
+
+# --- git's helper and setup (criterion 4) --------------------------------------------------------------------------
+
+def helper_run(app_token, clone, op, text, get_token):
+    out, err = io.StringIO(), io.StringIO()
+    assert app_token.credential(op, io.StringIO(text), out, err, clone, get_token) == 0
+    return out.getvalue(), err.getvalue()
+
+
+def test_get_answers_this_repository_with_the_token(app_token, clone):
+    out, err = helper_run(app_token, clone, "get", "protocol=https\nhost=github.com\n\n", lambda: "ghs_t")
+    assert out == "username=x-access-token\npassword=ghs_t\n" and err == ""
+    out, _ = helper_run(app_token, clone, "get", "protocol=https\nhost=github.com\npath=o/r.git\n", lambda: "ghs_t")
+    assert out.endswith("password=ghs_t\n")
+
+
+@pytest.mark.parametrize("text", ["protocol=http\nhost=github.com\n", "protocol=https\nhost=gitlab.com\n",
+                                  "protocol=https\nhost=github.com\npath=o/other.git\n"])
+def test_get_leaves_another_address_unanswered(app_token, clone, text):
+    assert helper_run(app_token, clone, "get", text, lambda: "ghs_t") == ("", "")
+
+
+@pytest.mark.parametrize("failure", ["TokenError", "KeyError"])
+def test_no_token_tells_git_to_quit(app_token, clone, failure):
+    def broken():
+        if failure == "TokenError":
+            raise app_token.TokenError("the Keychain entry `agent-app-key` cannot be read (security exit 44)")
+        raise KeyError("expires_at")
+    out, err = helper_run(app_token, clone, "get", "protocol=https\nhost=github.com\n", broken)
+    assert out == "quit=1\n" and "password" not in out
+    assert err.startswith("app_token: no token for git: ")
+
+
+@pytest.mark.parametrize("op", ["store", "erase"])
+def test_store_and_erase_do_nothing(app_token, clone, op):
+    def never():
+        raise AssertionError("no token for store or erase")
+    assert helper_run(app_token, clone, op, "protocol=https\nhost=github.com\npassword=x\n", never) == ("", "")
+
+
+def identity_guard(clone, logins=None, emails=None):
+    name, email = APP["login"], f"{APP['user_id']}+{APP['login']}@users.noreply.github.com"
+    cfg = {"app": APP, "identity": {"logins": [name] if logins is None else logins,
+                                    "emails": [email] if emails is None else emails}}
+    (clone / ".claude" / "guard.json").write_text(json.dumps(cfg), encoding="utf-8")
+    return name, email
+
+
+def local(clone, *args):
+    return subprocess.run(["git", "-C", str(clone), "config", "--local", *args], capture_output=True,
+                          text=True).stdout.splitlines()
+
+
+def test_setup_writes_the_identity_and_the_helper_once(app_token, clone, tmp_path):
+    name, email = identity_guard(clone)
+    script = tmp_path / "tools dir" / "app_token.py"
+    for _ in range(2):  # idempotent: a second run leaves the same lines
+        out = io.StringIO()
+        assert app_token.setup(clone, out, script) == 0
+    assert local(clone, "--get", "user.name") == [name] and local(clone, "--get", "user.email") == [email]
+    assert local(clone, "--get", "commit.gpgsign") == ["false"]
+    for url in ("https://github.com/o/r.git", "https://github.com/o/r"):
+        assert local(clone, "--get-all", f"credential.{url}.helper") == [
+            "", f"!python3 '{script}' git-credential"]
+    assert f"commits as {name} <{email}>, unsigned" in out.getvalue()
+
+
+@pytest.mark.parametrize("origin,logins,emails,fragment", [
+    ("git@github.com:o/r.git", None, None, "not an https address of o/r"),
+    ("https://github.com/o/r.git", [], None, "does not list"),
+    ("https://github.com/o/r.git", None, ["agent-box@box.invalid"], "does not list"),
+])
+def test_setup_refuses(app_token, clone, tmp_path, origin, logins, emails, fragment):
+    identity_guard(clone, logins, emails)
+    subprocess.run(["git", "-C", str(clone), "remote", "set-url", "origin", origin], check=True)
+    with pytest.raises(app_token.TokenError, match=fragment):
+        app_token.setup(clone, io.StringIO(), tmp_path / "app_token.py")
+    assert local(clone, "--get", "user.email") == []
+
+
+def test_setup_state_names_what_is_missing(app_token, clone, tmp_path):
+    identity_guard(clone)
+    assert "does not commit as" in app_token.setup_state(clone)
+    script = tmp_path / "app_token.py"
+    app_token.setup(clone, io.StringIO(), script)
+    assert app_token.setup_state(clone) == f"the clone's credential helper names {script}, which does not exist"
+    script.write_text("")
+    assert app_token.setup_state(clone) is None
+    subprocess.run(["git", "-C", str(clone), "config", "--local", "--unset-all",
+                    "credential.https://github.com/o/r.git.helper"], check=True)
+    assert "is not this tool's" in app_token.setup_state(clone)
+
+
+def test_git_takes_the_token_from_the_cache_through_setup(app_token, clone, tmp_path):
+    """End to end in a scratch clone: git credential fill reaches the copied tool, which answers from a fresh cache;
+    another repository's address never reaches it, and the global helpers are dropped for this one."""
+    identity_guard(clone)
+    tool = clone / "tools" / "identity"
+    tool.mkdir(parents=True)
+    tool.joinpath("app_token.py").write_text(pathlib.Path(app_token.__file__).read_text())
+    app_token.setup(clone, io.StringIO(), tool / "app_token.py")
+    expires = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + 3000))
+    app_token.write_cache(clone / ".git" / "agent-app-token.json",
+                          {"app_id": APP["id"], "repository": "o/r", "token": "ghs_cached", "expires_at": expires})
+    globalcfg = tmp_path / "global"
+    globalcfg.write_text("[credential]\n\thelper = !echo username=owner; echo password=owner-login #\n")
+    env = dict(os.environ, GIT_CONFIG_GLOBAL=str(globalcfg), GIT_CONFIG_NOSYSTEM="1", GIT_TERMINAL_PROMPT="0")
+
+    def fill(url):
+        return subprocess.run(["git", "-C", str(clone), "credential", "fill"], input=f"url={url}\n\n", env=env,
+                              capture_output=True, text=True)
+    ours = fill("https://github.com/o/r.git")
+    assert ours.returncode == 0 and "password=ghs_cached" in ours.stdout and "owner-login" not in ours.stdout
+    assert "password=ghs_cached" in fill("https://github.com/o/r").stdout
+    theirs = fill("https://github.com/o/other.git")
+    assert "ghs_cached" not in theirs.stdout
+
+
+def test_git_stops_when_no_token_can_be_made(app_token, clone, tmp_path):
+    identity_guard(clone)
+    tool = clone / "tools" / "identity"
+    tool.mkdir(parents=True)
+    tool.joinpath("app_token.py").write_text(pathlib.Path(app_token.__file__).read_text())
+    app_token.setup(clone, io.StringIO(), tool / "app_token.py")
+    globalcfg = tmp_path / "global"
+    globalcfg.write_text("[credential]\n\thelper = !echo username=owner; echo password=owner-login #\n")
+    # no cache, and the App's key gone from guard.json: the copied tool fails before it reads any key
+    (clone / ".claude" / "guard.json").write_text(json.dumps({"identity": {}}), encoding="utf-8")
+    env = dict(os.environ, GIT_CONFIG_GLOBAL=str(globalcfg), GIT_CONFIG_NOSYSTEM="1", GIT_TERMINAL_PROMPT="0")
+    r = subprocess.run(["git", "-C", str(clone), "credential", "fill"], input="url=https://github.com/o/r.git\n\n",
+                       env=env, capture_output=True, text=True)
+    assert r.returncode != 0 and "told us to quit" in r.stderr and "owner-login" not in r.stdout
+    assert "app_token: no token for git: " in r.stderr and "has no key `app`" in r.stderr

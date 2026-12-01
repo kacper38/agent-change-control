@@ -2,6 +2,8 @@
 """app_token — the GitHub App's installation token for this clone (Phase 2 plan step 2.1a, item #108).
 
   python3 tools/identity/app_token.py token        print an installation token for this repository (cached)
+  python3 tools/identity/app_token.py git-credential get|store|erase      git's credential helper for this repository
+  python3 tools/identity/app_token.py setup        the clone's git identity and helper (plan section 6, line 4)
 
 The App is named by the key `app` of .claude/guard.json in this clone ({"id": <App ID>, "login": "<slug>[bot]",
 "user_id": <the bot account's id>}); the repository by the clone's `origin`. The token is limited to that one
@@ -15,6 +17,12 @@ input to sign the JWT; the data to sign comes on a second pipe. /usr/bin/openssl
 is LibreSSL, and the `openssl` on the PATH may be another program. The key is never an argument, a file or output,
 and no message of this tool quotes it or a token.
 
+`setup` writes into the clone's own git configuration, which its worktrees share: the bot's name and address,
+`commit.gpgsign=false`, and for this repository's https address an emptied helper list followed by this tool, so
+git in this clone commits and pushes as the App, for every session and for the owner's own terminal. When no token
+can be made the helper answers `quit=1`: git stops at once, asks no other helper and prompts for nothing, so
+nothing falls back to the owner's stored login.
+
 Standard library only, Python >= 3.9. Exit codes: 0 done; 1 no token (the reason on stderr, nothing on stdout);
 2 usage.
 """
@@ -24,6 +32,7 @@ import calendar
 import json
 import os
 import re
+import shlex
 import stat
 import subprocess
 import sys
@@ -256,20 +265,132 @@ def token(root: Path = ROOT, now: Callable[[], float] = time.time,
     return minted["token"]
 
 
+# --- git ---------------------------------------------------------------------------------------------------------
+
+def bot_identity(app: dict) -> tuple:
+    """(name, address) the forge links to the bot account: the address is made from the bot's user id."""
+    return app["login"], f"{app['user_id']}+{app['login']}@users.noreply.github.com"
+
+
+def helper_urls(slug: str) -> list:
+    """The https addresses of the repository a credential context must name; git matches the path exactly, so
+    the address with and without `.git` are both listed."""
+    return [f"https://github.com/{slug}.git", f"https://github.com/{slug}"]
+
+
+def helper_command(script: Path) -> str:
+    return f"!python3 {shlex.quote(str(script))} git-credential"
+
+
+def credential(op: str, stdin, out, err, root: Path = ROOT,
+               get_token: Optional[Callable[[], str]] = None) -> int:
+    """git's helper protocol: `get` answers this repository on github.com over https; store and erase do nothing,
+    since the token lives in the tool's own cache."""
+    fields = {}
+    for line in stdin.read().splitlines():
+        if not line.strip():
+            break
+        name, _, value = line.partition("=")
+        fields[name] = value
+    if op != "get":
+        return 0
+    try:
+        slug = repo_slug(root)
+        path = fields.get("path", "").rstrip("/")
+        if fields.get("protocol") != "https" or fields.get("host") != "github.com" or (
+                path and path not in (slug, slug + ".git")):
+            return 0  # not this repository: no answer, the next helper (none, after setup) is asked
+        value = (get_token or (lambda: token(root)))()
+    except Exception as exc:  # every failure, a bug included, ends in quit: git must not fall back to a prompt
+        reason = str(exc) if isinstance(exc, TokenError) else f"{type(exc).__name__} in app_token.py"
+        err.write(f"app_token: no token for git: {reason}\n")
+        out.write("quit=1\n")
+        return 0
+    out.write(f"username=x-access-token\npassword={value}\n")
+    return 0
+
+
+def git(root: Path, *args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True)
+
+
+def setup(root: Path = ROOT, out=None, script: Optional[Path] = None) -> int:
+    """Write the clone's identity and helper; refuse when origin is not this repository's https address or when
+    the key `identity` would not count the bot (the approval check reads it)."""
+    out = out or sys.stdout
+    app, slug = app_config(root), repo_slug(root)
+    origin = git(root, "remote", "get-url", "origin").stdout.strip()
+    if origin not in helper_urls(slug):
+        raise TokenError(f"origin is {origin}, not an https address of {slug}: a credential helper applies to "
+                         "https only")
+    name, email = bot_identity(app)
+    cfg = json.loads((root / ".claude" / "guard.json").read_text(encoding="utf-8"))
+    ident = cfg.get("identity") if isinstance(cfg.get("identity"), dict) else {}
+    if name.lower() not in [s.lower() for s in ident.get("logins") or []] or email.lower() not in [
+            s.lower() for s in ident.get("emails") or []]:
+        raise TokenError(f"the key `identity` of .claude/guard.json does not list {name} and {email}; the approval "
+                         "check would not count these commits as agent work")
+    helper = helper_command(script or Path(__file__).resolve())
+    steps = [("user.name", name), ("user.email", email), ("commit.gpgsign", "false")]
+    for key, value in steps:
+        r = git(root, "config", "--local", key, value)
+        if r.returncode != 0:
+            raise TokenError(f"git config --local {key} failed: {r.stderr.strip()}")
+    for url in helper_urls(slug):
+        key = f"credential.{url}.helper"
+        git(root, "config", "--local", "--unset-all", key)  # exit 5 when unset: nothing to drop
+        for value in ("", helper):
+            r = git(root, "config", "--local", "--add", key, value)
+            if r.returncode != 0:
+                raise TokenError(f"git config --local --add {key} failed: {r.stderr.strip()}")
+    out.write(f"app_token setup: this clone commits as {name} <{email}>, unsigned, and pushes to {slug} with "
+              f"the App's token ({helper}).\n")
+    out.write("A commit of your own here: git -c user.name=\"<you>\" -c user.email=\"<your address>\" "
+              "-c commit.gpgsign=true commit ...\n")
+    return 0
+
+
+def setup_state(root: Path = ROOT) -> Optional[str]:
+    """None when `setup` has run with this copy's App and its helper script exists, else what is missing."""
+    try:
+        app, slug = app_config(root), repo_slug(root)
+    except TokenError as exc:
+        return str(exc)
+    name, email = bot_identity(app)
+    if git(root, "config", "--get", "user.email").stdout.strip() != email:
+        return f"git in this clone does not commit as {email}"
+    helpers = git(root, "config", "--local", "--get-all", f"credential.{helper_urls(slug)[0]}.helper").stdout
+    lines = helpers.splitlines()
+    if len(lines) != 2 or lines[0] != "" or not lines[1].startswith("!python3 "):
+        return f"the clone's credential helper for {helper_urls(slug)[0]} is not this tool's"
+    script = shlex.split(lines[1][1:])[1]
+    if not os.path.isfile(script):
+        return f"the clone's credential helper names {script}, which does not exist"
+    return None
+
+
 # --- main ----------------------------------------------------------------------------------------------------------
 
 def main(argv: list, out=None, err=None) -> int:
     out, err = out or sys.stdout, err or sys.stderr
     ap = argparse.ArgumentParser(prog="app_token", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("verb", choices=["token"])
+    ap.add_argument("verb", choices=["token", "git-credential", "setup"])
+    ap.add_argument("op", nargs="?")
     ns = ap.parse_args(argv)
-    if ns.verb == "token":
-        try:
-            out.write(token() + "\n")
-        except TokenError as exc:
-            err.write(f"app_token: no token: {exc}\n")
-            return 1
+    if ns.verb == "git-credential":
+        if ns.op not in ("get", "store", "erase"):
+            ap.error("git-credential takes get, store or erase")
+        return credential(ns.op, sys.stdin, out, err)
+    if ns.op is not None:
+        ap.error(f"{ns.verb} takes no argument")
+    try:
+        if ns.verb == "setup":
+            return setup(out=out)
+        out.write(token() + "\n")
+    except TokenError as exc:
+        err.write(f"app_token: {'setup refused' if ns.verb == 'setup' else 'no token'}: {exc}\n")
+        return 1
     return 0
 
 

@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """app_token — the GitHub App's installation token for this clone (Phase 2 plan step 2.1a, item #108).
 
-  python3 tools/identity/app_token.py token        print an installation token for this repository
+  python3 tools/identity/app_token.py token        print an installation token for this repository (cached)
 
 The App is named by the key `app` of .claude/guard.json in this clone ({"id": <App ID>, "login": "<slug>[bot]",
 "user_id": <the bot account's id>}); the repository by the clone's `origin`. The token is limited to that one
-repository and to the App's three permissions (PERMISSIONS).
+repository and to the App's three permissions (PERMISSIONS). `token` keeps the last one in a file of mode 0600 in
+the clone's git directory (CACHE_NAME, shared by its worktrees) and makes a new one when less than RENEW_S are left;
+a cache file that is not this user's, is open to others, or names another App or repository is not read.
 
 The key: the Keychain entry `agent-app-key` holds the App's private key, the PEM as one base64 line (plan
 section 6, line 6). /usr/bin/security prints it to this process's pipe, and /usr/bin/openssl reads it on standard
@@ -18,9 +20,11 @@ Standard library only, Python >= 3.9. Exit codes: 0 done; 1 no token (the reason
 """
 import argparse
 import base64
+import calendar
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
 import time
@@ -39,6 +43,8 @@ JWT_BACKDATE_S = 60      # GitHub's advice: iat a minute early, against clock dr
 JWT_LIFETIME_S = 540     # GitHub allows ten minutes at most
 HTTP_TIMEOUT_S = 15
 USER_AGENT = "agent-change-control-app-token"
+CACHE_NAME = "agent-app-token.json"
+RENEW_S = 600            # a token with less than ten minutes left is replaced
 _ORIGIN_RE = re.compile(r"^(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)"
                         r"([A-Za-z0-9-]+)/([A-Za-z0-9._-]+?)(?:\.git)?/?$")
 
@@ -175,6 +181,81 @@ def mint(root: Path = ROOT, now: Callable[[], float] = time.time, key_reader: Ca
     return {"token": token, "expires_at": expires_at, "permissions": granted, "repository": slug}
 
 
+# --- the cache -----------------------------------------------------------------------------------------------------
+
+def git_dir(root: Path = ROOT) -> Path:
+    """The clone's common git directory (a worktree's too)."""
+    r = subprocess.run(["git", "-C", str(root), "rev-parse", "--git-common-dir"], capture_output=True, text=True)
+    if r.returncode != 0 or not r.stdout.strip():
+        raise TokenError(f"{root} is not inside a git clone")
+    return (root / r.stdout.strip()).resolve()
+
+
+def expires_epoch(expires_at: str) -> float:
+    return float(calendar.timegm(time.strptime(expires_at, "%Y-%m-%dT%H:%M:%SZ")))
+
+
+def read_cache(path: Path) -> Optional[dict]:
+    """The cached record, or None when the file is missing, not a regular file of this user, open to group or
+    others, or unreadable."""
+    try:
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    except OSError:
+        return None
+    try:
+        st = os.fstat(fd)
+        if not (stat.S_ISREG(st.st_mode) and st.st_uid == os.getuid() and st.st_mode & 0o077 == 0):
+            return None
+        with os.fdopen(fd, "r", encoding="utf-8") as fh:
+            fd = -1
+            data = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    finally:
+        if fd != -1:
+            os.close(fd)
+    return data if isinstance(data, dict) else None
+
+
+def write_cache(path: Path, record: dict) -> None:
+    """Write through a new file of mode 0600 and one rename, so a reader sees the old record or the new one."""
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(record, fh)
+        os.replace(tmp, path)
+    except OSError:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def token(root: Path = ROOT, now: Callable[[], float] = time.time,
+          minter: Optional[Callable[..., dict]] = None) -> str:
+    """A token with at least RENEW_S left: the cached one, or a new one that replaces it."""
+    app, slug = app_config(root), repo_slug(root)
+    path = git_dir(root) / CACHE_NAME
+    cached = read_cache(path)
+    try:
+        fresh = (cached is not None and cached.get("app_id") == app["id"] and cached.get("repository") == slug
+                 and isinstance(cached.get("token"), str) and cached["token"]
+                 and expires_epoch(cached["expires_at"]) - now() >= RENEW_S)
+    except (KeyError, TypeError, ValueError):
+        fresh = False
+    if fresh:
+        return cached["token"]
+    minted = (minter or mint)(root, now)
+    try:
+        write_cache(path, {"app_id": app["id"], "repository": slug, "token": minted["token"],
+                           "expires_at": minted["expires_at"]})
+    except OSError:
+        pass  # the cache only saves calls; the token is good without it
+    return minted["token"]
+
+
 # --- main ----------------------------------------------------------------------------------------------------------
 
 def main(argv: list, out=None, err=None) -> int:
@@ -185,7 +266,7 @@ def main(argv: list, out=None, err=None) -> int:
     ns = ap.parse_args(argv)
     if ns.verb == "token":
         try:
-            out.write(mint()["token"] + "\n")
+            out.write(token() + "\n")
         except TokenError as exc:
             err.write(f"app_token: no token: {exc}\n")
             return 1

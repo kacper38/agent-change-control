@@ -3,7 +3,9 @@ standard input only, and the API is a fake."""
 import base64
 import io
 import json
+import stat
 import subprocess
+import time
 
 import pytest
 
@@ -173,7 +175,7 @@ def test_repo_slug_reads_origin_on_github_only(app_token, clone, url, slug):
 def test_token_prints_nothing_when_no_token_can_be_made(app_token, monkeypatch):
     def broken(*a, **kw):
         raise app_token.TokenError("the Keychain entry `agent-app-key` cannot be read (security exit 44)")
-    monkeypatch.setattr(app_token, "mint", broken)
+    monkeypatch.setattr(app_token, "token", broken)
     out, err = io.StringIO(), io.StringIO()
     assert app_token.main(["token"], out, err) == 1
     assert out.getvalue() == "" and err.getvalue() == ("app_token: no token: the Keychain entry `agent-app-key` "
@@ -181,6 +183,97 @@ def test_token_prints_nothing_when_no_token_can_be_made(app_token, monkeypatch):
 
 
 def test_token_prints_the_token_alone(app_token, monkeypatch):
-    monkeypatch.setattr(app_token, "mint", lambda *a, **kw: {"token": "ghs_abc"})
+    monkeypatch.setattr(app_token, "token", lambda *a, **kw: "ghs_abc")
     out, err = io.StringIO(), io.StringIO()
     assert app_token.main(["token"], out, err) == 0 and out.getvalue() == "ghs_abc\n" and err.getvalue() == ""
+
+
+# --- the cache (criterion 2) ---------------------------------------------------------------------------------------
+
+def minter_of(log, tokens=("ghs_one", "ghs_two", "ghs_three"), minutes=60):
+    def minter(root, now):
+        t = tokens[len(log)]
+        log.append(t)
+        return {"token": t, "expires_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now() + minutes * 60))}
+    return minter
+
+
+def cache_of(clone):
+    return clone / ".git" / "agent-app-token.json"
+
+
+def test_a_fresh_token_is_reused_and_kept_owner_only(app_token, clone):
+    log = []
+    now = [NOW]
+    assert app_token.token(clone, lambda: now[0], minter_of(log)) == "ghs_one"
+    now[0] += 49 * 60  # 11 minutes left
+    assert app_token.token(clone, lambda: now[0], minter_of(log)) == "ghs_one"
+    assert log == ["ghs_one"]
+    path = cache_of(clone)
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert json.loads(path.read_text()) == {"app_id": APP["id"], "repository": "o/r", "token": "ghs_one",
+                                            "expires_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(NOW + 3600))}
+    assert [p.name for p in path.parent.iterdir() if p.name.endswith(".tmp")] == []
+
+
+def test_an_old_token_is_replaced_when_less_than_ten_minutes_are_left(app_token, clone):
+    log = []
+    now = [NOW]
+    app_token.token(clone, lambda: now[0], minter_of(log))
+    now[0] += 50 * 60 + 1  # a second under ten minutes left
+    assert app_token.token(clone, lambda: now[0], minter_of(log)) == "ghs_two"
+    assert log == ["ghs_one", "ghs_two"]
+    assert json.loads(cache_of(clone).read_text())["token"] == "ghs_two"
+
+
+@pytest.mark.parametrize("spoil", ["mode", "app", "repository", "garbage", "symlink", "no-expiry"])
+def test_a_cache_file_that_is_not_trusted_is_not_read(app_token, clone, tmp_path, spoil):
+    log = []
+    app_token.token(clone, lambda: NOW, minter_of(log))
+    path = cache_of(clone)
+    record = json.loads(path.read_text())
+    if spoil == "mode":
+        path.chmod(0o644)
+    elif spoil in ("app", "repository"):
+        record["app_id" if spoil == "app" else "repository"] = 1 if spoil == "app" else "o/other"
+        path.write_text(json.dumps(record))
+    elif spoil == "garbage":
+        path.write_text("{not json")
+    elif spoil == "no-expiry":
+        del record["expires_at"]
+        path.write_text(json.dumps(record))
+    else:
+        elsewhere = tmp_path / "planted.json"
+        elsewhere.write_text(json.dumps(dict(record, token="ghs_planted")))
+        elsewhere.chmod(0o600)
+        path.unlink()
+        path.symlink_to(elsewhere)
+    assert app_token.token(clone, lambda: NOW, minter_of(log)) == "ghs_two"
+    assert stat.S_IMODE(path.lstat().st_mode) == 0o600 and not path.is_symlink()
+
+
+def test_the_cache_lives_in_the_common_git_dir_of_a_worktree(app_token, clone):
+    subprocess.run(["git", "-C", str(clone), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q",
+                    "--allow-empty", "-m", "base"], check=True)
+    wt = clone.parent / "wt"
+    subprocess.run(["git", "-C", str(clone), "worktree", "add", "-q", str(wt)], check=True)
+    (wt / ".claude").mkdir(exist_ok=True)
+    (wt / ".claude" / "guard.json").write_text((clone / ".claude" / "guard.json").read_text())
+    log = []
+    app_token.token(clone, lambda: NOW, minter_of(log))
+    assert app_token.token(wt, lambda: NOW, minter_of(log)) == "ghs_one" and log == ["ghs_one"]
+
+
+def test_an_unwritable_cache_still_gives_the_token(app_token, clone, monkeypatch):
+    def refuse(path, record):
+        raise PermissionError("read-only")
+    monkeypatch.setattr(app_token, "write_cache", refuse)
+    assert app_token.token(clone, lambda: NOW, minter_of([])) == "ghs_one"
+
+
+def test_the_cache_holds_no_key_byte(app_token, clone, key, monkeypatch):
+    calls = []
+    monkeypatch.setattr(app_token, "request", fake_api(calls))
+    app_token.token(clone, lambda: NOW, lambda root, now: app_token.mint(root, now, lambda: key))
+    text = cache_of(clone).read_text()
+    assert not any(line in text for line in body_lines(key)) and "BEGIN" not in text

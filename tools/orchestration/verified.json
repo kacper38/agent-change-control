@@ -654,6 +654,7 @@
           "date": "2026-12-01",
           "pull_request": 131,
           "head": "1c880497a9a81b55c87d61bc2cb38c05f1e00503",
+          "why": "the head the owner approved first (plan act 8): the parameter again, and agent-approval-check before and after his /approve",
           "how": [
             "the App's installation token through gh",
             "GET /repos/kacper38/agent-change-control/pulls/131: head, mergeable_state",

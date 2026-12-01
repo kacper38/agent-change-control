@@ -345,6 +345,19 @@ def test_erase_drops_the_cached_token_git_names_and_nothing_else(app_token, clon
     assert cache_of(clone).exists() is not dropped
 
 
+def test_erase_after_another_process_dropped_the_token_says_nothing(app_token, clone, monkeypatch):
+    cached(app_token, clone, "ghs_rejected")
+    real = os.unlink
+
+    def first_dropped_by_another(path):
+        real(path)
+        raise FileNotFoundError(2, "No such file or directory", str(path))
+    monkeypatch.setattr(app_token.os, "unlink", first_dropped_by_another)
+    text = "protocol=https\nhost=github.com\npassword=ghs_rejected\n"
+    assert helper_run(app_token, clone, "erase", text, never_mint) == ("", "")
+    assert not cache_of(clone).exists()
+
+
 def test_erase_that_fails_says_so_and_answers_nothing(app_token, clone, monkeypatch):
     cached(app_token, clone, "ghs_rejected")
 

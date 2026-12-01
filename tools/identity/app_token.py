@@ -331,7 +331,10 @@ def forget(root: Path, password: str) -> None:
     path = git_dir(root) / CACHE_NAME
     cached = read_cache(path)
     if password and cached is not None and cached.get("token") == password:
-        os.unlink(path)
+        try:
+            os.unlink(path)
+        except FileNotFoundError:  # another git process dropped it first: the token is gone all the same
+            pass
 
 
 def git(root: Path, *args: str) -> subprocess.CompletedProcess:

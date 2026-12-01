@@ -3801,7 +3801,11 @@ _APPROVE_START_RE = re.compile(r"/approve(?![\w-])", re.IGNORECASE)
 _PR_COMMENT_API_RE = re.compile(r"(^|/)repos/[^/\s]+/[^/\s]+/pulls/\S*comments")
 _PR_REVIEW_API_RE = re.compile(r"(^|/)repos/[^/\s]+/[^/\s]+/pulls/\d+/reviews(/\d+/events)?/?($|\?)")
 _COMMENT_SAYS = "posts a comment a line of which starts `/approve`"
-_UNREAD_SAYS = "posts a comment whose body the guard cannot read as plain text, on a line that names `/approve`"
+_UNREAD_SAYS = "posts a comment the guard cannot read as plain text, on a line that names `/approve`"  # round 9
+_UNREAD_REVIEW_SAYS = "takes an option the guard cannot read as plain text, on a line that names approve"  # round 9
+# round 9: the ask where a review's word is unread (an approval there is one letter, `-a`); it is put in READER_MSG,
+# so a box denies it as a call the guard could not read and does not take it for a merge
+_REVIEW_ASK_SAYS = "takes an option the guard cannot read as plain text, and an approving review is the owner's"
 _STDIN_SAYS = "takes its body from standard input on a line that names `/approve`"
 _STDIN_REVIEW_SAYS = "takes its body or a field from standard input on a line that names approve"  # round 6
 _ANSI_C_RE = re.compile(r"\\(x[0-9a-fA-F]{1,2}|u[0-9a-fA-F]{1,4}|U[0-9a-fA-F]{1,8}|[0-7]{1,3}|c.|.)", re.DOTALL)
@@ -3832,8 +3836,33 @@ def _ansi_c(word: str) -> Optional[str]:
     return None if "\0" in text else text  # round 6: bash ends the string at a NUL, where the reader cannot see
 
 
-_BUILT = "$`{*?["  # round 8: a body word holding one of these may be text the shell builds
+_BUILT = "$`{*?[~("  # round 8: a word holding one of these may be text the shell builds; round 9: `~`, `(`
 _WORD_START = " \t\n;&|()<>"
+_FALSE_WORDS = {"0", "f", "F", "false", "FALSE", "False"}  # round 9: the false values of Go's strconv.ParseBool
+_GH_API_SHORT_VALUED = "FHXfpqt"  # round 9: gh api's short flags that take a value (gh 2.92.0); `-i` is a bool
+
+
+def _built(word: str) -> bool:
+    """Round 9: the word holds a character the shell may build text from (`_BUILT`: a variable, a backtick, a
+    brace, a glob, bash's and zsh's `~`, a zsh glob qualifier), or starts with zsh's `=cmd`."""
+    return word[:1] == "=" or any(c in word for c in _BUILT)
+
+
+def _short_opts(word: str, nxt: Optional[str], valued: str) -> list:
+    """Round 9: the short options a word sets as gh's flag library (pflag) reads it: `-ab x` is `-a` and `-b x`,
+    `-a=v` sets `a` to `v`, and a letter in `valued` takes the rest of the word (`-bx`; `-b=x` gives `x`) or else
+    the next word (`nxt`, None when the caller asks only whether it does). A bool letter's value is "true"."""
+    if word[:1] != "-" or word[:2] == "--":
+        return []
+    out = []
+    for j in range(1, len(word)):
+        letter, rest = word[j], word[j + 1 :]
+        if len(rest) > 1 and rest[0] == "=":
+            return out + [(letter, rest[1:])]
+        if letter in valued:
+            return out + [(letter, rest or nxt)]
+        out.append((letter, "true"))
+    return out
 
 
 @functools.lru_cache(maxsize=8)
@@ -3859,7 +3888,7 @@ def _expands(line: str) -> bool:
             quote = "" if c == '"' else quote
         elif c == "$" and line[i + 1 : i + 2] == "'":
             quote, i = "$'", i + 1
-        elif c in _BUILT or (c == "#" and (i == 0 or line[i - 1] in _WORD_START)):
+        elif c in _BUILT or (c in "#=" and (i == 0 or line[i - 1] in _WORD_START)):  # round 9: zsh's `=cmd`
             return True
         elif c in "'\"":
             quote = c
@@ -3872,40 +3901,95 @@ def _word_approves(word: str, line: str) -> Optional[str]:
     (round 4), a line that starts `/approve`. Round 8: a word that holds a `$`, a backtick, a brace or a glob
     character is text only when nothing on the line expands (`_expands`); otherwise it is unread (rounds 6 to 8:
     a variable, `$(`, pieces, a brace), and names approve when the word or the line does."""
-    text = (None if _expands(line) else _ansi_c(word)) if any(c in word for c in _BUILT) else word
+    text = (None if _expands(line) else _ansi_c(word)) if _built(word) else word
     if text is None:
         return _UNREAD_SAYS if "approve" in word.lower() or "/approve" in line.lower() else None
     return _COMMENT_SAYS if _approves(text) else None
 
 
-def _stdin_flag(seg: list[str], names: tuple) -> bool:
-    """One of the flags takes the value `-` (standard input), as `-F -`, `-F-` or `--body-file=-`."""
+def _stdin_flag(seg: list[str], names: tuple, valued: str = "") -> bool:
+    """One of the flags takes the value `-` (standard input), as `-F -`, `-F-` or `--body-file=-`; round 9: a short
+    one as pflag reads it (`-F=-`, `-eF -`), with `valued` the call's short flags that take a value."""
     glued = {f"{f}-" if len(f) == 2 else f"{f}=-" for f in names}
-    return any(t in glued or (t in names and n == "-") for t, n in zip(seg, [*seg[1:], ""]))
+    pairs = list(zip(seg, [*seg[1:], ""]))
+    shorts = "".join(f[1] for f in names if len(f) == 2)
+    return any(t in glued or (t in names and n == "-") for t, n in pairs) or any(
+        letter in shorts and v == "-" for t, n in pairs for letter, v in _short_opts(t, n, valued or shorts))
+
+
+def _gh_field_args(t: str, nxt: str) -> list:
+    """The `key=value` arguments a word gives to gh api's field flags: `-f k=v`, `-fk=v`, `--field k=v`,
+    `--field=k=v`, `--raw-field…`; round 9: as pflag reads it, `-f=k=v` and a group (`-if k=v`) too."""
+    if t in ("--field", "--raw-field"):
+        return [nxt]
+    if t.startswith(("--field=", "--raw-field=")):
+        return [t.split("=", 1)[1]]
+    return [v for letter, v in _short_opts(t, nxt, _GH_API_SHORT_VALUED) if letter in "fF"]
 
 
 def _gh_fields(seg: list[str]) -> list[tuple]:
-    """(name, value) of every field of a `gh api` call in each spelling (`-f k=v`, `-fk=v`, `--field=k=v`, …)."""
-    out = []
-    for k, t in enumerate(seg):
-        if t in ("-f", "-F", "--field", "--raw-field") and k + 1 < len(seg):
-            out.append(seg[k + 1].partition("="))
-        elif t.startswith(("--field=", "--raw-field=")):
-            out.append(t.split("=", 1)[1].partition("="))
-        elif t[:2] in ("-f", "-F") and len(t) > 2:
-            out.append(t[2:].partition("="))
+    """(name, value) of every field of a `gh api` call in each spelling (`_gh_field_args`)."""
+    out = [a.partition("=") for t, nxt in zip(seg, [*seg[1:], ""]) for a in _gh_field_args(t, nxt)]
     return [(name, value) for name, _eq, value in out]
+
+
+def _plain_words(seg: list[str], line: str) -> Optional[list]:
+    """Round 9: the words of a call as the shell hands them over, `$'…'` decoded, or None when one of them may be
+    text the shell builds (`_built` on the word, `_expands` on the line). Every word counts, an option too
+    (`{-b,"/approve …"}`, `X=-a; gh pr review 5 $X`)."""
+    if not any(_built(t) for t in seg):
+        return list(seg)
+    if _expands(line):
+        return None
+    words = [_ansi_c(t) if _built(t) else t for t in seg]
+    return None if None in words else words
+
+
+def _review_approves(words: list[str]) -> bool:
+    """Round 9: `gh pr review` approves as pflag reads it: `--approve`, `--approve=v`, or `-a` alone, in a group
+    (`-ab x`) or as `-a=v`, unless v is a false value; every word is read as an option, a value of `-b` too."""
+    for t, nxt in zip(words, [*words[1:], ""]):
+        if t == "--approve" or (t.startswith("--approve=") and t[10:] not in _FALSE_WORDS):
+            return True
+        if any(letter == "a" and v not in _FALSE_WORDS for letter, v in _short_opts(t, nxt, "bFR")):
+            return True
+    return False
+
+
+def _gh_bodies(words: list[str]) -> list[str]:
+    """Round 9: the values of `gh pr comment`'s `--body` and `-b` as pflag reads them (`-b x`, `-bx`, `-b=x`,
+    `-eb x`, `--body x`, `--body=x`)."""
+    out = []
+    for t, nxt in zip(words, [*words[1:], ""]):
+        if t == "--body":
+            out.append(nxt)
+        elif t.startswith("--body="):
+            out.append(t[len("--body="):])
+        else:
+            out += [v for letter, v in _short_opts(t, nxt, "bFR") if letter == "b"]
+    return out
 
 
 def _gh_api_approves(seg: list[str], path: str, line: str = "") -> Optional[Decision]:
     """`gh api` on a pull request's review comments with a body line `/approve`, or on its reviews with
-    event=APPROVE; round 4: on either with a body from standard input on a line that names `/approve`."""
-    fields = _gh_fields(seg)
+    event=APPROVE; round 4: on either with a body from standard input on a line that names `/approve`. Round 9:
+    a word the guard cannot read (`_plain_words`) denies on a line that names approve (a comment: `/approve`),
+    and on reviews asks on any other line."""
     comment, review = _PR_COMMENT_API_RE.search(path), _PR_REVIEW_API_RE.search(path)
-    says = next(filter(None, (_word_approves(v, line) for n, v in fields if n == "body")), None) if comment else None
-    if says:
-        return "deny", APPROVE_MSG.format(what=f"`gh api {path}` {says}")
-    stdin = _stdin_flag(seg, ("--input",)) or any(v == "@-" for _n, v in fields)  # round 6: any field
+    if not (comment or review):
+        return None
+    words = _plain_words(seg, line)
+    if words is None:
+        if comment and ("/approve" in line.lower() or any("approve" in t.lower() for t in seg if _built(t))):
+            return "deny", APPROVE_MSG.format(what=f"`gh api {path}` {_UNREAD_SAYS}")
+        if review and "approve" in line.lower():
+            return "deny", APPROVE_MSG.format(what=f"`gh api {path}` {_UNREAD_REVIEW_SAYS}")
+        return ("ask", READER_MSG.format(rule="tracker-guard", what=f"`gh api {path}` {_REVIEW_ASK_SAYS}")) if review \
+            else None
+    fields = _gh_fields(words)
+    if comment and any(_approves(v) for n, v in fields if n == "body"):
+        return "deny", APPROVE_MSG.format(what=f"`gh api {path}` {_COMMENT_SAYS}")
+    stdin = _stdin_flag(words, ("--input",)) or any(v == "@-" for _n, v in fields)  # round 6: any field
     if comment and stdin and "/approve" in line.lower():
         return "deny", APPROVE_MSG.format(what=f"`gh api {path}` {_STDIN_SAYS}")
     if review and stdin and "approve" in line.lower():
@@ -4327,21 +4411,10 @@ def _gh_graphql_query(seg: list[str], start: int) -> tuple:
     flags (`-f query=…`, `-fquery=…`, `--raw-field=query=…`); `--input` sends a file and the fields go
     (measured, gh 2.92.0), read as no document."""
     values: list = []
-    k = start
-    while k < len(seg):
-        t = seg[k]
+    for t, nxt in zip(seg[start:], [*seg[start + 1 :], ""]):  # round 9: `_gh_field_args`, as pflag reads them
         if t == "--input" or t.startswith("--input="):
             return True, None
-        value = None
-        if t in ("-f", "-F", "--field", "--raw-field") and k + 1 < len(seg):
-            value, k = seg[k + 1], k + 1
-        elif t.startswith(("--field=", "--raw-field=")):
-            value = t.split("=", 1)[1]
-        elif t[:2] in ("-f", "-F") and len(t) > 2:
-            value = t[2:]
-        if value is not None and value.startswith("query="):
-            values.append(_graphql_value(value[len("query="):]))
-        k += 1
+        values += [_graphql_value(a[len("query="):]) for a in _gh_field_args(t, nxt) if a.startswith("query=")]
     return _graphql_join(values)
 
 
@@ -4403,14 +4476,22 @@ def _tracker_seg(seg: list[str], line: str = "") -> Optional[Decision]:
             return "deny", TRACKER_MSG.format(what="`gh pr merge --admin` bypasses the branch protection",
                                               use="a merge the protection allows, by the owner")
         return "ask", MERGE_ASK_MSG.format(what="`gh pr merge`")
-    if group == "pr" and verb == "review" and ("--approve" in seg or "-a" in seg) and not _help_probe(seg):
-        return "deny", APPROVE_MSG.format(what="`gh pr review --approve` approves a pull request")
+    if group == "pr" and verb == "review" and not _help_probe(seg):
+        words = _plain_words(seg, line)  # round 9: options as pflag reads them, every word read
+        if _review_approves(seg) or (words is not None and _review_approves(words)):
+            return "deny", APPROVE_MSG.format(what="`gh pr review --approve` approves a pull request")
+        if words is None and "approve" in line.lower():
+            return "deny", APPROVE_MSG.format(what=f"`gh pr review` {_UNREAD_REVIEW_SAYS}")
+        if words is None:
+            return "ask", READER_MSG.format(rule="tracker-guard", what=f"`gh pr review` {_REVIEW_ASK_SAYS}")
     if group == "pr" and verb == "comment":
-        bodies = [seg[k + 1] for k, t in enumerate(seg[:-1]) if t in ("--body", "-b")]
-        bodies += [t[len("--body="):] for t in seg if t.startswith("--body=")]
-        bodies += [t[2:] for t in seg if t.startswith("-b") and len(t) > 2]  # pflag: `-b/approve`
-        says = next(filter(None, (_word_approves(b, line) for b in bodies)), None)
-        if not says and _stdin_flag(seg, ("-F", "--body-file")) and "/approve" in line.lower():
+        words = _plain_words(seg, line)  # round 9: every word, an option too (`{-b,"/approve …"}`)
+        if words is None:
+            says = _UNREAD_SAYS if "/approve" in line.lower() or any(
+                "approve" in t.lower() for t in seg if _built(t)) else None
+        else:
+            says = _COMMENT_SAYS if any(_approves(b) for b in _gh_bodies(words)) else None
+        if not says and _stdin_flag(words or seg, ("-F", "--body-file"), "bFR") and "/approve" in line.lower():
             says = _STDIN_SAYS  # round 4: the body from standard input, on a line that names `/approve`
         if says:
             return "deny", APPROVE_MSG.format(what=f"`gh pr comment` {says}")
@@ -4422,8 +4503,8 @@ def _tracker_seg(seg: list[str], line: str = "") -> Optional[Decision]:
         for t in seg[at[0] + 1 :]:
             if skip:
                 skip = False
-            elif t in _GH_API_VALUE_FLAGS:
-                skip = True
+            elif t in _GH_API_VALUE_FLAGS or any(v is None for _l, v in _short_opts(t, None, _GH_API_SHORT_VALUED)):
+                skip = True  # round 9: a group whose last letter takes the next word (`-if k=v`)
             elif not t.startswith("-"):
                 path = t
                 break

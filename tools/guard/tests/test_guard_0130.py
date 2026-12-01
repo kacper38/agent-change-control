@@ -613,6 +613,8 @@ A3-new | deny | tracker-guard | gh api graphql -f=query='mutation { addPullReque
 A3-new | deny | tracker-guard | gh api -if query='mutation { addPullRequestReview(input: {pullRequestId: "X", event: APPROVE}) { clientMutationId } }' graphql | addPullRequestReview
 A2-new | deny | tracker-guard | gh api graphql -f=query='mutation { addComment(input: {subjectId: "X", body: "/approve 0123456789abcdef0123456789abcdef01234567"}) { clientMutationId } }' | addComment
 A4-new | deny | tracker-guard | gh api graphql -if query='mutation { createIssue(input: {repositoryId: "X", title: "t"}) { clientMutationId } }' | createIssue
+# round 9: a false value of `--approve` is no approval, as gh's bool parser reads it
+A5-kept | silent | - | gh pr review 5 --approve=false -c -b x | -
 """  # noqa: E501 (a row holds its command and reason as written)
 
 # id | expected | rule | kind (write, edit, read, call) | the path in the work clone, or the tool's op | the tool's

@@ -178,6 +178,17 @@ def wait(ctx: Ctx, seconds: int, check: Callable[[], Optional[object]], sleep: C
 
 
 def live(ctx: Ctx, merge_base: str, merge_head: str, out, sleep: Callable[[float], None] = time.sleep) -> dict:
+    """The live questions; each pull request it opens is closed again, also when an answer it did not expect
+    stops it (that run then writes no record)."""
+    opened: list = []
+    try:
+        return _live(ctx, merge_base, merge_head, out, sleep, opened)
+    finally:
+        for number in opened:
+            ctx.call("PATCH", f"/repos/{ctx.slug}/pulls/{number}", {"state": "closed"})
+
+
+def _live(ctx: Ctx, merge_base: str, merge_head: str, out, sleep: Callable[[float], None], opened: list) -> dict:
     s = ctx.slug
     for branch in (PROBE_BRANCH, BASE_BRANCH):
         if ctx.call("GET", f"/repos/{s}/git/ref/heads/{branch}")[0] != 404:
@@ -200,6 +211,7 @@ def live(ctx: Ctx, merge_base: str, merge_head: str, out, sleep: Callable[[float
     if pstatus != 201:
         raise app_token.TokenError(f"the probe pull request was refused: HTTP {pstatus} {message(pr)}")
     number = pr["number"]
+    opened.append(number)
     out.write(f"probe: pull request #{number} opened as {pr['user']['login']}\n")
     author = commit.get("author") or {}
     found["commit-as-app"] = entry(
@@ -231,6 +243,7 @@ def live(ctx: Ctx, merge_base: str, merge_head: str, out, sleep: Callable[[float
         obs["pull_request_http"] = st
         if st == 201:
             m = mpr["number"]
+            opened.append(m)
             _, files = ctx.call("GET", f"/repos/{s}/pulls/{m}/files?per_page=100")
             obs["pull_request"] = m
             obs["changes_workflow"] = any(str(f.get("filename", "")).startswith(".github/workflows/")
@@ -239,7 +252,6 @@ def live(ctx: Ctx, merge_base: str, merge_head: str, out, sleep: Callable[[float
                                     sleep)
             st, a = ctx.call("PUT", f"/repos/{s}/pulls/{m}/merge", {"merge_method": "merge", "sha": mpr["head"]["sha"]})
             obs.update(merge_http=st, merge_message=message(a))
-            ctx.call("PATCH", f"/repos/{s}/pulls/{m}", {"state": "closed"})
     if not obs.get("changes_workflow") or obs.get("mergeable") is not True:
         status, reason = "inconclusive", "no mergeable pull request that changes a workflow"
     elif obs.get("merge_http") == 200:
@@ -280,7 +292,6 @@ def live(ctx: Ctx, merge_base: str, merge_head: str, out, sleep: Callable[[float
     found["unattributed-parameter"] = entry(
         pstatus_, preason, "with `ci` green the App's pull request is not blocked by the ruleset's "
                            "require_extra_approval_for_unattributed_changes", "plan section 1, section 6 line 13", pobs)
-    ctx.call("PATCH", f"/repos/{s}/pulls/{number}", {"state": "closed"})
     _, activity = ctx.call("GET", f"/repos/{s}/activity?ref=refs/heads/{PROBE_BRANCH}&per_page=5")
     found["commit-as-app"]["observed"]["ref_activity_actor"] = (
         ((activity[0] if isinstance(activity, list) and activity else {}).get("actor") or {}).get("login"))

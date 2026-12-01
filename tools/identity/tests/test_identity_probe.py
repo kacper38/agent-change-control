@@ -174,6 +174,32 @@ def test_live_names_each_departure(probe, kw, name, status, fragment):
     assert got[name]["status"] == status and fragment in got[name]["reason"], got[name]
 
 
+class BrokenAnswer(FakeGitHub):
+    """GitHub answers one call with something the probe did not expect (a list for an object)."""
+
+    def __init__(self, broken_path):
+        super().__init__()
+        self.broken_path = broken_path
+
+    def call(self, method, path, body=None, jwt=False):
+        if method == "GET" and path.split("?")[0] == self.broken_path:
+            self.calls.append((method, path, body, jwt))
+            return 502, ["Bad Gateway"]
+        return super().call(method, path, body, jwt)
+
+
+@pytest.mark.parametrize("broken_path, opened", [
+    (f"/repos/{SLUG}/git/commits/{'m' * 40}", []),  # before anything is opened
+    (f"/repos/{SLUG}/pulls/901", [900, 901]),  # after both pull requests are open
+    (f"/repos/{SLUG}/pulls/900", [900, 901]),  # while the parameter's merge state is read
+])
+def test_live_closes_what_it_opened_when_an_answer_breaks_it(probe, broken_path, opened):
+    gh = BrokenAnswer(broken_path)
+    with pytest.raises((AttributeError, KeyError, TypeError)):
+        run_live(probe, gh)
+    assert sorted(gh.closed) == opened
+
+
 @pytest.mark.parametrize("existing", [("probe/app-identity",), ("probe/base",)])
 def test_live_refuses_to_start_on_an_existing_branch(probe, existing):
     gh = FakeGitHub(existing=existing)

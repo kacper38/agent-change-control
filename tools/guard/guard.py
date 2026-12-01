@@ -3840,6 +3840,8 @@ _BUILT = "$`{*?[~("  # round 8: a word holding one of these may be text the shel
 _WORD_START = " \t\n;&|()<>"
 _FALSE_WORDS = {"0", "f", "F", "false", "FALSE", "False"}  # round 9: the false values of Go's strconv.ParseBool
 _GH_API_SHORT_VALUED = "FHXfpqt"  # round 9: gh api's short flags that take a value (gh 2.92.0); `-i` is a bool
+# round 10: gh's own path placeholders (gh api --help); a brace with no comma and no `..` is no expansion in bash or zsh
+_GH_PLACEHOLDER_RE = re.compile(r"\{(owner|repo|branch)\}")
 
 
 def _built(word: str) -> bool:
@@ -3936,7 +3938,9 @@ def _gh_fields(seg: list[str]) -> list[tuple]:
 def _plain_words(seg: list[str], line: str) -> Optional[list]:
     """Round 9: the words of a call as the shell hands them over, `$'…'` decoded, or None when one of them may be
     text the shell builds (`_built` on the word, `_expands` on the line). Every word counts, an option too
-    (`{-b,"/approve …"}`, `X=-a; gh pr review 5 $X`)."""
+    (`{-b,"/approve …"}`, `X=-a; gh pr review 5 $X`). Round 10: gh's placeholders (`{owner}`) are plain text."""
+    seg = [_GH_PLACEHOLDER_RE.sub(r"\1", t) for t in seg]
+    line = _GH_PLACEHOLDER_RE.sub(r"\1", line)
     if not any(_built(t) for t in seg):
         return list(seg)
     if _expands(line):
@@ -3978,6 +3982,11 @@ def _gh_api_approves(seg: list[str], path: str, line: str = "") -> Optional[Deci
     comment, review = _PR_COMMENT_API_RE.search(path), _PR_REVIEW_API_RE.search(path)
     if not (comment or review):
         return None
+    plain = [(n, v) for n, v in _gh_fields(seg) if not (_built(n) or _built(v))]  # round 10: read first, as round 8
+    if comment and any(n == "body" and _approves(v) for n, v in plain):
+        return "deny", APPROVE_MSG.format(what=f"`gh api {path}` {_COMMENT_SAYS}")
+    if review and any(n == "event" and v.upper() == "APPROVE" for n, v in plain):
+        return "deny", APPROVE_MSG.format(what=f"`gh api {path}` with event=APPROVE approves a pull request")
     words = _plain_words(seg, line)
     if words is None:
         if comment and ("/approve" in line.lower() or any("approve" in t.lower() for t in seg if _built(t))):
@@ -4486,7 +4495,9 @@ def _tracker_seg(seg: list[str], line: str = "") -> Optional[Decision]:
             return "ask", READER_MSG.format(rule="tracker-guard", what=f"`gh pr review` {_REVIEW_ASK_SAYS}")
     if group == "pr" and verb == "comment":
         words = _plain_words(seg, line)  # round 9: every word, an option too (`{-b,"/approve …"}`)
-        if words is None:
+        if any(_approves(b) for b in _gh_bodies(seg) if not _built(b)):  # round 10: a plain body first, as round 8
+            says = _COMMENT_SAYS
+        elif words is None:
             says = _UNREAD_SAYS if "/approve" in line.lower() or any(
                 "approve" in t.lower() for t in seg if _built(t)) else None
         else:

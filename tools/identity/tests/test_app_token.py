@@ -7,6 +7,7 @@ import os
 import pathlib
 import stat
 import subprocess
+import tempfile
 import time
 
 import pytest
@@ -73,6 +74,9 @@ def test_the_key_goes_to_openssl_on_standard_input_only(app_token, key, monkeypa
         seen.append((list(argv), kw.get("input")))
         return real(argv, *a, **kw)
     monkeypatch.setattr(app_token.subprocess, "run", spy)
+    monkeypatch.chdir(tmp_path)  # where a key file would land: the working folder or openssl's TMPDIR
+    monkeypatch.setenv("TMPDIR", str(tmp_path))
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))  # Python keeps its first answer
     app_token.make_jwt(APP["id"], key, NOW)
     ((argv, given),) = seen
     assert argv[:5] == [OPENSSL, "dgst", "-sha256", "-sign", "/dev/stdin"] and argv[5].startswith("/dev/fd/")
@@ -313,11 +317,43 @@ def test_no_token_tells_git_to_quit(app_token, clone, failure):
     assert err.startswith("app_token: no token for git: ")
 
 
-@pytest.mark.parametrize("op", ["store", "erase"])
-def test_store_and_erase_do_nothing(app_token, clone, op):
-    def never():
-        raise AssertionError("no token for store or erase")
-    assert helper_run(app_token, clone, op, "protocol=https\nhost=github.com\npassword=x\n", never) == ("", "")
+def never_mint():
+    raise AssertionError("no token for store or erase")
+
+
+def test_store_does_nothing(app_token, clone):
+    text = "protocol=https\nhost=github.com\npassword=x\n"
+    assert helper_run(app_token, clone, "store", text, never_mint) == ("", "")
+
+
+def cached(app_token, clone, value):
+    expires = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + 3000))
+    app_token.write_cache(cache_of(clone), {"app_id": APP["id"], "repository": "o/r", "token": value,
+                                            "expires_at": expires})
+
+
+@pytest.mark.parametrize("text, dropped", [
+    ("protocol=https\nhost=github.com\npath=o/r.git\npassword=ghs_rejected\n", True),
+    ("protocol=https\nhost=github.com\npassword=ghs_newer\n", False),  # renewed since git's get: it stays
+    ("protocol=https\nhost=github.com\n", False),  # no password named
+    ("protocol=https\nhost=github.com\npath=other/repo.git\npassword=ghs_rejected\n", False),
+    ("protocol=https\nhost=example.com\npassword=ghs_rejected\n", False),
+])
+def test_erase_drops_the_cached_token_git_names_and_nothing_else(app_token, clone, text, dropped):
+    cached(app_token, clone, "ghs_rejected")
+    assert helper_run(app_token, clone, "erase", text, never_mint) == ("", "")
+    assert cache_of(clone).exists() is not dropped
+
+
+def test_erase_that_fails_says_so_and_answers_nothing(app_token, clone, monkeypatch):
+    cached(app_token, clone, "ghs_rejected")
+
+    def refuse(path):
+        raise PermissionError(13, "Permission denied", str(path))
+    monkeypatch.setattr(app_token.os, "unlink", refuse)
+    out, err = helper_run(app_token, clone, "erase", "protocol=https\nhost=github.com\npassword=ghs_rejected\n",
+                          never_mint)
+    assert out == "" and err.startswith("app_token: the cached token was not dropped: PermissionError")
 
 
 def identity_guard(clone, logins=None, emails=None):
@@ -373,6 +409,20 @@ def test_setup_state_names_what_is_missing(app_token, clone, tmp_path):
     assert "is not this tool's" in app_token.setup_state(clone)
 
 
+@pytest.mark.parametrize("line", ["!python3 ", "!python3 'unbalanced git-credential"])
+def test_setup_state_reads_a_hand_edited_helper_line_as_not_this_tools(app_token, clone, tmp_path, line):
+    identity_guard(clone)
+    app_token.setup(clone, io.StringIO(), tmp_path / "app_token.py")
+    key = "credential.https://github.com/o/r.git.helper"
+    subprocess.run(["git", "-C", str(clone), "config", "--local", "--unset-all", key], check=True)
+    for value in ("", line):
+        subprocess.run(["git", "-C", str(clone), "config", "--local", "--add", key, value], check=True)
+    assert "is not this tool's" in app_token.setup_state(clone)
+    out = io.StringIO()
+    assert app_token.session_env(clone, {}, out, tmp_path / "app_token.py") == 0
+    assert "is not this tool's" in out.getvalue()
+
+
 def test_git_takes_the_token_from_the_cache_through_setup(app_token, clone, tmp_path):
     """End to end in a scratch clone: git credential fill reaches the copied tool, which answers from a fresh cache;
     another repository's address never reaches it, and the global helpers are dropped for this one."""
@@ -425,7 +475,7 @@ def test_session_env_writes_one_line_that_runs_the_tool_at_each_call(app_token, 
     calls = tmp_path / "calls"
     script.write_text(f"import sys\nopen({str(calls)!r}, 'a').write('x')\nprint('ghs_from_tool')\n")
     env_file, out = tmp_path / "env.sh", io.StringIO()
-    assert app_token.session_env(clone, {"CLAUDE_ENV_FILE": str(env_file)}, out, script, lambda: "ghs") == 0
+    assert app_token.session_env(clone, {"CLAUDE_ENV_FILE": str(env_file)}, out, script) == 0
     assert out.getvalue() == ""
     (line,) = env_file.read_text().splitlines()
     assert line == (f"export GH_TOKEN=\"$(python3 '{script}' token 2>/dev/null || echo app-token-unavailable)\"")
@@ -439,24 +489,38 @@ def test_no_token_gives_gh_an_invalid_value_never_an_empty_one(app_token, clone,
     script = tmp_path / "app_token.py"
     script.write_text("import sys\nsys.stderr.write('no token')\nsys.exit(1)\n")
     env_file = tmp_path / "env.sh"
-    app_token.session_env(clone, {"CLAUDE_ENV_FILE": str(env_file)}, io.StringIO(), script, lambda: "ghs")
+    app_token.session_env(clone, {"CLAUDE_ENV_FILE": str(env_file)}, io.StringIO(), script)
     r = subprocess.run(["sh", "-c", f". '{env_file}' && printenv GH_TOKEN"], capture_output=True, text=True)
     assert r.stdout.strip() == "app-token-unavailable" and r.stderr == ""
 
 
-def test_session_env_warns_when_setup_has_not_run_or_no_token_can_be_made(app_token, clone, tmp_path):
-    identity_guard(clone)
+def no_keychain_or_network(app_token, monkeypatch):
+    """The hook must stay fast and off the network (AGENTS.md, harness notes): each way to a token fails the test."""
+    def refuse(*a, **kw):
+        raise AssertionError("the SessionStart hook reached for a token")
+    for name in ("token", "mint", "read_key", "request"):
+        monkeypatch.setattr(app_token, name, refuse)
 
-    def broken():
-        raise app_token.TokenError("the Keychain entry `agent-app-key` cannot be read (security exit 44)")
+
+def test_session_env_warns_when_setup_has_not_run_and_makes_no_token(app_token, clone, tmp_path, monkeypatch):
+    identity_guard(clone)
+    no_keychain_or_network(app_token, monkeypatch)
     env_file, out = tmp_path / "env.sh", io.StringIO()
-    assert app_token.session_env(clone, {"CLAUDE_ENV_FILE": str(env_file)}, out, tmp_path / "t.py", broken) == 0
-    lines = out.getvalue().splitlines()
-    assert len(lines) == 2 and lines[0].startswith("app_token: `setup` has not run in this clone (git in this clone "
-                                                   "does not commit as ")
-    assert lines[1] == ("app_token: no token can be made now (the Keychain entry `agent-app-key` cannot be read "
-                        "(security exit 44)); gh and git fail with 401 until one can")
+    assert app_token.session_env(clone, {"CLAUDE_ENV_FILE": str(env_file)}, out, tmp_path / "t.py") == 0
+    (line,) = out.getvalue().splitlines()
+    assert line.startswith("app_token: `setup` has not run in this clone (git in this clone does not commit as ")
     assert len(env_file.read_text().splitlines()) == 1, "the line is written all the same"
+
+
+def test_session_env_after_setup_says_nothing_and_makes_no_token(app_token, clone, tmp_path, monkeypatch):
+    identity_guard(clone)
+    script = tmp_path / "app_token.py"
+    script.write_text("")
+    app_token.setup(clone, io.StringIO(), script)
+    no_keychain_or_network(app_token, monkeypatch)
+    env_file, out = tmp_path / "env.sh", io.StringIO()
+    assert app_token.session_env(clone, {"CLAUDE_ENV_FILE": str(env_file)}, out, script) == 0
+    assert out.getvalue() == "" and len(env_file.read_text().splitlines()) == 1
 
 
 def test_session_env_without_an_env_file_writes_nothing(app_token, clone, tmp_path):
@@ -465,17 +529,14 @@ def test_session_env_without_an_env_file_writes_nothing(app_token, clone, tmp_pa
     script.write_text("")
     app_token.setup(clone, io.StringIO(), script)
     out = io.StringIO()
-    assert app_token.session_env(clone, {}, out, script, lambda: "ghs") == 0 and out.getvalue() == ""
+    assert app_token.session_env(clone, {}, out, script) == 0 and out.getvalue() == ""
     assert list(tmp_path.glob("*.sh")) == []
 
 
 def test_session_env_without_an_app_does_nothing(app_token, clone, tmp_path):
     (clone / ".claude" / "guard.json").write_text(json.dumps({"identity": {}}), encoding="utf-8")
     env_file, out = tmp_path / "env.sh", io.StringIO()
-
-    def never():
-        raise AssertionError("no token is asked for without an App")
-    assert app_token.session_env(clone, {"CLAUDE_ENV_FILE": str(env_file)}, out, tmp_path / "t.py", never) == 0
+    assert app_token.session_env(clone, {"CLAUDE_ENV_FILE": str(env_file)}, out, tmp_path / "t.py") == 0
     assert out.getvalue() == "" and not env_file.exists()
 
 

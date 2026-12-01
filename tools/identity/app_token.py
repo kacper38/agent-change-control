@@ -292,15 +292,16 @@ def helper_command(script: Path) -> str:
 
 def credential(op: str, stdin, out, err, root: Path = ROOT,
                get_token: Optional[Callable[[], str]] = None) -> int:
-    """git's helper protocol: `get` answers this repository on github.com over https; store and erase do nothing,
-    since the token lives in the tool's own cache."""
+    """git's helper protocol: `get` answers this repository on github.com over https; `erase` (git's call after a
+    401) drops the cached token when it is the one git names, so the next `get` makes a new one; store does
+    nothing, since the token lives in the tool's own cache."""
     fields = {}
     for line in stdin.read().splitlines():
         if not line.strip():
             break
         name, _, value = line.partition("=")
         fields[name] = value
-    if op != "get":
+    if op not in ("get", "erase"):
         return 0
     try:
         slug = repo_slug(root)
@@ -308,14 +309,29 @@ def credential(op: str, stdin, out, err, root: Path = ROOT,
         if fields.get("protocol") != "https" or fields.get("host") != "github.com" or (
                 path and path not in (slug, slug + ".git")):
             return 0  # not this repository: no answer, the next helper (none, after setup) is asked
+        if op == "erase":
+            forget(root, fields.get("password", ""))
+            return 0
         value = (get_token or (lambda: token(root)))()
     except Exception as exc:  # every failure, a bug included, ends in quit: git must not fall back to a prompt
         reason = str(exc) if isinstance(exc, TokenError) else f"{type(exc).__name__} in app_token.py"
+        if op == "erase":  # git reads nothing back from erase; the token stays until it is renewed
+            err.write(f"app_token: the cached token was not dropped: {reason}\n")
+            return 0
         err.write(f"app_token: no token for git: {reason}\n")
         out.write("quit=1\n")
         return 0
     out.write(f"username=x-access-token\npassword={value}\n")
     return 0
+
+
+def forget(root: Path, password: str) -> None:
+    """Drop the cache when it holds this token; one another process renewed before the read stays (a renewal
+    between the read and the unlink is dropped too, which costs one more mint)."""
+    path = git_dir(root) / CACHE_NAME
+    cached = read_cache(path)
+    if password and cached is not None and cached.get("token") == password:
+        os.unlink(path)
 
 
 def git(root: Path, *args: str) -> subprocess.CompletedProcess:
@@ -371,7 +387,10 @@ def setup_state(root: Path = ROOT) -> Optional[str]:
     lines = helpers.splitlines()
     if len(lines) != 2 or lines[0] != "" or not lines[1].startswith("!python3 "):
         return f"the clone's credential helper for {helper_urls(slug)[0]} is not this tool's"
-    script = shlex.split(lines[1][1:])[1]
+    try:
+        script = shlex.split(lines[1][1:])[1]
+    except (IndexError, ValueError):  # a hand-edited line: no script word, or unbalanced quotes
+        return f"the clone's credential helper for {helper_urls(slug)[0]} is not this tool's"
     if not os.path.isfile(script):
         return f"the clone's credential helper names {script}, which does not exist"
     return None
@@ -386,9 +405,10 @@ def env_line(script: Path) -> str:
     return f'export GH_TOKEN="$(python3 {shlex.quote(str(script))} token 2>/dev/null || echo {UNAVAILABLE})"\n'
 
 
-def session_env(root: Path = ROOT, environ=None, out=None, script: Optional[Path] = None,
-                get_token: Optional[Callable[[], str]] = None) -> int:
-    """The SessionStart hook; it always exits 0, since a hook cannot stop a session from starting."""
+def session_env(root: Path = ROOT, environ=None, out=None, script: Optional[Path] = None) -> int:
+    """The SessionStart hook; it always exits 0, since a hook cannot stop a session from starting. It reads only
+    files and the clone's git configuration: no Keychain and no network (AGENTS.md, harness notes), so the first
+    Bash call makes the token."""
     environ = os.environ if environ is None else environ
     out = out or sys.stdout
     try:
@@ -407,11 +427,6 @@ def session_env(root: Path = ROOT, environ=None, out=None, script: Optional[Path
     if state:
         warnings.append(f"`setup` has not run in this clone ({state}); git commits and pushes as another identity "
                         "than the App's. Run: python3 tools/identity/app_token.py setup")
-    try:
-        (get_token or (lambda: token(root)))()
-    except Exception as exc:
-        reason = str(exc) if isinstance(exc, TokenError) else type(exc).__name__
-        warnings.append(f"no token can be made now ({reason}); gh and git fail with 401 until one can")
     for w in warnings:
         out.write(f"app_token: {w}\n")
     return 0

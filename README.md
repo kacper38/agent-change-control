@@ -658,12 +658,15 @@ A session on the host works on GitHub as the GitHub App named by the key
   included: a commit of his own here needs `git -c user.name=… -c
   user.email=… -c commit.gpgsign=true commit …` (plan section 6, line 4).
   When no token can be made the helper answers `quit=1`, so git stops and
-  nothing falls back to his stored login.
+  nothing falls back to his stored login; after a 401 git's `erase` drops
+  the rejected token from the cache, so the next push makes a new one.
 - The `SessionStart` hook `app_token.py session-env` appends one line to the
   file `CLAUDE_ENV_FILE` names; Claude Code sources it before each Bash call,
   a subagent's included, so `gh` takes `GH_TOKEN` from `token` at each call.
   Without a token `GH_TOKEN` is `app-token-unavailable` and `gh` fails with
-  401. The hook warns when `setup` has not run or no token can be made.
+  401. The hook warns when `setup` has not run. It reads no Keychain and
+  calls no network (hooks stay fast, harness notes in `AGENTS.md`): the
+  first Bash call makes the token.
 - `python3 tools/identity/probe.py` answers what the token is and may do into
   the key `identity` of `tools/orchestration/verified.json` (rerun it after a
   new key); `--live` also writes, as the App, on two throwaway branches.

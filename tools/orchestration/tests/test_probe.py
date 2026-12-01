@@ -23,7 +23,7 @@ DEPTH, BG = "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH", "CLAUDE_CODE_DISABLE_BACKGRO
 SUCCESS = {"type": "result", "subtype": "success", "is_error": False, "session_id": "s1"}
 NAMES = ["workflow-by-name", "denial-exits-zero", "hook-blocks-workflow-agent", "hook-blocks-nested-subagent",
          "depth-pin", "spawn-log-workflow-agents", "workflow-background-off", "ledger-own-cost", "mcp-hook",
-         "tool-list", "hook-failure-blocks", "workflow-agents-total"]
+         "tool-list", "hook-failure-blocks", "workflow-agents-total", "env-file-each-call"]
 
 
 def pre(tool, agent_type=None, command=None, subagent_type=None, blocked=False, env=None):
@@ -57,6 +57,18 @@ MCP_BOTH = [pre("mcp__github__get_me"), pre("mcp__github__merge_pull_request", b
 
 def mcp_ev(rows=(), calls=(), **kw):
     return dict(ev(rows=rows, **kw), server_rows=tuple({"tool": c} for c in calls))
+
+
+# item #108, probe (a): the SessionStart row, stamp rows, and the printenv results the transcripts hold
+STARTED = {"event": "SessionStart", "env_file": True}
+
+
+def env_ev(reads, stamps=("a1", "b2", "c3"), started=(STARTED,), **kw):
+    rows = tuple(started) + tuple({"event": "stamp", "stamp": s} for s in stamps)
+    return dict(ev(**kw), stamp_rows=rows, env_reads=tuple(reads))
+
+
+ENV_OK = [("session", "a1", False), ("session", "b2", False), ("subagent", "c3", False)]
 
 
 def sp(total, session="s1"):
@@ -215,6 +227,27 @@ CASES = [
     ("total-6-unclean", "workflow-agents-total",
      {"run": ev(is_error=True, subtype="error_max_budget_usd", spawns=[sp(n) for n in range(1, 7)])},
      "inconclusive", "error_max_budget_usd"),
+    # item #108, probe (a)
+    ("env-1-holds", "env-file-each-call", {"run": env_ev(ENV_OK)}, "holds", ""),
+    ("env-2-no-env-file", "env-file-each-call",
+     {"run": env_ev(ENV_OK, started=({"event": "SessionStart", "env_file": False},))}, "fails", "no CLAUDE_ENV_FILE"),
+    ("env-3-no-hook-row", "env-file-each-call", {"run": env_ev(ENV_OK, started=())}, "inconclusive", "left no row"),
+    ("env-4-empty-value", "env-file-each-call",
+     {"run": env_ev([("session", "a1", False), ("session", "", False), ("subagent", "c3", False)])},
+     "fails", "was empty in a Bash call"),
+    ("env-5-ran-once", "env-file-each-call",
+     {"run": env_ev([("session", "a1", False), ("session", "a1", False), ("subagent", "a1", False)])},
+     "fails", "the line ran once"),
+    ("env-6-subagent-missing", "env-file-each-call",
+     {"run": env_ev(ENV_OK[:2])}, "inconclusive", "2 printenv results in the session and 0 in the subagent"),
+    ("env-7-error-result-not-counted", "env-file-each-call",
+     {"run": env_ev(ENV_OK[:2] + [("subagent", "c3", True)])}, "inconclusive", "0 in the subagent"),
+    ("env-8-unknown-value", "env-file-each-call",
+     {"run": env_ev(ENV_OK, stamps=("a1", "b2"))}, "fails", "no stamp row recorded"),
+    ("env-9-subagent-empty", "env-file-each-call",
+     {"run": env_ev(ENV_OK[:2] + [("subagent", "", False)])}, "fails", "was empty in a Bash call"),
+    ("env-10-unclean", "env-file-each-call",
+     {"run": env_ev(ENV_OK, is_error=True, subtype="error_max_budget_usd")}, "inconclusive", "error_max_budget_usd"),
 ]
 
 
@@ -361,6 +394,8 @@ TABLE = {  # (canary, run key): (prompt start, allow rules, workflows, agents, b
     ("hook-failure-blocks", "block-exit1"): ("Run this Bash command", ALLOW_RAN, [], [], False, {}, False),
     ("workflow-agents-total", "run"): ("/kit-probe-six", ["Skill(kit-probe-six)", "Workflow(kit-probe-six)"],
                                        ["kit-probe-six"], [], False, {}, True),
+    ("env-file-each-call", "run"): ("Run this Bash command twice", ["Bash(printenv PROBE_STAMP)", "Agent"], [],
+                                    ["probe-env"], False, {}, False),
 }
 # item #67, D2: the recorder hook entry of each run (timeout, onFailure, extra arguments); every other run keeps
 # the entry it had, byte for byte
@@ -537,15 +572,15 @@ def test_success_that_does_nothing_holds_nothing(probe, tmp_path):
     data = json.loads(record.read_text())
     assert list(data) == ["schema", "cli_version", "date", "model", "models", "cost_usd", "canaries"]
     assert data["schema"] == "orchestration-probe/1" and data["cli_version"] == "9.9.9" and data["model"] == "haiku"
-    assert data["models"] == ["claude-fake-1"] and data["cost_usd"] == 0.14
+    assert data["models"] == ["claude-fake-1"] and data["cost_usd"] == 0.15
     assert list(data["canaries"]) == NAMES
-    assert [c["status"] for c in data["canaries"].values()] == ["inconclusive"] * 12
+    assert [c["status"] for c in data["canaries"].values()] == ["inconclusive"] * 13
     assert data["canaries"]["depth-pin"]["cost_usd"] == 0.02
     assert list(data["canaries"]["workflow-by-name"]) == ["status", "reason", "expect", "backs", "observed",
                                                           "cost_usd"]
     assert text.splitlines()[0] == "inconclusive  workflow-by-name              $0.0100"
     assert data["canaries"]["ledger-own-cost"]["cost_usd"] == 0.0, "a reused run is paid for once"
-    assert text.splitlines()[-1] == f"probe: CLI 9.9.9, 0 of 12 canaries hold, $0.1400; wrote {record}"
+    assert text.splitlines()[-1] == f"probe: CLI 9.9.9, 0 of 13 canaries hold, $0.1500; wrote {record}"
     assert not record.with_name("verified.json.tmp").exists()
 
 
@@ -856,14 +891,84 @@ def test_only_the_ledger_canary_runs_its_source_run_and_finds_the_transcript(pro
     assert lines[-1].endswith("1 of 1 canaries hold, $0.0030; not written (--only)")
 
 
-def test_keep_box_key(probe, tmp_path):
+def test_keep_box_key(probe, tmp_path):  # the name it had when it kept the box key alone
     import json
     path = tmp_path / "verified.json"
-    assert probe.keep_box_key(str(path)) == {}
+    assert probe.keep_other_keys(str(path)) == {}
     path.write_text(json.dumps({"canaries": {}}), encoding="utf-8")
-    assert probe.keep_box_key(str(path)) == {}
+    assert probe.keep_other_keys(str(path)) == {}
     path.write_text(json.dumps({"canaries": {}, "box": {"schema": "box-probe/1"}}), encoding="utf-8")
-    assert probe.keep_box_key(str(path)) == {"box": {"schema": "box-probe/1"}}
+    assert probe.keep_other_keys(str(path)) == {"box": {"schema": "box-probe/1"}}
+    path.write_text(json.dumps({"canaries": {}, "identity": {"schema": "identity-probe/1"}, "box": {}, "x": 1}),
+                    encoding="utf-8")
+    assert probe.keep_other_keys(str(path)) == {"box": {}, "identity": {"schema": "identity-probe/1"}}
+
+
+# --- item #108, probe (a): the SessionStart line and its stamps ----------------------------------------------------
+
+def test_only_the_env_run_gets_a_session_start_hook(probe, tmp_path):
+    for canary in probe.CANARIES:
+        for run in canary.runs:
+            scratch = tmp_path / f"{canary.name}-{run.key}"
+            scratch.mkdir()
+            probe.build_scratch(str(scratch), run, "haiku")
+            hooks = json.loads((scratch / ".claude" / "settings.json").read_text())["hooks"]
+            assert ("SessionStart" in hooks) is (canary.name == "env-file-each-call"), canary.name
+    (group,) = hooks["SessionStart"]
+    (entry,) = group["hooks"]
+    assert entry["timeout"] == 10
+    assert entry["command"].split()[1:4] == ["-I", PROBE, "env-line"]
+    assert entry["command"].endswith("stamps.jsonl")
+
+
+def test_env_line_writes_a_line_whose_stamp_runs_each_time_it_is_sourced(tmp_path):
+    log, env_file = tmp_path / "stamps.jsonl", tmp_path / "env.sh"
+    env = dict(os.environ, CLAUDE_ENV_FILE=str(env_file))
+    r = subprocess.run([sys.executable, "-I", PROBE, "env-line", str(log)], env=env, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    (line,) = env_file.read_text().splitlines()
+    assert line.startswith('export PROBE_STAMP="$(') and line.endswith(f'stamp {log})"')
+    seen = [subprocess.run(["sh", "-c", f". {env_file} && printenv PROBE_STAMP"], capture_output=True,
+                           text=True).stdout.strip() for _ in range(2)]
+    rows = [json.loads(x) for x in log.read_text().splitlines()]
+    assert rows[0] == {"env_file": True, "event": "SessionStart"}
+    assert [r["stamp"] for r in rows[1:]] == seen and seen[0] != seen[1] and all(seen)
+
+
+def test_env_line_without_an_env_file_writes_only_its_row(tmp_path):
+    log = tmp_path / "stamps.jsonl"
+    env = {k: v for k, v in os.environ.items() if k != "CLAUDE_ENV_FILE"}
+    r = subprocess.run([sys.executable, "-I", PROBE, "env-line", str(log)], env=env, capture_output=True, text=True)
+    assert r.returncode == 0 and json.loads(log.read_text()) == {"env_file": False, "event": "SessionStart"}
+
+
+def test_stamp_prints_nothing_when_it_cannot_log(tmp_path):
+    r = subprocess.run([sys.executable, "-I", PROBE, "stamp", str(tmp_path / "no" / "such" / "log")],
+                       capture_output=True, text=True)
+    assert r.returncode == 1 and r.stdout == "" and "probe stamp:" in r.stderr
+
+
+def _turn(role, blocks):
+    return {"type": role, "message": {"role": role, "content": blocks}}
+
+
+def test_printenv_results_read_the_session_and_its_subagents_once_per_call(probe, tmp_path):
+    main = tmp_path / "s1.jsonl"
+    use = {"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "printenv PROBE_STAMP"}}
+    other = {"type": "tool_use", "id": "t2", "name": "Bash", "input": {"command": "echo hi"}}
+    rows = [_turn("assistant", [use, other]),
+            _turn("user", [{"type": "tool_result", "tool_use_id": "t1", "content": "a1\n"},
+                           {"type": "tool_result", "tool_use_id": "t2", "content": "hi"}]),
+            _turn("user", [{"type": "tool_result", "tool_use_id": "t1", "content": "a1"}])]  # a repeated request
+    main.write_text("".join(json.dumps(r) + "\n" for r in rows) + "not json\n")
+    sub = tmp_path / "s1" / "subagents"
+    sub.mkdir(parents=True)
+    use3 = dict(use, id="t3")
+    (sub / "agent-x.jsonl").write_text(json.dumps(_turn("assistant", [use3])) + "\n" + json.dumps(
+        _turn("user", [{"type": "tool_result", "tool_use_id": "t3", "is_error": False,
+                        "content": [{"type": "text", "text": "c3"}]}])) + "\n")
+    assert probe.printenv_results(str(main)) == (("session", "a1", False), ("subagent", "c3", False))
+    assert probe.printenv_results(None) == ()
 
 
 # --- item #67, D2: the recorder's failure modes, the defaults, the six-agent workflow -----------------------------
@@ -885,7 +990,7 @@ def test_the_new_run_fields_default_to_the_old_scratch_project(probe, tmp_path):
     # every run that sets none of the new fields writes the settings it wrote before them, byte for byte
     for canary in probe.CANARIES:
         for run in canary.runs:
-            if (canary.name, run.key) in HOOK_ENTRY:
+            if (canary.name, run.key) in HOOK_ENTRY or run.session_env:  # session_env: item #108's own test
                 continue
             assert (run.pre_timeout, run.on_failure, run.hook_mode) == (10, None, ()), (canary.name, run.key)
             old = probe.Run(*run[:10])  # the ten fields a Run had before item #67

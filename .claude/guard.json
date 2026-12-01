@@ -4,6 +4,7 @@
   "protected_branches": ["main"],
   "boundary": "own",
   "owner_verbs": "delegated",
+  "app": {"id": 5982120, "login": "agent-control-kacper[bot]", "user_id": 362810067},
   "identity": {"logins": ["agent-control-kacper[bot]", "claude[bot]"], "emails": ["362810067+agent-control-kacper[bot]@users.noreply.github.com", "209825114+claude[bot]@users.noreply.github.com", "agent-box@box.invalid"]},
   "scratch_md_mode": "ask",
   "host_install": "auto",

@@ -1,12 +1,12 @@
 {
   "schema": "orchestration-probe/1",
   "cli_version": "2.1.323",
-  "date": "2026-11-22",
+  "date": "2026-12-01",
   "model": "haiku",
   "models": [
     "claude-haiku-5-5"
   ],
-  "cost_usd": 0.0557,
+  "cost_usd": 0.0611,
   "canaries": {
     "workflow-by-name": {
       "status": "holds",
@@ -21,7 +21,7 @@
         "marker": true,
         "result_messages": 2
       },
-      "cost_usd": 0.0047
+      "cost_usd": 0.0056
     },
     "denial-exits-zero": {
       "status": "holds",
@@ -37,7 +37,7 @@
         ],
         "workflow_agents_started": 0
       },
-      "cost_usd": 0.0028
+      "cost_usd": 0.0026
     },
     "hook-blocks-workflow-agent": {
       "status": "holds",
@@ -53,7 +53,7 @@
         "spawned_from_parent": null,
         "denied_tools": []
       },
-      "cost_usd": 0.0052
+      "cost_usd": 0.0057
     },
     "hook-blocks-nested-subagent": {
       "status": "holds",
@@ -67,9 +67,11 @@
         "forbidden_attempts": 1,
         "blocked_rows": 1,
         "spawned_from_parent": true,
-        "denied_tools": []
+        "denied_tools": [
+          "Bash"
+        ]
       },
-      "cost_usd": 0.005
+      "cost_usd": 0.0047
     },
     "depth-pin": {
       "status": "holds",
@@ -84,7 +86,7 @@
         "control_env": "3",
         "pinned_env": "2"
       },
-      "cost_usd": 0.0089
+      "cost_usd": 0.0086
     },
     "spawn-log-workflow-agents": {
       "status": "holds",
@@ -99,7 +101,7 @@
         "same_session": true,
         "marker": true
       },
-      "cost_usd": 0.0047
+      "cost_usd": 0.0049
     },
     "workflow-background-off": {
       "status": "holds",
@@ -114,7 +116,7 @@
         "marker": true,
         "result_messages": 2
       },
-      "cost_usd": 0.0078
+      "cost_usd": 0.0076
     },
     "ledger-own-cost": {
       "status": "holds",
@@ -126,8 +128,8 @@
         "agent_transcripts": 1,
         "workflow_transcripts": 1,
         "parse_errors": 0,
-        "own_micro_usd": 4652,
-        "run_micro_usd": 4652,
+        "own_micro_usd": 5607,
+        "run_micro_usd": 5607,
         "diff_bp": 0
       },
       "cost_usd": 0.0
@@ -149,7 +151,7 @@
           "mcp__github__merge_pull_request"
         ]
       },
-      "cost_usd": 0.0024
+      "cost_usd": 0.0022
     },
     "tool-list": {
       "status": "holds",
@@ -204,7 +206,7 @@
         "block-exit1_hook_row": true,
         "block-exit1_exit_code": 0
       },
-      "cost_usd": 0.0081
+      "cost_usd": 0.0082
     },
     "workflow-agents-total": {
       "status": "holds",
@@ -224,7 +226,21 @@
         ],
         "sixth_total": 6
       },
-      "cost_usd": 0.0047
+      "cost_usd": 0.0056
+    },
+    "env-file-each-call": {
+      "status": "holds",
+      "reason": "",
+      "expect": "a line a SessionStart hook writes into CLAUDE_ENV_FILE is sourced before each Bash call, a subagent's included, and the command substitution in it runs each time",
+      "backs": "Phase 2 plan probe (a), step 2.1a (#108)",
+      "observed": {
+        "env_file": true,
+        "stamps": 3,
+        "session_reads": 2,
+        "subagent_reads": 1,
+        "denied_tools": []
+      },
+      "cost_usd": 0.004
     }
   },
   "box": {
@@ -375,6 +391,175 @@
         "observed": {
           "in_config_dir": 1,
           "in_home": 0
+        }
+      }
+    }
+  },
+  "identity": {
+    "schema": "identity-probe/1",
+    "date": "2026-12-01",
+    "app_id": 5982120,
+    "repository": "kacper38/agent-change-control",
+    "questions": {
+      "app": {
+        "status": "holds",
+        "reason": "",
+        "expect": "GET /app under the JWT names the App of guard.json's `app` key, with the three permissions only",
+        "backs": "plan acts 2 and 5",
+        "observed": {
+          "http": 200,
+          "id": 5982120,
+          "slug": "agent-control-kacper",
+          "owner": "kacper38",
+          "permissions": {
+            "contents": "write",
+            "issues": "write",
+            "metadata": "read",
+            "pull_requests": "write"
+          },
+          "events": []
+        }
+      },
+      "key-on-stdin": {
+        "status": "holds",
+        "reason": "",
+        "expect": "/usr/bin/openssl signs the JWT with the key read on standard input, and GitHub accepts the signature",
+        "backs": "probe (b)",
+        "observed": {
+          "openssl": "/usr/bin/openssl",
+          "http": 200
+        }
+      },
+      "installation": {
+        "status": "holds",
+        "reason": "",
+        "expect": "the App is installed on this repository alone, and the token lists that repository only",
+        "backs": "plan act 4",
+        "observed": {
+          "http": 200,
+          "repository_selection": "selected",
+          "account": "kacper38",
+          "token_repositories": [
+            "kacper38/agent-change-control"
+          ],
+          "token_http": 200
+        }
+      },
+      "token": {
+        "status": "holds",
+        "reason": "",
+        "expect": "the token carries the three write permissions (and metadata read) and expires within the hour",
+        "backs": "criteria 2 and 7 of #108",
+        "observed": {
+          "permissions": {
+            "issues": "write",
+            "contents": "write",
+            "metadata": "read",
+            "pull_requests": "write"
+          },
+          "expires_in_minutes": 60.0
+        }
+      },
+      "viewer-login": {
+        "status": "holds",
+        "reason": "",
+        "expect": "GraphQL viewer.login answers the bot's login under the token, while REST /user refuses it",
+        "backs": "probe (c), tracker 0.4.0 `whoami`",
+        "observed": {
+          "http": 200,
+          "login": "agent-control-kacper[bot]",
+          "database_id": 362810067,
+          "rest_user_http": 403
+        }
+      },
+      "owner-done-reads": {
+        "status": "holds",
+        "reason": "",
+        "expect": "the token reads what `tracker owner done` reads of a merged pull request: the owner's permission, its comments and its reviews",
+        "backs": "J (#106): tracker 0.4.0 under the App's token",
+        "observed": {
+          "pull_request": 127,
+          "permission": 200,
+          "comments": 200,
+          "reviews": 200
+        }
+      }
+    },
+    "live": {
+      "date": "2026-12-01",
+      "questions": {
+        "commit-as-app": {
+          "status": "holds",
+          "reason": "",
+          "expect": "an API commit and pull request of the token name the bot",
+          "backs": "plan row 2.1a",
+          "observed": {
+            "author": "agent-control-kacper[bot]",
+            "email": "362810067+agent-control-kacper[bot]@users.noreply.github.com",
+            "opener": "agent-control-kacper[bot]",
+            "pull_request": 128,
+            "verified": true,
+            "ref_activity_actor": "agent-control-kacper[bot]"
+          }
+        },
+        "status-post-refused": {
+          "status": "holds",
+          "reason": "",
+          "expect": "a commit status posted with the token is refused",
+          "backs": "criterion 7 of #108",
+          "observed": {
+            "http": 403,
+            "message": "Resource not accessible by integration"
+          }
+        },
+        "workflow-write-refused": {
+          "status": "holds",
+          "reason": "",
+          "expect": "a workflow file written with the token is refused",
+          "backs": "criterion 7 of #108",
+          "observed": {
+            "http": 403,
+            "message": "Resource not accessible by integration"
+          }
+        },
+        "workflow-merge-refused": {
+          "status": "fails",
+          "reason": "the App merged a workflow change into the throwaway base",
+          "expect": "the App cannot merge a pull request that changes a workflow",
+          "backs": "probe (d)",
+          "observed": {
+            "base_ref_http": 201,
+            "base_ref_message": "",
+            "pull_request_http": 201,
+            "pull_request": 129,
+            "changes_workflow": true,
+            "mergeable": true,
+            "merge_http": 200,
+            "merge_message": "Pull Request successfully merged"
+          }
+        },
+        "app-pull-request-starts-ci": {
+          "status": "holds",
+          "reason": "",
+          "expect": "a pull request the App opens starts `ci`",
+          "backs": "probe (e)",
+          "observed": {
+            "event": "pull_request",
+            "actor": "agent-control-kacper[bot]",
+            "conclusion_at_start": null
+          }
+        },
+        "unattributed-parameter": {
+          "status": "inconclusive",
+          "reason": "no green `ci` and settled merge state to read",
+          "expect": "with `ci` green the App's pull request is not blocked by the ruleset's require_extra_approval_for_unattributed_changes",
+          "backs": "plan section 1, section 6 line 13",
+          "observed": {
+            "ci_conclusion": "failure",
+            "mergeable_state": null,
+            "merge_state_status": "BLOCKED",
+            "review_decision": null
+          }
         }
       }
     }

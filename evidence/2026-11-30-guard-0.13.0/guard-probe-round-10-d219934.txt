@@ -1,0 +1,36 @@
+'gh pr comment 5 --body /appro\\ve\\ 0123456789abcdef0123456789abcdef01234567 $X'
+   0.12.3: silent
+   0.13.0: silent
+'gh pr comment 5 --body "/app""rove 0123456789abcdef0123456789abcdef01234567" --repo "$R"'
+   0.12.3: silent
+   0.13.0: silent
+'gh api repos/o/r/pulls/5/comments -f body=/appro\\ve\\ 0123456789abcdef0123456789abcdef01234567 -f 
+   0.12.3: silent
+   0.13.0: silent
+'gh api repos/o/r/pulls/5/reviews -f event=APPRO\\VE -f body=$B'
+   0.12.3: silent
+   0.13.0: ask: tracker-guard: `gh api repos/o/r/pulls/5/reviews` takes an option the guard cannot read as plain text, and an 
+"echo '/approve 0123456789abcdef0123456789abcdef01234567' | gh pr comment 5 -F=-"
+   0.12.3: silent
+   0.13.0: deny: tracker-guard: `gh pr comment` takes its body from standard input on a line that names `/approve`; an approval
+"echo 'looks fine' | gh pr comment 5 -F=-"
+   0.12.3: silent
+   0.13.0: silent
+'gh api repos/{owner}/{repo}/pulls/5/reviews'
+   0.12.3: silent
+   0.13.0: ask: tracker-guard: `gh api repos/{owner}/{repo}/pulls/5/reviews` takes an option the guard cannot read as plain te
+'gh api repos/{owner}/{repo}/pulls/5/reviews --jq \'.[] | select(.state == "APPROVED") | .user.login
+   0.12.3: silent
+   0.13.0: deny: tracker-guard: `gh api repos/{owner}/{repo}/pulls/5/reviews` takes an option the guard cannot read as plain te
+'gh api repos/o/r/pulls/5/reviews --jq ".[] | select(.user.login == \\"$ME\\") | .state" | grep -c A
+   0.12.3: silent
+   0.13.0: deny: tracker-guard: `gh api repos/o/r/pulls/5/reviews` takes an option the guard cannot read as plain text, on a li
+'gh api repos/{owner}/{repo}/pulls/5/reviews -f event=$E'
+   0.12.3: silent
+   0.13.0: ask: tracker-guard: `gh api repos/{owner}/{repo}/pulls/5/reviews` takes an option the guard cannot read as plain te
+"gh api repos/{owner}/{repo}/pulls/5/comments -f body='see /approve later' -f commit_id=abc"
+   0.12.3: silent
+   0.13.0: deny: tracker-guard: `gh api repos/{owner}/{repo}/pulls/5/comments` posts a comment the guard cannot read as plain t
+'gh api repos/{owner}/{repo}/pulls/5/comments {-f,"body=/approve 0123456789abcdef0123456789abcdef012
+   0.12.3: silent
+   0.13.0: deny: tracker-guard: `gh api repos/{owner}/{repo}/pulls/5/comments` posts a comment the guard cannot read as plain t

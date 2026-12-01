@@ -3841,6 +3841,7 @@ _WORD_START = " \t\n;&|()<>"
 _FALSE_WORDS = {"0", "f", "F", "false", "FALSE", "False"}  # round 9: the false values of Go's strconv.ParseBool
 _GH_API_SHORT_VALUED = "FHXfpqt"  # round 9: gh api's short flags that take a value (gh 2.92.0); `-i` is a bool
 # round 10: gh's own path placeholders (gh api --help); a brace with no comma and no `..` is no expansion in bash or zsh
+# round 11: read so in gh api's path word only, since `{repo}>/dev/null` opens a file descriptor named repo
 _GH_PLACEHOLDER_RE = re.compile(r"\{(owner|repo|branch)\}")
 
 
@@ -3935,12 +3936,15 @@ def _gh_fields(seg: list[str]) -> list[tuple]:
     return [(name, value) for name, _eq, value in out]
 
 
-def _plain_words(seg: list[str], line: str) -> Optional[list]:
+def _plain_words(seg: list[str], line: str, path: str = "") -> Optional[list]:
     """Round 9: the words of a call as the shell hands them over, `$'…'` decoded, or None when one of them may be
     text the shell builds (`_built` on the word, `_expands` on the line). Every word counts, an option too
-    (`{-b,"/approve …"}`, `X=-a; gh pr review 5 $X`). Round 10: gh's placeholders (`{owner}`) are plain text."""
-    seg = [_GH_PLACEHOLDER_RE.sub(r"\1", t) for t in seg]
-    line = _GH_PLACEHOLDER_RE.sub(r"\1", line)
+    (`{-b,"/approve …"}`, `X=-a; gh pr review 5 $X`). Round 10: gh's placeholders (`{owner}`) are plain text in
+    gh api's path word; round 11: there only, as elsewhere `{repo}>/dev/null` is a redirection the shell takes out."""
+    if path:
+        plain = _GH_PLACEHOLDER_RE.sub(r"\1", path)
+        seg = [plain if t == path else t for t in seg]
+        line = line.replace(path, plain)
     if not any(_built(t) for t in seg):
         return list(seg)
     if _expands(line):
@@ -3987,7 +3991,7 @@ def _gh_api_approves(seg: list[str], path: str, line: str = "") -> Optional[Deci
         return "deny", APPROVE_MSG.format(what=f"`gh api {path}` {_COMMENT_SAYS}")
     if review and any(n == "event" and v.upper() == "APPROVE" for n, v in plain):
         return "deny", APPROVE_MSG.format(what=f"`gh api {path}` with event=APPROVE approves a pull request")
-    words = _plain_words(seg, line)
+    words = _plain_words(seg, line, path)
     if words is None:
         if comment and ("/approve" in line.lower() or any("approve" in t.lower() for t in seg if _built(t))):
             return "deny", APPROVE_MSG.format(what=f"`gh api {path}` {_UNREAD_SAYS}")

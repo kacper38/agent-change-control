@@ -570,6 +570,42 @@ A2-new | deny | tracker-guard | gh pr comment 5 --body {"/approve 0123456789abcd
 A2-new | deny | tracker-guard | gh api repos/o/r/pulls/5/comments -f body={,"/approve 0123456789abcdef0123456789abcdef01234567"} -f commit_id=abc | cannot read as plain text
 A5-kept | silent | - | gh pr comment 5 --body '{"a": 1}; owner to /approve later' | -
 A5-kept | silent | - | gh pr comment 5 --body "is it done? owner to /approve later" | -
+# round 9 (#109): gh reads its options as its flag library (pflag) does: grouped letters (`-ab x` is `-a` and
+# `-b x`), `-a=true`, `-b=x`, `-f=k=v`, and `gh api -if k=v` before or after the path; every word of the call is
+# read, not only the body, so a word the shell may build (a variable, a brace, `~`, zsh's `=cmd`, a glob
+# qualifier) denies on a line that names approve and, in a review, whose approval is one letter, asks on any other
+# line; the comment and here-document rows pair their quotes, so the reader's own branch decides them
+A1-new | deny | tracker-guard | gh pr review 5 -ab ok | gh pr review
+A1-new | deny | tracker-guard | gh pr review 5 --approve=true | gh pr review
+A1-new | deny | tracker-guard | gh pr review 5 -a=1 | gh pr review
+A1-new | deny | tracker-guard | gh pr review 5 $'-a' | gh pr review
+A1-new | deny | tracker-guard | gh pr review 5 {--approve,} | cannot read as plain text
+A1-new | ask | tracker-guard | gh pr review 5 {-a,} | cannot read as plain text
+A1-new | ask | tracker-guard | X=-a; gh pr review 5 $X | cannot read as plain text
+A1-new | ask | tracker-guard | gh pr review 5 --comment -b "$MSG" | cannot read as plain text
+A2-new | deny | tracker-guard | gh pr comment 5 -b='/approve 0123456789abcdef0123456789abcdef01234567' | gh pr comment
+A2-new | deny | tracker-guard | gh pr comment 5 {-b,"/approve 0123456789abcdef0123456789abcdef01234567"} | cannot read as plain text
+A2-new | deny | tracker-guard | X="/approve 0123456789abcdef0123456789abcdef01234567"; gh pr comment 5 --body ~X | cannot read as plain text
+A2-new | deny | tracker-guard | OLDPWD="/approve 0123456789abcdef0123456789abcdef01234567"; gh pr comment 5 --body ~- | cannot read as plain text
+A2-new | deny | tracker-guard | hash x="/approve 0123456789abcdef0123456789abcdef01234567"; gh pr comment 5 --body =x | cannot read as plain text
+A2-new | deny | tracker-guard | gh pr comment 5 --body /etc(e:'reply=("/approve 0123456789abcdef0123456789abcdef01234567")':) | cannot read as plain text
+A2-new | deny | tracker-guard | "read X <<< \"/approve 0123456789abcdef0123456789abcdef01234567\" # it's\ngh pr comment 5 --body=\"$X\" # isn't" | cannot read as plain text
+A2-new | deny | tracker-guard | "cat <<'EOF'\nit's\nEOF\nread X <<< \"/approve 0123456789abcdef0123456789abcdef01234567\"; gh pr comment 5 --body=\"$X\"; cat <<'EOF'\nisn't\nEOF" | cannot read as plain text
+A2-new | deny | tracker-guard | gh api repos/o/r/pulls/5/comments -f=body='/approve 0123456789abcdef0123456789abcdef01234567' -f commit_id=abc | repos/o/r/pulls/5/comments
+A2-new | deny | tracker-guard | gh api repos/o/r/pulls/5/comments -if body='/approve 0123456789abcdef0123456789abcdef01234567' -f commit_id=abc | repos/o/r/pulls/5/comments
+A2-new | deny | tracker-guard | gh api -if body='/approve 0123456789abcdef0123456789abcdef01234567' repos/o/r/pulls/5/comments -f commit_id=abc | repos/o/r/pulls/5/comments
+A2-new | deny | tracker-guard | gh api repos/o/r/pulls/5/comments {-f,"body=/approve 0123456789abcdef0123456789abcdef01234567"} -f commit_id=abc | cannot read as plain text
+A3-new | deny | tracker-guard | gh api repos/o/r/pulls/5/reviews -if event=APPROVE | event=APPROVE
+A3-new | deny | tracker-guard | gh api repos/o/r/pulls/5/reviews -f=event=APPROVE | event=APPROVE
+A3-new | deny | tracker-guard | gh api -if event=APPROVE repos/o/r/pulls/5/reviews | event=APPROVE
+A3-new | deny | tracker-guard | gh api repos/o/r/pulls/5/reviews {-f,event=APPROVE} | cannot read as plain text
+A3-new | ask | tracker-guard | gh api repos/o/r/pulls/5/reviews -f event=$E | cannot read as plain text
+A5-kept | silent | - | gh pr review 5 -a=false -c -b x | -
+A5-kept | silent | - | gh pr review 5 -cb ok | -
+A5-kept | silent | - | gh pr comment 5 -b='see /approve later' | -
+A5-kept | silent | - | gh pr comment 5 --body 'see ~/notes, owner to /approve later' | -
+A5-kept | silent | - | cd ~/x && gh pr comment 5 --body 'looks fine' | -
+A5-kept | silent | - | gh api repos/o/r/pulls/5/reviews -if event=COMMENT -f body=ok | -
 """  # noqa: E501 (a row holds its command and reason as written)
 
 # id | expected | rule | kind (write, edit, read, call) | the path in the work clone, or the tool's op | the tool's

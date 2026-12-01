@@ -630,6 +630,16 @@ A5-kept | silent | - | echo 'looks fine'|gh pr comment 5 -F=- | -
 A5-kept | silent | - | gh api repos/{owner}/{repo}/pulls/5/reviews | -
 A5-kept | silent | - | gh api repos/{owner}/{repo}/pulls/5/reviews --jq '.[]|select(.state == "APPROVED")|.user.login' | -
 A5-kept | silent | - | gh api repos/{owner}/{repo}/pulls/5/comments -f body='see /approve later' -f commit_id=abc | -
+# round 11 (#109), from the review of round 10: gh's placeholders are plain text in gh api's path word only; anywhere
+# else `{repo}>/dev/null` is a redirection to a new file descriptor named repo, which the shell takes out of the call
+A2-new | deny | tracker-guard | gh pr comment 5 -b {repo}>/dev/null '/approve 0123456789abcdef0123456789abcdef01234567' | cannot read as plain text
+A2-new | deny | tracker-guard | gh pr comment 5 --body {owner}>/dev/null '/approve 0123456789abcdef0123456789abcdef01234567' | cannot read as plain text
+A2-new | deny | tracker-guard | gh pr comment 5 -b {branch}>/dev/null '/approve 0123456789abcdef0123456789abcdef01234567' | cannot read as plain text
+A2-new | deny | tracker-guard | gh api repos/o/r/pulls/5/comments -f {repo}>/dev/null body=/approve\ 0123456789abcdef0123456789abcdef01234567 -f commit_id=abc | cannot read as plain text
+A3-new | deny | tracker-guard | gh api repos/{owner}/{repo}/pulls/5/reviews -f {branch}>/dev/null event=APPROVE | cannot read as plain text
+A1-new | ask | tracker-guard | gh pr review 5 -c {repo}>/dev/null -b ok | cannot read as plain text
+A5-kept | silent | - | gh api repos/{owner}/{repo}/pulls/5/reviews -f event=COMMENT -f body=ok | -
+A5-kept | silent | - | gh api repos/{owner}/{repo}/pulls/5/reviews; echo "$X" | -
 """  # noqa: E501 (a row holds its command and reason as written)
 
 # id | expected | rule | kind (write, edit, read, call) | the path in the work clone, or the tool's op | the tool's

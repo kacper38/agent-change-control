@@ -202,6 +202,14 @@ every finding.
   `replay-77b353b-33245a8-own.txt` and `replay-77b353b-33245a8-client.txt` (round 10's guard against round 11's).
 - The review of round 10: `review-13-head-74ab4a0.txt` with its receipt (the pull request's head then).
 
+## Round 11's review and main's merge (L, #108)
+
+- The review of round 11: `review-14-head-b3f7ead.txt` with its receipt (COMMENT, 1 MINOR, the pull request's head
+  then). `review14-probe.py` with `review14-probe-33245a8.txt`: its forms, a named file descriptor as the value of a
+  gh api flag in front of the path, silent at 0.12.3 as at `33245a8` (the code at `b3f7ead`; backlog #130).
+- Main's merge of L (`bbaa90c`) came in by the merge commit `718c6e2`, so every hash above stays valid.
+  `done-evidence-final-718c6e2.txt`: the final checks at the merge commit.
+
 ## Names
 
 Each file here was cut from a file of the orchestrating session (machine paths replaced). The scripts that cut them
@@ -383,3 +391,8 @@ are not kept; this table gives each file's source and the sha256 of the committe
 | `review-13-head-74ab4a0.txt` | `<scratch>/fr/review-r10-head.txt` | `a75cd3dbbb26a2037f20484d410386884302f761a498a1a7a4e63d1e0de49141` |
 | `review-receipts/74ab4a0a193b2385384e4926bd0055aa8a58d246.json` | `<main checkout>/.git/worktrees/guard-0130/fresh-review/74ab4a0a193b2385384e4926bd0055aa8a58d246.json` | `3692fb6691ac5370d6eabb875f450672d14b976add92032f1c748bfa626c0603` |
 | `done-evidence-final-33245a8.txt` | `<scratch>/ev-r11/done-evidence-final-33245a8.txt` | `08883c74347df12c611de3145d28c8c6c763c90ccfe83fade6b97df10f04cee8` |
+| `review-14-head-b3f7ead.txt` | `<scratch>/fr/review-r11-head.txt` | `9e5497b3f4acb3593a630ae2a51d55c0ce081722893bcb7e5d24579a553cd7ef` |
+| `review-receipts/b3f7ead0ca3b020283907a40574d336dee2f4015.json` | `<main checkout>/.git/worktrees/guard-0130/fresh-review/b3f7ead0ca3b020283907a40574d336dee2f4015.json` | `0b61e9924c3fa3065491fea5368fa4cdd5ec77ce4c531cce7b959da4cad05d69` |
+| `review14-probe.py` | `<scratch>/ev-r11/review14-probe.py` | `de549347323ed4a5ff76e27baa4dea2d09ae0b6771c34748efddc1e4bc6b4724` |
+| `review14-probe-33245a8.txt` | `<scratch>/ev-r11/review14-probe-33245a8.txt` | `f6854390609521a400625c8a2958ee580bf6088dc99dc3ea593f54f9ba3b5475` |
+| `done-evidence-final-718c6e2.txt` | `<scratch>/merge-l/done-evidence-final-718c6e2.txt` | `da6f4db61686b750189c2d93972bb058e7daade2c5d6d2f6e9734fdf3bb0a97d` |

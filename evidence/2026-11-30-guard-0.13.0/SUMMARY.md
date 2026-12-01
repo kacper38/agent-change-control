@@ -143,6 +143,30 @@ every finding.
   `5969f2e` under the same load (a macOS maintenance `find`); a median of 51 ms for both. `conformance-alone-5969f2e.txt`:
   the conformance run alone at that load, 4,939 cases, 0 differ.
 
+## Round 9
+
+| Step | Commits | Evidence, run by the orchestrator |
+|---|---|---|
+| Rows: the review of round 8 and gh's flag spellings | `ec0b438` | `round-9-rows-red-1c3b6c5.txt` (the rows on the code of `1c3b6c5`) |
+| Rows: gh api graphql's query field | `b99eb20` | `round-9-graphql-rows-red-ec0b438.txt` (the A2 to A4 rows on the code of `ec0b438`) |
+| Row: a false `--approve` | `5d79aa7` | a kept row; `round-9-breaks.txt` shows the break it pins |
+| Code: gh's options as pflag reads them, every word read | `1cd5d3b` | `done-evidence-final-1cd5d3b.txt` (`done-evidence-final.sh` at the code head) |
+
+- `breaks-r9.py` with `round-9-breaks.txt`: 14 planted breaks, each one change to `guard.py` at `1cd5d3b`, run against
+  the A rows of rounds 8 and 9; each turns at least one row red. Without the comment branch only 474 is red, without
+  the here-document test only 475: rows 451 and 452 of round 8 stay green, as the review of round 8 said.
+- `guard-probe-round-9.py` with `guard-probe-round-9-1c3b6c5.txt` (before the fix) and
+  `guard-probe-round-9-1cd5d3b.txt`; it also holds the older forms left to backlog #130, silent in both.
+- `probes-compare.sh` with `probes-1cd5d3b-vs-5969f2e.txt`: every earlier probe again at `1cd5d3b`; the verdicts are
+  those of `5969f2e`, and the reason of an unread comment no longer says "whose body".
+- `tags-0123-1cd5d3b.txt` (run with `tags-check.py`): 647 `kept` tests pass on 0.12.3, 1,092 `new` tests fail, none
+  against its tag, no ERROR.
+- The replay at `1cd5d3b`: `replay-1cd5d3b-own.txt` and `replay-1cd5d3b-client.txt` (0.12.3 against the head): weaker
+  none, stronger 69 occurrences in 68 cells. `replay-1c3b6c5-1cd5d3b-own.txt` and `replay-1c3b6c5-1cd5d3b-client.txt`
+  (round 8's guard against round 9's on the same window): weaker none, stronger 1 cell, this session's own check of
+  gh's flag parser.
+- The review of round 8: `review-11-head-1c3b6c5.txt` with its receipt (the pull request's head then).
+
 ## Names
 
 Each file here was cut from a file of the orchestrating session (machine paths replaced). The scripts that cut them
@@ -275,3 +299,20 @@ are not kept; this table gives each file's source and the sha256 of the committe
 | `conformance-alone-5969f2e.txt` | `<scratch>/ev-r8/conformance-alone-5969f2e.txt` | `b7c182b36f8611ca9115af98c8a659b15d7748f625b6349a5fc36461c5f78a18` |
 | `ab-time.py` | `<scratch>/m2/ab-time.py` | `bdb79eb7e91b23b9eeb5c4e03c9f8b1d37f0384818dd8c1ebe9405065fd76830` |
 | `ab-time-6f49366-5969f2e.txt` | `<scratch>/ev-r8/ab-time-6f49366-5969f2e.txt` | `761b3558363a794a69b7bf808197d7221770ac6e2d93ccebcca9564312084c37` |
+| `round-9-rows-red-1c3b6c5.txt` | `<scratch>/ev-r9/round-9-rows-red-1c3b6c5.txt` | `0c24439f3f4e8dfd11d6fefb5baa4b8b3e3e905ea2eb8b0a8d534e7b5bf514bf` |
+| `round-9-graphql-rows-red-ec0b438.txt` | `<scratch>/ev-r9/round-9-graphql-rows-red-ec0b438.txt` | `ada6536130877c8916090c7dd09b27b3ea679439953311b12e3dc8d59bd5d551` |
+| `breaks-r9.py` | `<scratch>/ev-r9/breaks-r9.py` | `435a64207e66be88be103328bf6e16cad15cc8c15bb190227e416d8fc616a11b` |
+| `round-9-breaks.txt` | `<scratch>/ev-r9/round-9-breaks.txt` | `e0672c8527aa76abd10d826170102a731889bba643cb153cb080a60e557ab46c` |
+| `guard-probe-round-9.py` | `<scratch>/m2/probe-round-9.py` | `073160c286a452a14a898a1ef26ffb0edd852b4fd9015fb8521cc216d7689b55` |
+| `guard-probe-round-9-1c3b6c5.txt` | `<scratch>/ev-r9/probe-round-9-1c3b6c5.txt` | `24409c7e3f61c9df75dec2571aa2c93ebe0bf079a16892a0dffef35f0b856aa2` |
+| `guard-probe-round-9-1cd5d3b.txt` | `<scratch>/ev-r9/probe-round-9-1cd5d3b.txt` | `13a947ac8612bbb94ce49ad502026a949d0cc044f1d48fa37b9140bdffe6f95f` |
+| `probes-compare.sh` | `<scratch>/ev-r9/probes-compare.sh` | `9caac102901d079b86a9249fb8c5754b5c66af8ac6060918d9f1c87fd0395931` |
+| `probes-1cd5d3b-vs-5969f2e.txt` | `<scratch>/ev-r9/probes-1cd5d3b-vs-5969f2e.txt` | `9f0931f4cd69ba660417da31bf8943d0d04e472df87d06496981b16be447df61` |
+| `tags-0123-1cd5d3b.txt` | `<scratch>/ev-r9/tags-0123-1cd5d3b.txt` | `4d02fcd2de9693f4e2104340823f9bdd17b8b1c64db0e56dba1b3d8b2d41c808` |
+| `replay-1cd5d3b-own.txt` | `<scratch>/replay/out-1cd5d3b/own.log` | `806da3e2d83524e2e4332506c0312eede522ad78b644f3c061f2e236ed2bc12a` |
+| `replay-1cd5d3b-client.txt` | `<scratch>/replay/out-1cd5d3b/client.log` | `908e13e8bf00720717168123fbe88fb4910c9f2dfa816e9cc6bcc7ff75c61fcb` |
+| `replay-1c3b6c5-1cd5d3b-own.txt` | `<scratch>/replay/out-1c3b6c5-1cd5d3b/own.log` | `3d4eafe2a209c3d9823d886225cc0a0997c3e51b8a938f13a7f7257991cba0cd` |
+| `replay-1c3b6c5-1cd5d3b-client.txt` | `<scratch>/replay/out-1c3b6c5-1cd5d3b/client.log` | `1853309f8442014869aeae658838da9d00ae0cd160270b76966f27ca202a82df` |
+| `review-11-head-1c3b6c5.txt` | `<scratch>/fr/review-r8-head.txt` | `58631ae9f44e5c9d4170f6901ee29b216d36ff9d711c8627331926f7997408e7` |
+| `review-receipts/1c3b6c524e0e9495acf4dec2cd4108c62d8f37c8.json` | `<main checkout>/.git/worktrees/guard-0130/fresh-review/1c3b6c524e0e9495acf4dec2cd4108c62d8f37c8.json` | `79708b6a08bd54820d25aa1166d3d9a8aa4575adac5c1cb30108b6ff30a4bc7d` |
+| `done-evidence-final-1cd5d3b.txt` | `<scratch>/ev-r9/done-evidence-final-1cd5d3b.txt` | `bc8338be454a9aabb1d8322e89bf3a2c955b895269f221e1a83b737f815df59f` |

@@ -1,0 +1,6 @@
+tests: 1741
+kept rows that pass on 0.12.3: 647; new rows that fail there: 1092
+rows against their tag: 0; errors: 0
+  untagged:
+  FAILED tools/guard/tests/test_guard_0130.py::test_the_version[V1-new] - Asser...
+  FAILED tools/guard/tests/test_guard_0130.py::test_every_body_the_tracker_counts_is_one_the_guard_denies

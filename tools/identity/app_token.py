@@ -4,6 +4,7 @@
   python3 tools/identity/app_token.py token        print an installation token for this repository (cached)
   python3 tools/identity/app_token.py git-credential get|store|erase      git's credential helper for this repository
   python3 tools/identity/app_token.py setup        the clone's git identity and helper (plan section 6, line 4)
+  python3 tools/identity/app_token.py session-env  SessionStart hook: GH_TOKEN for each Bash call of the session
 
 The App is named by the key `app` of .claude/guard.json in this clone ({"id": <App ID>, "login": "<slug>[bot]",
 "user_id": <the bot account's id>}); the repository by the clone's `origin`. The token is limited to that one
@@ -22,6 +23,13 @@ and no message of this tool quotes it or a token.
 git in this clone commits and pushes as the App, for every session and for the owner's own terminal. When no token
 can be made the helper answers `quit=1`: git stops at once, asks no other helper and prompts for nothing, so
 nothing falls back to the owner's stored login.
+
+`session-env` (the SessionStart hook of .claude/settings.json) appends one line to the file CLAUDE_ENV_FILE
+names. Claude Code sources that file before each Bash call, a subagent's included (probe (a), canary
+env-file-each-call), so each call runs `token` and gh acts as the App. When no token can be made GH_TOKEN gets the
+non-empty, invalid value `app-token-unavailable`: gh fails with 401 and never falls back to the owner's stored
+login. Without CLAUDE_ENV_FILE (another harness) it writes nothing; without the key `app` it does nothing at all.
+It warns when `setup` has not run and when no token can be made now.
 
 Standard library only, Python >= 3.9. Exit codes: 0 done; 1 no token (the reason on stderr, nothing on stdout);
 2 usage.
@@ -369,13 +377,53 @@ def setup_state(root: Path = ROOT) -> Optional[str]:
     return None
 
 
+# --- the session's GH_TOKEN ----------------------------------------------------------------------------------------
+
+UNAVAILABLE = "app-token-unavailable"
+
+
+def env_line(script: Path) -> str:
+    return f'export GH_TOKEN="$(python3 {shlex.quote(str(script))} token 2>/dev/null || echo {UNAVAILABLE})"\n'
+
+
+def session_env(root: Path = ROOT, environ=None, out=None, script: Optional[Path] = None,
+                get_token: Optional[Callable[[], str]] = None) -> int:
+    """The SessionStart hook; it always exits 0, since a hook cannot stop a session from starting."""
+    environ = os.environ if environ is None else environ
+    out = out or sys.stdout
+    try:
+        app_config(root)
+    except TokenError:
+        return 0  # no App in this clone: gh and git stay as they are
+    env_file = environ.get("CLAUDE_ENV_FILE")
+    warnings = []
+    if env_file:
+        try:
+            with open(env_file, "a", encoding="utf-8") as fh:
+                fh.write(env_line(script or Path(__file__).resolve()))
+        except OSError as exc:
+            warnings.append(f"CLAUDE_ENV_FILE cannot be written ({exc.strerror}): gh acts as whoever is logged in")
+    state = setup_state(root)
+    if state:
+        warnings.append(f"`setup` has not run in this clone ({state}); git commits and pushes as another identity "
+                        "than the App's. Run: python3 tools/identity/app_token.py setup")
+    try:
+        (get_token or (lambda: token(root)))()
+    except Exception as exc:
+        reason = str(exc) if isinstance(exc, TokenError) else type(exc).__name__
+        warnings.append(f"no token can be made now ({reason}); gh and git fail with 401 until one can")
+    for w in warnings:
+        out.write(f"app_token: {w}\n")
+    return 0
+
+
 # --- main ----------------------------------------------------------------------------------------------------------
 
 def main(argv: list, out=None, err=None) -> int:
     out, err = out or sys.stdout, err or sys.stderr
     ap = argparse.ArgumentParser(prog="app_token", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("verb", choices=["token", "git-credential", "setup"])
+    ap.add_argument("verb", choices=["token", "git-credential", "setup", "session-env"])
     ap.add_argument("op", nargs="?")
     ns = ap.parse_args(argv)
     if ns.verb == "git-credential":
@@ -384,6 +432,8 @@ def main(argv: list, out=None, err=None) -> int:
         return credential(ns.op, sys.stdin, out, err)
     if ns.op is not None:
         ap.error(f"{ns.verb} takes no argument")
+    if ns.verb == "session-env":
+        return session_env(out=out)
     try:
         if ns.verb == "setup":
             return setup(out=out)

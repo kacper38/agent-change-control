@@ -413,3 +413,73 @@ def test_git_stops_when_no_token_can_be_made(app_token, clone, tmp_path):
                        env=env, capture_output=True, text=True)
     assert r.returncode != 0 and "told us to quit" in r.stderr and "owner-login" not in r.stdout
     assert "app_token: no token for git: " in r.stderr and "has no key `app`" in r.stderr
+
+
+# --- the session's GH_TOKEN (criterion 5) --------------------------------------------------------------------------
+
+def test_session_env_writes_one_line_that_runs_the_tool_at_each_call(app_token, clone, tmp_path):
+    identity_guard(clone)
+    script = tmp_path / "bin dir" / "app_token.py"
+    script.parent.mkdir()
+    app_token.setup(clone, io.StringIO(), script)
+    calls = tmp_path / "calls"
+    script.write_text(f"import sys\nopen({str(calls)!r}, 'a').write('x')\nprint('ghs_from_tool')\n")
+    env_file, out = tmp_path / "env.sh", io.StringIO()
+    assert app_token.session_env(clone, {"CLAUDE_ENV_FILE": str(env_file)}, out, script, lambda: "ghs") == 0
+    assert out.getvalue() == ""
+    (line,) = env_file.read_text().splitlines()
+    assert line == (f"export GH_TOKEN=\"$(python3 '{script}' token 2>/dev/null || echo app-token-unavailable)\"")
+    seen = [subprocess.run(["sh", "-c", f". '{env_file}' && printenv GH_TOKEN"], capture_output=True,
+                           text=True).stdout.strip() for _ in range(2)]
+    assert seen == ["ghs_from_tool"] * 2 and calls.read_text() == "xx", "the tool runs at each sourcing"
+
+
+def test_no_token_gives_gh_an_invalid_value_never_an_empty_one(app_token, clone, tmp_path):
+    identity_guard(clone)
+    script = tmp_path / "app_token.py"
+    script.write_text("import sys\nsys.stderr.write('no token')\nsys.exit(1)\n")
+    env_file = tmp_path / "env.sh"
+    app_token.session_env(clone, {"CLAUDE_ENV_FILE": str(env_file)}, io.StringIO(), script, lambda: "ghs")
+    r = subprocess.run(["sh", "-c", f". '{env_file}' && printenv GH_TOKEN"], capture_output=True, text=True)
+    assert r.stdout.strip() == "app-token-unavailable" and r.stderr == ""
+
+
+def test_session_env_warns_when_setup_has_not_run_or_no_token_can_be_made(app_token, clone, tmp_path):
+    identity_guard(clone)
+
+    def broken():
+        raise app_token.TokenError("the Keychain entry `agent-app-key` cannot be read (security exit 44)")
+    env_file, out = tmp_path / "env.sh", io.StringIO()
+    assert app_token.session_env(clone, {"CLAUDE_ENV_FILE": str(env_file)}, out, tmp_path / "t.py", broken) == 0
+    lines = out.getvalue().splitlines()
+    assert len(lines) == 2 and lines[0].startswith("app_token: `setup` has not run in this clone (git in this clone "
+                                                   "does not commit as ")
+    assert lines[1] == ("app_token: no token can be made now (the Keychain entry `agent-app-key` cannot be read "
+                        "(security exit 44)); gh and git fail with 401 until one can")
+    assert len(env_file.read_text().splitlines()) == 1, "the line is written all the same"
+
+
+def test_session_env_without_an_env_file_writes_nothing(app_token, clone, tmp_path):
+    identity_guard(clone)
+    script = tmp_path / "app_token.py"
+    script.write_text("")
+    app_token.setup(clone, io.StringIO(), script)
+    out = io.StringIO()
+    assert app_token.session_env(clone, {}, out, script, lambda: "ghs") == 0 and out.getvalue() == ""
+    assert list(tmp_path.glob("*.sh")) == []
+
+
+def test_session_env_without_an_app_does_nothing(app_token, clone, tmp_path):
+    (clone / ".claude" / "guard.json").write_text(json.dumps({"identity": {}}), encoding="utf-8")
+    env_file, out = tmp_path / "env.sh", io.StringIO()
+
+    def never():
+        raise AssertionError("no token is asked for without an App")
+    assert app_token.session_env(clone, {"CLAUDE_ENV_FILE": str(env_file)}, out, tmp_path / "t.py", never) == 0
+    assert out.getvalue() == "" and not env_file.exists()
+
+
+def test_the_settings_file_runs_session_env_at_session_start(app_token):
+    settings = json.loads((pathlib.Path(app_token.ROOT) / ".claude" / "settings.json").read_text())
+    commands = [h["command"] for group in settings["hooks"]["SessionStart"] for h in group["hooks"]]
+    assert 'python3 "${CLAUDE_PROJECT_DIR:-.}"/tools/identity/app_token.py session-env' in commands

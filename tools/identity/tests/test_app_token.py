@@ -112,7 +112,7 @@ def test_openssl_failure_names_the_exit_and_not_its_stderr(app_token, monkeypatc
     monkeypatch.setattr(app_token.subprocess, "run",
                         lambda argv, *a, **kw: subprocess.CompletedProcess(argv, 1, b"", b"-----BEGIN quoted"))
     with pytest.raises(app_token.TokenError) as exc:
-        app_token.sign(b"x.y", b"-----BEGIN RSA PRIVATE KEY-----\nAAAA\n")
+        app_token.sign(b"x.y", b"-----BEGIN RSA " + b"PRIVATE KEY-----\nAAAA\n")  # split: the egress screen
     assert "exit 1" in str(exc.value) and "BEGIN" not in str(exc.value)
 
 

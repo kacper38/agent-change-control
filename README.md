@@ -326,9 +326,12 @@ variables (`KZ_TRACKER_REPO`, `KZ_TRACKER_AREA`, `KZ_TRACKER_ADO_MODE`,
   any form (`gh pr review --approve`, the reviews API, GraphQL, the
   harness's GitHub tools) and a comment the tracker would count as
   `/approve` (a line that starts `/approve` after any white space, in `gh pr
-  comment`, `gh api`, GraphQL or the harness's tools, a body the line does
-  not show as plain text when it or the line names `/approve`, and a body from
-  standard input on a line that names `/approve`); a write of
+  comment`, `gh api`, GraphQL or the harness's tools, a call with a word the
+  line does not show as plain text, an option included, when the line names
+  `/approve`, and a body from standard input on a line that names
+  `/approve`); gh's options are read as its flag library reads them (`-ab`,
+  `-a=true`, `-b=…`, `-if k=v`), and a review call with a word the guard
+  cannot read asks where the line does not name approve; a write of
   a protected branch by `git branch -f|-m|-M`, the new name of `git branch
   -c|-C`, `git checkout -B`, `git switch -C`, a fetch or pull refspec or
   `--refmap` or `git update-ref --stdin`, its creation (`git branch main X`,
@@ -350,8 +353,10 @@ variables (`KZ_TRACKER_REPO`, `KZ_TRACKER_AREA`, `KZ_TRACKER_ADO_MODE`,
   is `origin`, with no gh default set elsewhere and no `GH_REPO`; any failure
   keeps the ask. Not seen: a body in a file or built at run time
   without `/approve` on the line, a script that calls `git config` or
-  `security` itself, and local refs or files a host session forges
-  (`DECISIONS.md`, 2026-11-30).
+  `security` itself, local refs or files a host session forges, and, for
+  every rule but the approval reading, a command word or option the shell
+  builds (`{git,} push --force origin main`, backlog #130) (`DECISIONS.md`,
+  2026-11-30).
 - Since guard 0.12.3 (item #119) `host-install` also asks before a host call
   whose command is `cargo`, `rustup`, `rustc`, a `cargo-<tool>` or another
   `rustup` proxy (`rustdoc`, `rustfmt`, `clippy-driver`, `rust-analyzer`,

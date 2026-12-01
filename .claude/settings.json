@@ -95,6 +95,12 @@
           },
           {
             "type": "command",
+            "command": "python3 \"${CLAUDE_PROJECT_DIR:-.}\"/tools/identity/app_token.py session-env",
+            "timeout": 10,
+            "statusMessage": "identity"
+          },
+          {
+            "type": "command",
             "command": "python3 \"${CLAUDE_PROJECT_DIR:-.}\"/tools/memory/memstore.py digest",
             "timeout": 5,
             "statusMessage": "memstore"

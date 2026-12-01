@@ -1,0 +1,16 @@
+guard-probe-ref.py: exit 0, the same answers as at 6f49366
+guard-probe-review.py: exit 0, the same answers as at 6f49366
+guard-probe-review2.py: exit 0, the same answers as at 6f49366
+guard-probe-round-5.py: exit 0, differs at 6f49366:
+63c63
+<    0.13.0: deny: tracker-guard: `gh pr comment` posts a comment whose body the guard cannot read as plain text, on a line that 
+---
+>    0.13.0: silent
+guard-probe-clone.py: exit 0, the same answers as at 6f49366
+guard-probe-round-6.py: exit 0, differs at 6f49366:
+12c12
+<    0.13.0: deny: tracker-guard: `gh pr comment` posts a comment whose body the guard cannot read as plain text, on a line that 
+---
+>    0.13.0: silent
+guard-probe-round-6b.py: exit 0, the same answers as at 6f49366
+guard-probe-round-7.py: exit 0, the same answers as at 6f49366

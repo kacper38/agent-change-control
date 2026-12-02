@@ -29,7 +29,7 @@ names. Claude Code sources that file before each Bash call, a subagent's include
 env-file-each-call), so each call runs `token` and gh acts as the App. When no token can be made GH_TOKEN gets the
 non-empty, invalid value `app-token-unavailable`: gh fails with 401 and never falls back to the owner's stored
 login. Without CLAUDE_ENV_FILE (another harness) it writes nothing; without the key `app` it does nothing at all.
-It warns when `setup` has not run and when no token can be made now.
+It warns when `setup` has not run; it reads no Keychain and calls no network, so the first Bash call makes the token.
 
 Standard library only, Python >= 3.9. Exit codes: 0 done; 1 no token (the reason on stderr, nothing on stdout);
 2 usage.

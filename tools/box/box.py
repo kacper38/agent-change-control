@@ -215,6 +215,11 @@ def write_token(path: str, token: str) -> None:
         raise
 
 
+def error_text(exc: Exception) -> str:
+    """A BoxError's text, which the kit writes without token text; of any other error only its type."""
+    return str(exc) if isinstance(exc, BoxError) else type(exc).__name__
+
+
 class TokenFeed:
     """The App's installation token for one box, in FOLDER/token: minted at start, replaced by one rename when less
     than renew_left_s are left, looked at every check_s for as long as the wrapper lives. stop() revokes the token
@@ -274,7 +279,7 @@ class TokenFeed:
             self._revoke(token)
             self.log(f"{what}: revoked")
         except Exception as exc:  # any failure: the token then ends at its expiry, within the hour
-            self.log(f"{what}: not revoked, it ends at its expiry: {exc}")
+            self.log(f"{what}: not revoked, it ends at its expiry: {error_text(exc)}")
 
     def _loop(self) -> None:
         retry_at = 0.0
@@ -286,7 +291,7 @@ class TokenFeed:
                 self.renew()
             except Exception as exc:  # the thread must not die: a dead one would end the box's access unseen
                 retry_at = self.now() + RETRY_S
-                self.log(f"renewal failed, next try in {RETRY_S} s: {exc}")
+                self.log(f"renewal failed, next try in {RETRY_S} s: {error_text(exc)}")
             else:
                 self.log(f"renewed, expires {utc(self.expires)}")
 

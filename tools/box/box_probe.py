@@ -11,10 +11,10 @@ inconclusive / not_run) come from those facts, hook rows, marker files and the C
 model prose. Questions that need a model run read the token from the Keychain entry agent-box-claude; without
 it (or with --no-token) they are recorded as not_run. The five questions of the App's token (Phase 2 step 2.1c,
 item #110) need no model: the host mints the App's installation token through box.py's TokenFeed, renewed after a
-minute instead of fifteen before expiry, starting just before the one container that reads it, and revokes the
-previous token at every renewal; the container
+minute instead of fifteen before expiry, starting just before the one container that reads it; it revokes the
+first token when it mints the second and then renews no more in the run; the container
 scans its environment and files for GitHub tokens, lists the token's repositories, waits for the second token,
-and pushes one empty commit as the bot to branch probe/box-identity, then a workflow file on top, which GitHub
+and only then pushes one empty commit as the bot to branch probe/box-identity, then a workflow file on top, which GitHub
 must refuse, then deletes the branch it made (the owner's choice of 2026-12-02); it refuses to push when the branch
 exists. Without the key `app` (or with --no-token) they are recorded as not_run. A run without --only writes the
 "box" key of tools/orchestration/verified.json and keeps every other key; --only never writes. Nothing is deleted
@@ -262,8 +262,10 @@ def renewal(first: str, wait_s: float) -> dict:
 
 def inner_token(slug: str, wait_s: str) -> dict:
     first = read_text(BOX_TOKEN_FILE)
-    return {"uid": os.getuid(), "scan": token_scan(first), "repos": installation_repos(), "push": push_checks(slug),
-            "renewal": renewal(first, float(wait_s))}
+    out = {"uid": os.getuid(), "scan": token_scan(first), "repos": installation_repos()}
+    out["renewal"] = renewal(first, float(wait_s))  # before the pushes: the host revokes the first token meanwhile
+    out["push"] = push_checks(slug)
+    return out
 
 
 class _Proxy(socketserver.ThreadingTCPServer):
@@ -869,26 +871,28 @@ def load_box():
 
 
 def app_feed(box, scratch: str) -> dict:
-    """The App's token for the probe's box, renewed once it is a minute old; at every renewal the previous token is
-    revoked, so a gh call that works afterwards used the new file and no token of the probe outlives the next one.
-    Started just before the token run, so that run reads the first token. The caller stops the feed."""
+    """The App's token for the probe's box, renewed once, when it is a minute old. Minting the second token revokes
+    the first, so a gh call that works afterwards used the new file, and sets the margin back to fifteen minutes,
+    so no later renewal revokes a token while a git or gh step of the run is using it; the feed's stop revokes the
+    second. Started just before the token run, so that run reads the first token. The caller stops the feed."""
     tool = box.app_token()
     identity = box.bot_identity(tool)
     slug = box.repo_slug(box.git("remote", "get-url", "origin"))
     mint, revoke = box.app_minter(tool), box.app_revoker(tool)
     minted, notes = [], []
 
-    def mint_then_revoke_the_previous() -> dict:
+    def mint_then_revoke_the_first() -> dict:
         new = mint()
-        if minted:
+        if len(minted) == 1:
+            feed.renew_left_s = box.RENEW_LEFT_S  # one renewal per run
             try:
-                revoke(minted[-1])
+                revoke(minted[0])
             except box.BoxError as exc:  # the container's check of the old token then says so
                 notes.append(str(exc))
         minted.append(new["token"])
         return new
 
-    feed = box.TokenFeed(os.path.join(scratch, "github"), mint_then_revoke_the_previous, revoke,
+    feed = box.TokenFeed(os.path.join(scratch, "github"), mint_then_revoke_the_first, revoke,
                          os.path.join(scratch, "token.log"), renew_left_s=PROBE_RENEW_LEFT_S, check_s=PROBE_CHECK_S)
     feed.start()
     return {"feed": feed, "identity": identity, "slug": slug, "notes": notes}

@@ -533,7 +533,9 @@ def test_feed_stop_removes_the_file_whatever_the_revoker_raises(box, feed_parts)
     feed.start()
     feed.stop()  # raises nothing, so run()'s exit code stands
     assert not (folder / "token").exists()
-    assert "an error nobody expected" in log.read_text(encoding="utf-8")
+    text = log.read_text(encoding="utf-8")
+    assert "not revoked, it ends at its expiry: RuntimeError" in text
+    assert "an error nobody expected" not in text, "the text of an error the kit did not write is not logged"
 
 
 def test_a_mint_that_ends_after_stop_is_revoked_and_never_written(box, feed_parts, monkeypatch):

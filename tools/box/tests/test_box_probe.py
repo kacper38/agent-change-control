@@ -394,13 +394,14 @@ def test_renewal_without_a_second_token_says_so_and_calls_nothing(probe, monkeyp
     assert out["renewed"] is False and out["first"] == out["second"] == probe.sha12("ghs_same")
 
 
-def test_app_feed_revokes_the_previous_token_at_each_renewal(probe, box, monkeypatch, tmp_path):
+def test_app_feed_revokes_the_first_token_and_renews_once(probe, box, monkeypatch, tmp_path):
     tokens = iter(["ghs_one", "ghs_two", "ghs_three"])
     revoked = []
 
     class Fake:
         BoxError = box.BoxError
         TokenFeed = box.TokenFeed
+        RENEW_LEFT_S = box.RENEW_LEFT_S
 
         @staticmethod
         def app_token():
@@ -431,11 +432,25 @@ def test_app_feed_revokes_the_previous_token_at_each_renewal(probe, box, monkeyp
         assert feed.renew_left_s == probe.PROBE_RENEW_LEFT_S and feed.path == str(tmp_path / "github" / "token")
         feed.renew()
         assert revoked == ["ghs_one"] and (tmp_path / "github" / "token").read_text(encoding="ascii") == "ghs_two"
+        assert feed.renew_left_s == box.RENEW_LEFT_S, "no second renewal may revoke a token a step is using"
         feed.renew()
-        assert revoked == ["ghs_one", "ghs_two"]
+        assert revoked == ["ghs_one"]
     finally:
         feed.stop()
-    assert revoked == ["ghs_one", "ghs_two", "ghs_three"] and not (tmp_path / "github" / "token").exists()
+    assert revoked == ["ghs_one", "ghs_three"] and not (tmp_path / "github" / "token").exists()
+
+
+def test_the_token_run_waits_for_the_renewal_before_it_pushes(probe, monkeypatch):
+    """The host revokes the first token while the run waits; no git or gh step may be using it then."""
+    order = []
+    monkeypatch.setattr(probe, "read_text", lambda path: "ghs_one")
+    monkeypatch.setattr(probe, "token_scan", lambda first: order.append("scan") or {})
+    monkeypatch.setattr(probe, "installation_repos", lambda: order.append("repos") or {})
+    monkeypatch.setattr(probe, "renewal", lambda first, wait_s: order.append("renewal") or {})
+    monkeypatch.setattr(probe, "push_checks", lambda slug: order.append("push") or {})
+    facts = probe.inner_token("o/r", "150")
+    assert order == ["scan", "repos", "renewal", "push"]
+    assert {"uid", "scan", "repos", "renewal", "push"} <= set(facts)
 
 
 def test_the_feed_starts_just_before_the_token_run_and_stops_after(probe, box, monkeypatch, tmp_path):

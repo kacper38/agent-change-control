@@ -462,6 +462,49 @@ def test_setup_refuses(app_token, clone, tmp_path, origin, logins, emails, fragm
     assert local(clone, "--get", "user.email") == []
 
 
+PUSH_SETTINGS = {
+    "pushurl": [("remote.origin.pushurl", "git@github.com:o/r.git")],
+    "pushInsteadOf": [("url.git@github.com:.pushInsteadOf", "https://github.com/")],
+    "insteadOf": [("url.ssh://git@github.com/.insteadOf", "https://github.com/")],
+    "a second pushurl": [("remote.origin.pushurl", "https://github.com/o/r.git"),
+                         ("remote.origin.pushurl", "https://github.com/o/fork.git")],
+}
+
+
+def push_to(clone, setting):
+    for key, value in PUSH_SETTINGS[setting]:
+        subprocess.run(["git", "-C", str(clone), "config", "--local", "--add", key, value], check=True)
+
+
+@pytest.mark.parametrize("setting", list(PUSH_SETTINGS))
+def test_setup_refuses_a_push_address_its_helper_does_not_serve(app_token, clone, tmp_path, setting):
+    identity_guard(clone)
+    push_to(clone, setting)
+    with pytest.raises(app_token.TokenError, match="not an https address of o/r|origin pushes to .*(git@|fork)"):
+        app_token.setup(clone, io.StringIO(), tmp_path / "app_token.py")
+    assert local(clone, "--get", "user.email") == []
+
+
+@pytest.mark.parametrize("setting", ["pushurl", "pushInsteadOf", "a second pushurl"])
+def test_setup_state_names_a_push_address_set_after_setup(app_token, clone, tmp_path, setting):
+    identity_guard(clone)
+    script = tmp_path / "app_token.py"
+    script.write_text("")
+    app_token.setup(clone, io.StringIO(), script)
+    assert app_token.setup_state(clone) is None
+    push_to(clone, setting)
+    assert app_token.setup_state(clone).startswith("origin pushes to ")
+
+
+def test_a_plain_pushurl_to_this_repository_is_served(app_token, clone, tmp_path):
+    identity_guard(clone)
+    subprocess.run(["git", "-C", str(clone), "config", "--local", "remote.origin.pushurl", "https://github.com/o/r"],
+                   check=True)
+    script = tmp_path / "app_token.py"
+    script.write_text("")
+    assert app_token.setup(clone, io.StringIO(), script) == 0 and app_token.setup_state(clone) is None
+
+
 def test_setup_state_names_what_is_missing(app_token, clone, tmp_path):
     identity_guard(clone)
     assert "does not commit as" in app_token.setup_state(clone)

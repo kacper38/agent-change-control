@@ -25,7 +25,8 @@ and no message of this tool quotes it or a token.
 `commit.gpgsign=false`, and for this repository's https address an emptied helper list followed by this tool, so
 git in this clone commits and pushes as the App, for every session and for the owner's own terminal. When no token
 can be made the helper answers `quit=1`: git stops at once, asks no other helper and prompts for nothing, so
-nothing falls back to the owner's stored login.
+nothing falls back to the owner's stored login. `setup` refuses, and `session-env` warns, when origin's fetch or push
+address as git resolves it (pushurl, insteadOf, pushInsteadOf) is another: a push there would not ask this helper.
 
 `session-env` (the SessionStart hook of .claude/settings.json) appends one line to the file CLAUDE_ENV_FILE
 names. Claude Code sources that file before each Bash call, a subagent's included (probe (a), canary
@@ -371,15 +372,26 @@ def git(root: Path, *args: str) -> subprocess.CompletedProcess:
     return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True)
 
 
+def stray_pushes(root: Path, slug: str) -> list:
+    """origin's push addresses, as git resolves them (pushurl, insteadOf, pushInsteadOf), that are not this
+    repository's https address: a push there would not ask this helper, so it goes out with another login."""
+    urls = git(root, "remote", "get-url", "--push", "--all", "origin").stdout.splitlines()
+    return [u for u in urls if u not in helper_urls(slug)]
+
+
 def setup(root: Path = ROOT, out=None, script: Optional[Path] = None) -> int:
-    """Write the clone's identity and helper; refuse when origin is not this repository's https address or when
-    the key `identity` would not count the bot (the approval check reads it)."""
+    """Write the clone's identity and helper; refuse when origin's fetch or push address is not this repository's
+    https address or when the key `identity` would not count the bot (the approval check reads it)."""
     out = out or sys.stdout
     app, slug = app_config(root), repo_slug(root)
     origin = git(root, "remote", "get-url", "origin").stdout.strip()
     if origin not in helper_urls(slug):
         raise TokenError(f"origin is {origin}, not an https address of {slug}: a credential helper applies to "
                          "https only")
+    stray = stray_pushes(root, slug)
+    if stray:
+        raise TokenError(f"origin pushes to {', '.join(stray)}, not to an https address of {slug}: that push would "
+                         "go out with another login than the App's")
     name, email = bot_identity(app)
     cfg = json.loads((root / ".claude" / "guard.json").read_text(encoding="utf-8"))
     ident = cfg.get("identity") if isinstance(cfg.get("identity"), dict) else {}
@@ -416,6 +428,9 @@ def setup_state(root: Path = ROOT) -> Optional[str]:
     name, email = bot_identity(app)
     if git(root, "config", "--get", "user.email").stdout.strip() != email:
         return f"git in this clone does not commit as {email}"
+    stray = stray_pushes(root, slug)
+    if stray:
+        return f"origin pushes to {', '.join(stray)}, which this tool's helper does not serve"
     helpers = git(root, "config", "--local", "--get-all", f"credential.{helper_urls(slug)[0]}.helper").stdout
     lines = helpers.splitlines()
     if len(lines) != 2 or lines[0] != "" or not lines[1].startswith("!python3 "):

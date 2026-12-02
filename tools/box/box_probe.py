@@ -11,7 +11,8 @@ inconclusive / not_run) come from those facts, hook rows, marker files and the C
 model prose. Questions that need a model run read the token from the Keychain entry agent-box-claude; without
 it (or with --no-token) they are recorded as not_run. The five questions of the App's token (Phase 2 step 2.1c,
 item #110) need no model: the host mints the App's installation token through box.py's TokenFeed, renewed after a
-minute instead of fifteen before expiry, and revokes the first token when the second is minted; the container
+minute instead of fifteen before expiry, starting just before the one container that reads it, and revokes the
+previous token at every renewal; the container
 scans its environment and files for GitHub tokens, lists the token's repositories, waits for the second token,
 and pushes one empty commit as the bot to branch probe/box-identity, then a workflow file on top, which GitHub
 must refuse, then deletes the branch it made (the owner's choice of 2026-12-02); it refuses to push when the branch
@@ -868,25 +869,26 @@ def load_box():
 
 
 def app_feed(box, scratch: str) -> dict:
-    """The App's token for the probe's box, renewed once it is a minute old; at the first renewal the first token
-    is revoked, so a gh call that works afterwards used the new file. The caller stops the feed."""
+    """The App's token for the probe's box, renewed once it is a minute old; at every renewal the previous token is
+    revoked, so a gh call that works afterwards used the new file and no token of the probe outlives the next one.
+    Started just before the token run, so that run reads the first token. The caller stops the feed."""
     tool = box.app_token()
     identity = box.bot_identity(tool)
     slug = box.repo_slug(box.git("remote", "get-url", "origin"))
     mint, revoke = box.app_minter(tool), box.app_revoker(tool)
     minted, notes = [], []
 
-    def mint_then_revoke_the_first() -> dict:
+    def mint_then_revoke_the_previous() -> dict:
         new = mint()
-        if len(minted) == 1:
+        if minted:
             try:
-                revoke(minted[0])
+                revoke(minted[-1])
             except box.BoxError as exc:  # the container's check of the old token then says so
                 notes.append(str(exc))
         minted.append(new["token"])
         return new
 
-    feed = box.TokenFeed(os.path.join(scratch, "github"), mint_then_revoke_the_first, revoke,
+    feed = box.TokenFeed(os.path.join(scratch, "github"), mint_then_revoke_the_previous, revoke,
                          os.path.join(scratch, "token.log"), renew_left_s=PROBE_RENEW_LEFT_S, check_s=PROBE_CHECK_S)
     feed.start()
     return {"feed": feed, "identity": identity, "slug": slug, "notes": notes}
@@ -929,23 +931,27 @@ def host_main(argv: list, out=None) -> int:
         out.write(f"box_probe: {exc}\n")
         return 2
     scratch = tempfile.mkdtemp(prefix="box-probe-")
-    app, app_reason = None, ""
-    if any(APP_RUN in q.runs for q in selected):
-        if ns.no_token:
-            app_reason = "not run: --no-token"
-        else:
-            try:
-                app = app_feed(box, scratch)
-            except box.BoxError as exc:
-                app_reason = f"not run: {exc}"
+    app: dict = {}
     try:
-        return probe_runs(ns, box, image, selected, scratch, app, app_reason, out)
+        return probe_runs(ns, box, image, selected, scratch, app, out)
     finally:
-        if app:
+        if app.get("feed"):
             app["feed"].stop()
 
 
-def probe_runs(ns, box, image: str, selected: list, scratch: str, app: Optional[dict], app_reason: str, out) -> int:
+def start_app(ns, box, scratch: str, app: dict) -> str:
+    """Fill app from app_feed once, just before the token run; "" when it holds a feed, else the reason."""
+    if not app:
+        app["reason"] = "not run: --no-token" if ns.no_token else ""
+        if not ns.no_token:
+            try:
+                app.update(app_feed(box, scratch))
+            except box.BoxError as exc:
+                app["reason"] = f"not run: {exc}"
+    return app["reason"]
+
+
+def probe_runs(ns, box, image: str, selected: list, scratch: str, app: dict, out) -> int:
     env, token_reason = None, ""
     if any(q.needs_token for q in selected):
         if ns.no_token:
@@ -955,12 +961,15 @@ def probe_runs(ns, box, image: str, selected: list, scratch: str, app: Optional[
                 env = dict(os.environ, **{TOKEN_VAR: box.keychain(box.CLAUDE_TOKEN)})
             except box.BoxError as exc:
                 token_reason = f"not run: {exc}"
-    specs = run_specs(image, ns.model, scratch, app)
+    specs = run_specs(image, ns.model, scratch)
     started = _dt.datetime.now(_dt.timezone.utc)
     results: dict = {}
     entries, holding, ran = {}, 0, 0
     for q in selected:
-        if (q.needs_token and env is None) or (APP_RUN in q.runs and app is None):
+        app_reason = start_app(ns, box, scratch, app) if APP_RUN in q.runs else ""
+        if APP_RUN in q.runs and not app_reason:
+            specs[APP_RUN] = run_specs(image, ns.model, scratch, app)[APP_RUN]
+        if (q.needs_token and env is None) or app_reason:
             reason = token_reason if q.needs_token and env is None else app_reason
             entries[q.name] = {"status": "not_run", "reason": reason, "expect": q.expect, "observed": {}}
             out.write(f"{'not_run':<14}{q.name:<28}{reason}\n")

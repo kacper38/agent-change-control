@@ -218,7 +218,11 @@ def write_token(path: str, token: str) -> None:
 class TokenFeed:
     """The App's installation token for one box, in FOLDER/token: minted at start, replaced by one rename when less
     than renew_left_s are left, looked at every check_s for as long as the wrapper lives. stop() revokes the token
-    and removes the file. No message and no line of the log holds a token."""
+    and removes the file; a mint that ends after stop() revokes its token instead of writing it. No message and no
+    line of the log holds a token. The file is the host user's, 0600 in a 0700 folder: the box's user (uid 1000)
+    reads it because OrbStack, like Docker Desktop, shows a bind-mounted file as owned by whoever reads it (checked
+    2026-12-02). A runtime that keeps host uids, as Docker on a Linux host whose user is not uid 1000, leaves the
+    shim without a token: it fails closed with 401, and the probe's token questions fail."""
 
     def __init__(self, folder: str, mint, revoke, log: str, renew_left_s: float = RENEW_LEFT_S,
                  check_s: float = CHECK_S, now=time.time):
@@ -227,6 +231,8 @@ class TokenFeed:
         self.renew_left_s, self.check_s, self.now = renew_left_s, check_s, now
         self.token, self.expires = None, 0.0
         self._stop = threading.Event()
+        self._lock = threading.Lock()  # between a renewal's write and stop(): no token is written after stop()
+        self._closed = False
         self._thread = None
 
     def log(self, message: str) -> None:
@@ -255,8 +261,20 @@ class TokenFeed:
         except ValueError:
             raise BoxError(f"GitHub answered with an expiry that is not a time: {minted.get('expires_at')!r}") \
                 from None
-        write_token(self.path, token)
-        self.token, self.expires = token, expires
+        with self._lock:
+            if not self._closed:
+                write_token(self.path, token)
+                self.token, self.expires = token, expires
+                return
+        self.revoke_quietly(token, "a token minted after the stop")
+
+    def revoke_quietly(self, token: str, what: str) -> None:
+        """Revoke and log; a failure is logged, never raised: the caller is on its way out."""
+        try:
+            self._revoke(token)
+            self.log(f"{what}: revoked")
+        except Exception as exc:  # any failure: the token then ends at its expiry, within the hour
+            self.log(f"{what}: not revoked, it ends at its expiry: {exc}")
 
     def _loop(self) -> None:
         retry_at = 0.0
@@ -278,19 +296,19 @@ class TokenFeed:
         self._stop.set()
         if self._thread is not None:
             self._thread.join(timeout=STOP_WAIT_S)
-        token, self.token = self.token, None
-        if token:
-            try:
-                self._revoke(token)
-                self.log("revoked at exit")
-            except (BoxError, OSError) as exc:  # the exit goes on; the token ends at its expiry
-                self.log(f"not revoked at exit, it ends at its expiry: {exc}")
+        with self._lock:
+            self._closed = True
+            token, self.token = self.token, None
         try:
-            os.unlink(self.path)
-        except FileNotFoundError:
-            pass
-        except OSError as exc:
-            self.log(f"the token file was not removed: {exc}")
+            if token:
+                self.revoke_quietly(token, "the token at exit")
+        finally:
+            try:
+                os.unlink(self.path)
+            except FileNotFoundError:
+                pass
+            except OSError as exc:
+                self.log(f"the token file was not removed: {exc}")
 
 
 def committed_boundary(repo: str, rev: str = "HEAD") -> str:
@@ -510,8 +528,8 @@ def prepare(name: str, seat: str) -> tuple:
                                            identity),
                                env=env, stdin=subprocess.DEVNULL)
             if r.returncode != 0:
-                raise BoxError(f"the clone inside the box failed (exit {r.returncode}); the App's token is in "
-                               f"{feed.path}, its log in {feed.log_path}")
+                raise BoxError(f"the clone inside the box failed (exit {r.returncode}); the log of the App's token "
+                               f"is {feed.log_path}")
         own_or_refuse(clone_facts(image, clone)["boundary"], f"the clone of box {name}")
         set_hooks_path(image, clone, name)
     except BaseException:

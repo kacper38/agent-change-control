@@ -5,6 +5,7 @@ import os
 import pathlib
 import stat
 import subprocess
+import threading
 import time
 
 import pytest
@@ -505,7 +506,7 @@ def test_feed_stop_revokes_the_token_and_removes_the_file(box, feed_parts):
     feed.stop()
     assert revoked == ["ghs_one"] and not (folder / "token").exists()
     assert not feed._thread.is_alive()
-    assert "revoked at exit" in log.read_text(encoding="utf-8")
+    assert "the token at exit: revoked" in log.read_text(encoding="utf-8")
 
 
 def test_feed_stop_goes_on_when_github_does_not_revoke(box, feed_parts):
@@ -519,7 +520,46 @@ def test_feed_stop_goes_on_when_github_does_not_revoke(box, feed_parts):
     feed.stop()
     assert not (folder / "token").exists()
     text = log.read_text(encoding="utf-8")
-    assert "not revoked at exit, it ends at its expiry" in text and "ghs_one" not in text
+    assert "the token at exit: not revoked, it ends at its expiry" in text and "ghs_one" not in text
+
+
+def test_feed_stop_removes_the_file_whatever_the_revoker_raises(box, feed_parts):
+    clock, revoked, folder, log = feed_parts
+
+    def broken(token):
+        raise RuntimeError("an error nobody expected")
+
+    feed = box.TokenFeed(str(folder), minter(clock, ["ghs_one"]), broken, str(log), check_s=60, now=clock)
+    feed.start()
+    feed.stop()  # raises nothing, so run()'s exit code stands
+    assert not (folder / "token").exists()
+    assert "an error nobody expected" in log.read_text(encoding="utf-8")
+
+
+def test_a_mint_that_ends_after_stop_is_revoked_and_never_written(box, feed_parts, monkeypatch):
+    clock, revoked, folder, log = feed_parts
+    monkeypatch.setattr(box, "STOP_WAIT_S", 0.05)
+    in_mint, release = threading.Event(), threading.Event()
+    tokens = iter(["ghs_one", "ghs_late"])
+
+    def mint():
+        token = next(tokens)
+        if token == "ghs_late":
+            in_mint.set()
+            release.wait(5)
+        return {"token": token, "expires_at": stamp(clock() + 3600)}
+
+    feed = box.TokenFeed(str(folder), mint, revoked.append, str(log), check_s=0.01, now=clock)
+    feed.start()
+    clock.t += 3600 - 60  # due: the thread starts a mint that hangs
+    assert in_mint.wait(5)
+    feed.stop()  # the join times out while the mint still runs
+    assert revoked == ["ghs_one"] and not (folder / "token").exists()
+    release.set()
+    assert wait_for(lambda: revoked == ["ghs_one", "ghs_late"])
+    feed._thread.join(5)
+    assert not (folder / "token").exists(), "a token minted after the stop is never written"
+    assert "a token minted after the stop: revoked" in log.read_text(encoding="utf-8")
 
 
 def test_app_minter_and_revoker_turn_the_helpers_errors_into_box_errors(box):

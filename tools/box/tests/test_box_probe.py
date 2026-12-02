@@ -394,7 +394,7 @@ def test_renewal_without_a_second_token_says_so_and_calls_nothing(probe, monkeyp
     assert out["renewed"] is False and out["first"] == out["second"] == probe.sha12("ghs_same")
 
 
-def test_app_feed_revokes_the_first_token_at_the_first_renewal_only(probe, box, monkeypatch, tmp_path):
+def test_app_feed_revokes_the_previous_token_at_each_renewal(probe, box, monkeypatch, tmp_path):
     tokens = iter(["ghs_one", "ghs_two", "ghs_three"])
     revoked = []
 
@@ -432,7 +432,45 @@ def test_app_feed_revokes_the_first_token_at_the_first_renewal_only(probe, box, 
         feed.renew()
         assert revoked == ["ghs_one"] and (tmp_path / "github" / "token").read_text(encoding="ascii") == "ghs_two"
         feed.renew()
-        assert revoked == ["ghs_one"]
+        assert revoked == ["ghs_one", "ghs_two"]
     finally:
         feed.stop()
-    assert revoked == ["ghs_one", "ghs_three"] and not (tmp_path / "github" / "token").exists()
+    assert revoked == ["ghs_one", "ghs_two", "ghs_three"] and not (tmp_path / "github" / "token").exists()
+
+
+def test_the_feed_starts_just_before_the_token_run_and_stops_after(probe, box, monkeypatch, tmp_path):
+    """A full run spends minutes on the other runs; the token run must read the feed's first token."""
+    events = []
+
+    class Feed:
+        def stop(self):
+            events.append("stop")
+
+    def fake_feed(box_, scratch):
+        events.append("feed")
+        return {"feed": Feed(), "identity": APP["identity"], "slug": "o/r", "notes": []}
+
+    def fake_run(argv, env=None, timeout=0):
+        events.append("token" if "token" in argv else "facts")
+        return probe.Facts(0, {"uid": 1000, "dockerenv": True, **GOOD_TOKEN_FACTS}, "")
+
+    monkeypatch.setattr(probe, "app_feed", fake_feed)
+    monkeypatch.setattr(probe, "run_container", fake_run)
+    monkeypatch.setattr(probe, "load_box", lambda: box)
+    out = io.StringIO()
+    code = probe.host_main(["--image", "agent-box:abc", "--only", "dockerenv", "--only", "no-owner-token",
+                            "--only", "token-renewal"], out=out)
+    assert events == ["facts", "feed", "token", "stop"], events
+    assert code == 0, out.getvalue()
+
+
+def test_without_the_app_the_token_questions_are_not_run(probe, box, monkeypatch):
+    def no_app(box_, scratch):
+        raise box.BoxError("no App for the box to act as: no key `app`")
+
+    monkeypatch.setattr(probe, "app_feed", no_app)
+    monkeypatch.setattr(probe, "run_container", lambda *a, **k: pytest.fail("no container without the App"))
+    monkeypatch.setattr(probe, "load_box", lambda: box)
+    out = io.StringIO()
+    assert probe.host_main(["--image", "agent-box:abc", "--only", "bot-commit"], out=out) == 0
+    assert "not_run" in out.getvalue() and "no key `app`" in out.getvalue()

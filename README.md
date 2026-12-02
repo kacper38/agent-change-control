@@ -30,7 +30,8 @@ It is:
   records into one JSON pack for a release;
 - for this repository only, a box (`bin/box`, a skeleton): a local
   container in which a session builds with permission checks off, behind
-  an egress list, with the hooks of a read-only copy of `main`.
+  an egress list, with the hooks of a read-only copy of `main`; it works on
+  GitHub as the App, with a token the host renews, never with the owner's.
 
 It is not:
 
@@ -669,15 +670,27 @@ or gap, 2 usage):
 - No session starts until the probe's record shows that a hook's `deny`
   holds with permission checks off for the pinned CLI (`run` reads
   `verified.json`).
-- Before the first start the owner stores two tokens (plan section 7):
-  `agent-box-claude` (from `claude setup-token`) and `agent-box-github` (a
-  fine-grained token for this repository: Contents, Pull requests and Issues
-  read and write, 30 days), each with `security add-generic-password -U -a
-  "$USER" -s <name> -w`. `setup-token` prints its token wrapped over two
-  lines and the prompt stops at the first line break, so after copying it
-  run `pbpaste | tr -d ' \n' | pbcopy` to join it, check that
-  `pbpaste | wc -c` says 108 (on 2.1.323), then paste. A missing, expired or revoked token stops the start
-  with its name; nothing falls back to the owner's own login.
+- Before the first start the owner stores one token (plan section 7):
+  `agent-box-claude` (from `claude setup-token`), with `security
+  add-generic-password -U -a "$USER" -s agent-box-claude -w`. `setup-token`
+  prints its token wrapped over two lines and the prompt stops at the first
+  line break, so after copying it run `pbpaste | tr -d ' \n' | pbcopy` to
+  join it, check that `pbpaste | wc -c` says 108 (on 2.1.323), then paste.
+- GitHub is the App's (Phase 2 step 2.1c, item #110). For each box the
+  wrapper mints an installation token with `tools/identity/app_token.py`
+  (the key stays in the host's Keychain entry `agent-app-key`), writes it to
+  `~/.agent-box/boxes/NAME/github/token`, which the box mounts read-only as
+  the folder `/run/agent-box/github`, and replaces it by one rename when
+  less than 15 minutes are left, for as long as the wrapper lives (log:
+  `boxes/NAME/token.log`). At a clean exit it revokes the token and removes
+  the file; after a crash the token ends at its expiry, within the hour.
+  In the box `gh` is a root-owned shim that reads that file at each call;
+  git's credential helper goes through it, the firewall's one request reads
+  the same file, and box commits name the App's bot. The host's `GH_TOKEN`
+  and `GITHUB_TOKEN` never reach a box. A missing Claude token or a failed
+  first mint stops the start with the reason; nothing falls back to the
+  owner's own login. The Keychain entry `agent-box-github` is read by
+  nothing any more.
 - At every start the wrapper sets `core.hooksPath .githooks` in the work
   clone, inside a container, when the clone has `.githooks/commit-msg`, so a
   box commit with a bad message is refused at commit time. The session can

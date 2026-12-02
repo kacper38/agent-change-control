@@ -351,7 +351,9 @@ variables (`KZ_TRACKER_REPO`, `KZ_TRACKER_AREA`, `KZ_TRACKER_ADO_MODE`,
   (`CLAUDE_PROJECT_DIR`), only for that form and a call in the project's own
   clone (a linked worktree counts, a nested clone does not) whose one remote
   is `origin`, with no gh default set elsewhere and no `GH_REPO`; any failure
-  keeps the ask. Not seen: a body in a file or built at run time
+  keeps the ask. So does a head that changes a path `guard-config` guards or
+  deletes a test file, read from its merge base with that ref, or a head the
+  clone does not hold. Not seen: a body in a file or built at run time
   without `/approve` on the line, a script that calls `git config` or
   `security` itself, local refs or files a host session forges, and, for
   every rule but the approval reading, a command word or option the shell

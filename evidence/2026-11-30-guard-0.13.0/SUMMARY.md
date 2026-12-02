@@ -210,6 +210,26 @@ every finding.
 - Main's merge of L (`bbaa90c`) came in by the merge commit `718c6e2`, so every hash above stays valid.
   `done-evidence-final-718c6e2.txt`: the final checks at the merge commit.
 
+## Round 12 (the owner's choice on L's probe (d))
+
+- The review of main's merge, in two slices: `review-15-merge-718c6e2.txt` (the merge, `b3f7ead..718c6e2`, run in a
+  scratch worktree at `718c6e2`; its receipt was not posted, as the pull request's head had moved on) and
+  `review-16-record-dc5e2f7.txt` (the record, `718c6e2..dc5e2f7`), each with its receipt.
+- `review14-probe-2.py` with `review14-probe-2-dc5e2f7.txt`: review 14's forms again, with exit codes, stderr, the
+  guards' sha256 and two controls (the record slice's MAJOR on `review14-probe.py`).
+- `round-12-rows-red-33245a8.txt`: the merge rows of round 12 on the code of `33245a8` (the code at `dc5e2f7`): the
+  16 M8 rows fail, the pins pass.
+- `breaks-r12.py` with `round-12-breaks.txt`: six planted breaks of round 12's change; each turns a row red.
+- `guard-probe-round-12.py` with `guard-probe-round-12-f594b4d.txt`: the host's merge on real history, in a scratch
+  local clone of this repository with `approval: required` committed on its origin/main, through 0.12.3, `33245a8`
+  and `f594b4d`.
+- `probes-compare-round-12.sh` (`probes-compare-round-11.sh` with round 11's probe added) and
+  `probes-f594b4d-vs-33245a8.txt`: every earlier probe at `f594b4d` against its answers at `33245a8`.
+- `tags-0123-f594b4d.txt`: the rows' tags against 0.12.3.
+- The replay at `f594b4d`: `replay-f594b4d-own.txt` and `replay-f594b4d-client.txt` (0.12.3 against the head);
+  `replay-33245a8-f594b4d-own.txt` and `replay-33245a8-f594b4d-client.txt` (round 11's guard against round 12's).
+- `done-evidence-final-f594b4d.txt`: the final checks at the head of round 12's code and rows.
+
 ## Names
 
 Each file here was cut from a file of the orchestrating session (machine paths replaced). The scripts that cut them
@@ -396,3 +416,22 @@ are not kept; this table gives each file's source and the sha256 of the committe
 | `review14-probe.py` | `<scratch>/ev-r11/review14-probe.py` | `de549347323ed4a5ff76e27baa4dea2d09ae0b6771c34748efddc1e4bc6b4724` |
 | `review14-probe-33245a8.txt` | `<scratch>/ev-r11/review14-probe-33245a8.txt` | `f6854390609521a400625c8a2958ee580bf6088dc99dc3ea593f54f9ba3b5475` |
 | `done-evidence-final-718c6e2.txt` | `<scratch>/merge-l/done-evidence-final-718c6e2.txt` | `da6f4db61686b750189c2d93972bb058e7daade2c5d6d2f6e9734fdf3bb0a97d` |
+| `review-15-merge-718c6e2.txt` | `<scratch>/fr/review-merge-718c6e2.txt` | `db114091cd85bf6b7d6701daeca5979d93ead58f51cd22b7b6102118faeb9e7b` |
+| `review-receipts/718c6e2cc5805ff481e16538f9cfe12df3313bc2.json` | `<main checkout>/.git/worktrees/merge718/fresh-review/718c6e2cc5805ff481e16538f9cfe12df3313bc2.json` | `1dd83ef14fcea2550fd5e29b3b591e45292409a2e6cc3280e7dbf1c46fab44af` |
+| `review-16-record-dc5e2f7.txt` | `<scratch>/fr/review-docs-dc5e2f7.txt` | `3554a661423814dcf080788d716d7460fb6e11b7ba4e60d520a97efeb6d045e3` |
+| `review-receipts/dc5e2f71c3070a602d1bfd70fd17303e6f0d31be.json` | `<main checkout>/.git/worktrees/guard-0130/fresh-review/dc5e2f71c3070a602d1bfd70fd17303e6f0d31be.json` | `977346c235f1de24e704ac47d44ada30e8fd9139281e32578be585f9b2cd482d` |
+| `review14-probe-2.py` | `<scratch>/ev-r11/review14-probe-2.py` | `dcff9d30e320d5275004f65ac5d020ccb8498782ad908af40c0a4c2a464c36e3` |
+| `review14-probe-2-dc5e2f7.txt` | `<scratch>/ev-r11/review14-probe-2-dc5e2f7.txt` | `51a67f89a255400893daf8dc1ef47bc4c82784272815157b8c0846c94c78f2a1` |
+| `round-12-rows-red-33245a8.txt` | `<scratch>/r12/rows-red-33245a8.txt` | `3068872b77b888384f94e560eabbf4cc3ea50e1907bed252302cf8a0cd313b0b` |
+| `breaks-r12.py` | `<scratch>/ev-r12/breaks-r12.py` | `81db17a28ba4da37d54ac7878c392881d2e7ddf6794bbf63116e61209d7f9a5e` |
+| `round-12-breaks.txt` | `<scratch>/ev-r12/round-12-breaks.txt` | `96952a4d348c1829ecda8324c728090b384d2e64ecbfaed81a5989a57648d208` |
+| `guard-probe-round-12.py` | `<scratch>/ev-r12/guard-probe-round-12.py` | `155ffca53f30cfa1427052dcbe13ad7a32fe17d385cdbf9e67b1a3e9c644731f` |
+| `guard-probe-round-12-f594b4d.txt` | `<scratch>/ev-r12/guard-probe-round-12-f594b4d.txt` | `3efb673aad67c2e17a754785029bd7909c15dd0c18ef3bf6cad9e8991cfb4fe7` |
+| `probes-compare-round-12.sh` | `<scratch>/ev-r12/probes-compare-round-12.sh` | `ed4be107c348d2715d0d02623d4280caf3fa31b930f1fc76e359dec0adfe4f8e` |
+| `probes-f594b4d-vs-33245a8.txt` | `<scratch>/ev-r12/probes-f594b4d-vs-33245a8.txt` | `fd4938415d1509c1ad23186d2b070e107f9a516f94421ac5ec998be5256f4e11` |
+| `tags-0123-f594b4d.txt` | `<scratch>/ev-r12/tags-0123-f594b4d.txt` | `8da915e464875da298be5a7450b2879715a550d6afff563b373c16673e0afe75` |
+| `replay-f594b4d-own.txt` | `<scratch>/replay/out-f594b4d/own.log` | `dd3255ba2811c86adb0bd42d05a08fbf7f72a8d131b1a19a33aad0ec88b48ace` |
+| `replay-f594b4d-client.txt` | `<scratch>/replay/out-f594b4d/client.log` | `e735613365d5988547f9ebd4bd07b89b527f5584023a6498d19390e771a21881` |
+| `replay-33245a8-f594b4d-own.txt` | `<scratch>/replay/out-33245a8-f594b4d/own.log` | `99a285e58ad377d7c304bfa61e8bc677ccc313639a60a8226a739eebbffaaaf2` |
+| `replay-33245a8-f594b4d-client.txt` | `<scratch>/replay/out-33245a8-f594b4d/client.log` | `38f54fdeb8a177bd39ca3876f443703c8f356576ddbb1da6ab4ca3eeaa5d9286` |
+| `done-evidence-final-f594b4d.txt` | `<scratch>/ev-r12/done-evidence-final-f594b4d.txt` | `abe0ef4ff3dacc4f7965e0bf45748680dc27e1ff3f7f494243521fa61ac951a2` |

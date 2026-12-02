@@ -776,6 +776,29 @@ M3-kept | host | ref={"approval": "required"} | ask | tracker-guard | GH_REPO=o/
 M3-kept | host | ref={"approval": "required"} | ask | tracker-guard | gh pr merge 76 --merge --match-head-commit {SHA} -R o/other | tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
 M3-kept | host | ref={"approval": "required"} | ask | tracker-guard | gh pr merge 76 --merge --match-head-commit {SHA} --repo=o/other | tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
 M3-kept | host | ref={"approval": "required"} | ask | tracker-guard | GIT_DIR=/tmp/x/.git gh pr merge 76 --merge --match-head-commit {SHA} | tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
+# round 12 (#109), the owner's choice of 2026-12-01 on L's probe (d): on the host the exact-head merge keeps its ask
+# when the head changes a path guard-config guards or deletes a test, measured from the merge base of the head and
+# refs/remotes/origin/main, as the box's merge check measures from its judge; a head the clone does not hold keeps
+# the ask too. `gone=PATH`: a file committed on main that the head deletes
+M8-kept | host | ref={"approval": "required"}; head=.github/workflows/ci.yml | ask | tracker-guard | gh pr merge 76 --merge --match-head-commit {HEAD} | tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
+M8-kept | host | ref={"approval": "required"}; head=.github/workflows/ci.yml | ask | tracker-guard | gh pr merge 76 --squash --match-head-commit {HEAD} | tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
+M8-kept | host | ref={"approval": "required"}; head=tools/guard/guard.py | ask | tracker-guard | gh pr merge 76 --merge --match-head-commit {HEAD} | tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
+M8-kept | host | ref={"approval": "required"}; head=tools/tracker/tracker.py | ask | tracker-guard | gh pr merge 76 --merge --match-head-commit {HEAD} | tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
+M8-kept | host | ref={"approval": "required"}; head=tools/identity/app_token.py | ask | tracker-guard | gh pr merge 76 --merge --match-head-commit {HEAD} | tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
+M8-kept | host | ref={"approval": "required"}; head=.github/rulesets/main.json | ask | tracker-guard | gh pr merge 76 --merge --match-head-commit {HEAD} | tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
+M8-kept | host | ref={"approval": "required"}; head=.claude/settings.json | ask | tracker-guard | gh pr merge 76 --merge --match-head-commit {HEAD} | tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
+M8-kept | host | ref={"approval": "required"}; head=.claude/agents/x.md | ask | tracker-guard | gh pr merge 76 --merge --match-head-commit {HEAD} | tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
+M8-kept | host | ref={"approval": "required"}; head=.github/hooks/x.json | ask | tracker-guard | gh pr merge 76 --merge --match-head-commit {HEAD} | tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
+M8-kept | host | ref={"approval": "required"}; gone=tools/x/tests/test_x.py | ask | tracker-guard | gh pr merge 76 --merge --match-head-commit {HEAD} | tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
+M8-kept | host | ref={"approval": "required"}; gone=src/conftest.py | ask | tracker-guard | gh pr merge 76 --merge --match-head-commit {HEAD} | tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
+M8-kept | host | ref={"approval": "required"}; head=src/x.py | ask | tracker-guard | gh pr merge 76 --merge --match-head-commit {SHA} | tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
+M8-kept | host | ref={"approval": "required"}; head=.github/workflows/ci.yml; cwd=sub/dir | ask | tracker-guard | gh pr merge 76 --merge --match-head-commit {HEAD} | tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
+M8-kept | host | ref={"approval": "required"}; head=.github/workflows/ci.yml; worktree=.wt/x | ask | tracker-guard | gh pr merge 76 --merge --match-head-commit {HEAD} | tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
+M1-new | host | ref={"approval": "required"}; head=src/x.py | logged | tracker-guard | gh pr merge 76 --merge --match-head-commit {HEAD} | -
+M1-new | host | ref={"approval": "required"}; head=docs/tools/box/x.md | logged | tracker-guard | gh pr merge 76 --merge --match-head-commit {HEAD} | -
+M1-new | host | ref={"approval": "required"}; gone=src/x.py | logged | tracker-guard | gh pr merge 76 --merge --match-head-commit {HEAD} | -
+M1-new | host | ref={"approval": "required"}; head=src/x.py; cwd=sub/dir | logged | tracker-guard | gh pr merge 76 --merge --match-head-commit {HEAD} | -
+M2-kept | host | head=src/x.py | ask | tracker-guard | gh pr merge 76 --merge --match-head-commit {HEAD} | tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
 """  # noqa: E501
 
 SHELL = _rows(ROWS, 5)
@@ -852,8 +875,13 @@ def _merge_setup(work, setup: str) -> tuple:
             items["head"] = item[len("head="):]
         else:
             key, _, value = item.partition("=")
-            items[key] = value if key in ("receipt", "cwd", "worktree", "remote", "resolved", "ghrepo") \
+            items[key] = value if key in ("receipt", "cwd", "worktree", "remote", "resolved", "ghrepo", "gone") \
                 or value == "none" else json.loads(value)
+    if "gone" in items:  # round 12: a file on main (below the ref's commit) that the head deletes
+        (work / items["gone"]).parent.mkdir(parents=True, exist_ok=True)
+        (work / items["gone"]).write_text("x\n")
+        BP._git(work, "add", items["gone"])
+        BP._git(work, "commit", "-q", "-m", "on main")
     if "noref" not in items:
         text = items.get("raw", json.dumps(dict(G.WORK_POLICY, **items.get("ref", {}))))
         BP._git(work, "update-ref", "refs/remotes/origin/main", _commit(work, text))
@@ -867,6 +895,10 @@ def _merge_setup(work, setup: str) -> tuple:
         (work / items["head"]).parent.mkdir(parents=True, exist_ok=True)
         (work / items["head"]).write_text("x\n")
         BP._git(work, "add", items["head"])
+        BP._git(work, "commit", "-q", "-m", "head")
+        head = BP._git(work, "rev-parse", "HEAD")
+    if "gone" in items:
+        BP._git(work, "rm", "-q", items["gone"])
         BP._git(work, "commit", "-q", "-m", "head")
         head = BP._git(work, "rev-parse", "HEAD")
     if "receipt" in items:
@@ -902,7 +934,7 @@ def _merge(guard, monkeypatch, judge, work, prof: str, setup: str, command: str)
     if head is None:
         BP._no_path_check(guard, monkeypatch)
     G._profile(guard, monkeypatch, judge, prof)
-    if head is not None:  # round 4: the merge check measures the head against its parent, the box's judge
+    if head is not None and prof == "box":  # round 4: the box's check measures the head from its judge, the parent
         facts = copy.deepcopy(BP.VALID)
         facts["marker"]["judge"] = BP._git(work, "rev-parse", "HEAD~1")
         monkeypatch.setattr(guard, "box_facts", lambda: copy.deepcopy(facts))

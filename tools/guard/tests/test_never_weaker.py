@@ -374,9 +374,6 @@ def test_every_090_verdict_holds_or_gets_stricter(guard):
     assert unlisted == [] and wrong == [] and missing == [], "\n".join(unlisted + wrong + missing)
 
 
-MERGE_HEAD = "0123456789abcdef0123456789abcdef01234567"
-
-
 def _merge_in_a_clone(guard, monkeypatch, repo: pathlib.Path, policy: dict) -> tuple:
     """(the answer, the decision log rows) of the host's exact-head merge in a clone whose origin/main holds policy."""
     git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c",
@@ -388,8 +385,10 @@ def _merge_in_a_clone(guard, monkeypatch, repo: pathlib.Path, policy: dict) -> t
     subprocess.run([*git, "commit", "-q", "-m", "policy"], check=True)
     subprocess.run([*git, "update-ref", "refs/remotes/origin/main", "HEAD"], check=True)
     subprocess.run([*git, "remote", "add", "origin", "https://github.com/o/r.git"], check=True)  # #109 round 6
+    # #109 round 12: a head the clone holds (the merge keeps its ask for one it does not hold)
+    head = subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
     raw = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": str(repo),
-           "tool_input": {"command": "gh pr merge 76 --merge --match-head-commit " + MERGE_HEAD}}
+           "tool_input": {"command": "gh pr merge 76 --merge --match-head-commit " + head}}
     log = pathlib.Path(os.environ["KZ_TELEMETRY_DIR"]) / "decisions.jsonl"
     before = len(log.read_text().splitlines()) if log.exists() else 0
     seen: list = []

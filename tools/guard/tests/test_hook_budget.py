@@ -314,6 +314,9 @@ def test_only_the_exact_head_merge_reads_the_ref(guard, monkeypatch, tmp_path, c
                  ["update-ref", "refs/remotes/origin/main", "HEAD"],
                  ["remote", "add", "origin", "https://github.com/o/r.git"]):  # #109 round 6: the one remote
         subprocess.run([*git, *args], check=True)
+    # #109 round 12: a head the clone holds (the merge keeps its ask for one it does not hold)
+    head = subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+    command = command.replace(MERGE_HEAD, head)
     calls = []
     real = subprocess.run
 

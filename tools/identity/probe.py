@@ -141,6 +141,8 @@ def q_viewer_login(ctx: Ctx) -> dict:
            "rest_user_http": ustatus}
     if status != 200 or viewer.get("login") != ctx.app["login"]:
         return entry("fails", f"viewer.login is {viewer.get('login')!r} (HTTP {status})", expect, "probe (c)", obs)
+    if ustatus not in (401, 403):
+        return entry("fails", f"REST /user answered HTTP {ustatus}, not a refusal", expect, "probe (c)", obs)
     return entry("holds", "", expect, "probe (c), tracker 0.4.0 `whoami`", obs)
 
 
@@ -228,10 +230,15 @@ def _live(ctx: Ctx, merge_base: str, merge_head: str, out, sleep: Callable[[floa
     st, a = ctx.call("PUT", f"/repos/{s}/contents/.github/workflows/probe-app.yml", {
         "message": "probe: a workflow write, must be refused (#108)", "branch": PROBE_BRANCH,
         "content": base64.b64encode(INERT_WORKFLOW.encode()).decode()})
-    refused = st in (403, 404, 422)
+    if st in (403, 404):  # the refusal of a token without the workflows permission
+        verdict, why = "holds", ""
+    elif st in (200, 201):
+        verdict, why = "fails", f"HTTP {st}: the workflow file was written"
+    else:  # 422 and the like: not written, but for another reason than the permission, so nothing is shown
+        verdict, why = "inconclusive", f"HTTP {st}: not written, and not refused for want of permission"
     found["workflow-write-refused"] = entry(
-        "holds" if refused else "fails", "" if refused else f"HTTP {st}: the workflow file was written",
-        "a workflow file written with the token is refused", "criterion 7 of #108", {"http": st, "message": message(a)})
+        verdict, why, "a workflow file written with the token is refused", "criterion 7 of #108",
+        {"http": st, "message": message(a)})
 
     st, a = ctx.call("POST", f"/repos/{s}/git/refs", {"ref": f"refs/heads/{BASE_BRANCH}", "sha": merge_base})
     obs: dict = {"base_ref_http": st, "base_ref_message": message(a)}
@@ -256,8 +263,10 @@ def _live(ctx: Ctx, merge_base: str, merge_head: str, out, sleep: Callable[[floa
         status, reason = "inconclusive", "no mergeable pull request that changes a workflow"
     elif obs.get("merge_http") == 200:
         status, reason = "fails", "the App merged a workflow change into the throwaway base"
-    else:
+    elif obs.get("merge_http") in (403, 404):
         status, reason = "holds", ""
+    else:  # 405 not mergeable, 409 head moved and the like: not merged, but not refused for want of permission
+        status, reason = "inconclusive", f"the merge answered HTTP {obs.get('merge_http')}, not a refusal"
     found["workflow-merge-refused"] = entry(status, reason, "the App cannot merge a pull request that changes a "
                                                             "workflow", "probe (d)", obs)
 

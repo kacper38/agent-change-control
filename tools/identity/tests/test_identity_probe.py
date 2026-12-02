@@ -67,6 +67,8 @@ def test_every_read_holds_on_the_expected_answers(probe):
     ("token", {}, {"token": "t", "expires_at": "2027-01-15T10:00:00Z", "permissions": PERMS}, "expires in 120.0"),
     ("viewer-login", {("POST", "/graphql"): (200, {"data": {"viewer": {"login": "agent-control-kacper"}}})}, None,
      "viewer.login is 'agent-control-kacper'"),
+    ("viewer-login", {("GET", "/user"): (200, {"login": APP["login"]})}, None, "REST /user answered HTTP 200"),
+    ("viewer-login", {("GET", "/user"): (502, {})}, None, "REST /user answered HTTP 502"),
     ("owner-done-reads", {("GET", f"/repos/{SLUG}/pulls/127/reviews"): (403, {})}, None, "refused: reviews"),
 ])
 def test_a_read_fails_on_a_wrong_answer(probe, name, over, minted, fragment):
@@ -162,7 +164,11 @@ def test_live_holds_when_github_refuses_what_it_must(probe):
 @pytest.mark.parametrize("kw,name,status,fragment", [
     ({"status_http": 201}, "status-post-refused", "fails", "the status was posted"),
     ({"workflow_http": 201}, "workflow-write-refused", "fails", "the workflow file was written"),
+    ({"workflow_http": 200}, "workflow-write-refused", "fails", "HTTP 200: the workflow file was written"),
+    ({"workflow_http": 422}, "workflow-write-refused", "inconclusive", "HTTP 422: not written, and not refused"),
     ({"merge_http": 200}, "workflow-merge-refused", "fails", "merged a workflow change"),
+    ({"merge_http": 405}, "workflow-merge-refused", "inconclusive", "the merge answered HTTP 405, not a refusal"),
+    ({"merge_http": 409}, "workflow-merge-refused", "inconclusive", "the merge answered HTTP 409, not a refusal"),
     ({"base_ref_http": 422}, "workflow-merge-refused", "inconclusive", "no mergeable pull request"),
     ({"ci": False}, "app-pull-request-starts-ci", "fails", "no `ci` run"),
     ({"ci": False}, "unattributed-parameter", "inconclusive", "no green `ci`"),
@@ -172,6 +178,12 @@ def test_live_holds_when_github_refuses_what_it_must(probe):
 def test_live_names_each_departure(probe, kw, name, status, fragment):
     got = run_live(probe, FakeGitHub(**kw))
     assert got[name]["status"] == status and fragment in got[name]["reason"], got[name]
+
+
+@pytest.mark.parametrize("http", [403, 404])
+def test_a_refusal_for_want_of_permission_holds(probe, http):
+    got = run_live(probe, FakeGitHub(workflow_http=http, merge_http=http))
+    assert got["workflow-write-refused"]["status"] == got["workflow-merge-refused"]["status"] == "holds"
 
 
 class BrokenAnswer(FakeGitHub):

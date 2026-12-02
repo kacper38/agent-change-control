@@ -141,7 +141,7 @@ def test_firewall_main_fails_closed_on_an_unresolvable_name(firewall, tmp_path, 
     assert ran == []  # no rule is set from a partial list
 
 
-# --- firewall: the box's GitHub token on the fetch of GitHub's ranges (#83) ---
+# --- firewall: the box's GitHub token on the fetch of GitHub's ranges (#83; from the token file since #110) ---
 
 TOKEN = "tok_" + "a1b2" * 10  # the form of a plain token, not a real token's prefix
 RESET = 1795289760  # 2026-11-21T19:36:00Z
@@ -160,10 +160,11 @@ def start(firewall, tmp_path, monkeypatch, opener, token=None):
     allow.write_text("api.anthropic.com\n", encoding="utf-8")
     resolv = tmp_path / "resolv.conf"
     resolv.write_text("nameserver 10.0.0.2\n", encoding="utf-8")
-    if token is None:
-        monkeypatch.delenv("GH_TOKEN", raising=False)
-    else:
-        monkeypatch.setenv("GH_TOKEN", token)
+    token_file = tmp_path / "token"
+    if token is not None:
+        token_file.write_bytes(token.encode())
+    monkeypatch.setattr(firewall, "TOKEN_FILE", str(token_file))
+    monkeypatch.setenv("GH_TOKEN", "ghs_from_the_environment")  # never read: the file is the one source
     monkeypatch.setattr(firewall, "resolve", lambda host: {"1.2.3.4"})
     monkeypatch.setattr(firewall, "has_ipv6", lambda: False)
     monkeypatch.setattr(firewall, "reachable", lambda host, port, timeout=5.0: host != firewall.OFF_LIST_PROBE[0])
@@ -254,7 +255,16 @@ def test_a_token_that_is_not_plain_stops_the_start_without_its_text(firewall, tm
     code, ran = start(firewall, tmp_path, monkeypatch, meta_opener(sent), token)
     err = capsys.readouterr().err
     assert code == 1 and sent == [] and ran == []
-    assert "GH_TOKEN" in err and "secret_part" not in err
+    assert "holds no plain token" in err and "secret_part" not in err
+
+
+def test_read_token_reads_the_file_exactly_and_nothing_without_it(firewall, tmp_path):
+    path = tmp_path / "token"
+    assert firewall.read_token(str(path)) == ""
+    path.write_bytes(b"ghs_abc")
+    assert firewall.read_token(str(path)) == "ghs_abc"
+    path.write_bytes(b"ghs_abc\n")
+    assert firewall.read_token(str(path)) == "ghs_abc\n"  # kept as it is, so meta_request refuses it
 
 
 @pytest.mark.parametrize("code", [403, 429])

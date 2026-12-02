@@ -10,11 +10,12 @@ licence terms into this repository, which were not checked. Rules, in order: loo
 already open; port 53 to the nameservers of /etc/resolv.conf only (a named skeleton gap: names resolve freely,
 so a lookup can still carry data out through that resolver); TCP 443 to the allowed set; everything
 else is rejected, so a refused call fails at once instead of hanging. IPv6 is closed entirely when the kernel
-has it. GitHub's ranges are read from its API before the rules go in; when GH_TOKEN is set (bin/box sets it from
-the Keychain entry agent-box-github), that one request carries it, so box starts do not share the unauthenticated
-limit of 60 calls an hour; the doctor starts without it. After the rules are in, the script checks itself: a host
-off the list must be unreachable and the first host on the list reachable; any failure exits non-zero, and the
-entrypoint then starts no session.
+has it. GitHub's ranges are read from its API before the rules go in; when the box's token file holds a token (the
+App's installation token, which bin/box writes on the host and the box mounts read-only, Phase 2 step 2.1c, item
+#110), that one request carries it, so box starts do not share the unauthenticated limit of 60 calls an hour; the
+doctor starts without it. The environment's GH_TOKEN is not read. After the rules are in, the script checks
+itself: a host off the list must be unreachable and the first host on the list reachable; any failure exits
+non-zero, and the entrypoint then starts no session.
 
 Standard library only. Exit codes: 0 rules set and checked, 1 a rule or the self-check failed, 2 usage error.
 """
@@ -36,7 +37,7 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 SET = "box-allow"
 GITHUB_META = "https://api.github.com/meta"
 GITHUB_META_KEYS = ("web", "api", "git")
-GITHUB_TOKEN_ENV = "GH_TOKEN"  # set by bin/box from the Keychain entry agent-box-github; absent for the doctor
+TOKEN_FILE = "/run/agent-box/github/token"  # bin/box keeps the App's token here; absent for the doctor
 PLAIN_TOKEN = re.compile(r"[A-Za-z0-9_]{1,255}")
 OFF_LIST_PROBE = ("example.com", 443)  # must fail once the rules are in
 
@@ -67,6 +68,16 @@ def resolve(host: str) -> set:
     return {info[4][0] for info in infos}
 
 
+def read_token(path: str = "") -> str:
+    """The box's GitHub token, as the gh shim reads it; "" when there is no file (the doctor), so the fetch goes
+    without a token."""
+    try:
+        with open(path or TOKEN_FILE, encoding="ascii", errors="replace") as fh:
+            return fh.read()
+    except OSError:
+        return ""
+
+
 def meta_request(token: str) -> urllib.request.Request:
     """The request for GitHub's ranges. Unauthenticated, a box start shares GitHub's limit of 60 calls an hour
     with every other start from the same address; with the box's token it draws on that token's own limit. The
@@ -75,8 +86,8 @@ def meta_request(token: str) -> urllib.request.Request:
     req = urllib.request.Request(GITHUB_META)
     if token:
         if not PLAIN_TOKEN.fullmatch(token):
-            raise ValueError(f"{GITHUB_TOKEN_ENV} is set but is not a plain token (letters, digits, underscores); "
-                             f"its text is not shown")
+            raise ValueError(f"{TOKEN_FILE} holds no plain token (letters, digits, underscores); its text is not "
+                             f"shown")
         req.add_unredirected_header("Authorization", f"Bearer {token}")
     return req
 
@@ -205,7 +216,7 @@ def main(argv: list) -> int:
             if not found:
                 raise RuntimeError(f"{host} does not resolve")
             nets |= {f"{ip}/32" for ip in found}
-        token = os.environ.get(GITHUB_TOKEN_ENV, "")
+        token = read_token()
         try:
             with urllib.request.urlopen(meta_request(token), timeout=15) as resp:  # read before the list is closed
                 nets |= github_ranges(json.load(resp))

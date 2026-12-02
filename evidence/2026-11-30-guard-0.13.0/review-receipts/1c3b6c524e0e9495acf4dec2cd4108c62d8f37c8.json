@@ -1,0 +1,42 @@
+{
+  "base": "caa2e6c",
+  "base_sha": "caa2e6cf834e2b94ad7bb49179ced14dab8b27f9",
+  "base_tree": "bd55aabe8d1ff9e5c8800a61789315359c11e605",
+  "cost_usd": 2.501576,
+  "diff_command": "env -u GIT_CONFIG_PARAMETERS -u GIT_CONFIG_COUNT -u GIT_DIFF_OPTS GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null git diff --full-index --no-ext-diff --no-color --no-textconv --diff-algorithm=myers --src-prefix=a/ --dst-prefix=b/ --unified=3 --find-renames --no-relative --indent-heuristic --inter-hunk-context=0 --submodule=short --ignore-submodules=none -O/dev/null -l1000 caa2e6cf834e2b94ad7bb49179ced14dab8b27f9...1c3b6c524e0e9495acf4dec2cd4108c62d8f37c8",
+  "diff_sha256": "fbec23d54da2d8a548a57330d4c9abc89690c5710629788077cfcde90aa6647f",
+  "duration_ms": 498162,
+  "findings": [
+    {
+      "file": "tools/guard/guard.py",
+      "line": 3835,
+      "severity": "MAJOR",
+      "summary": "The code assumes the shell builds a body only through `_BUILT = \"$`{*?[\"`. Tilde expansion builds text with none of these characters. The host shell is zsh (`Shell: zsh`), where `~NAME` expands to the value of a scalar parameter that starts with `/`. Example: `X=\"/approve <sha>\"; gh pr comment 5 --body ~X`. The reader's word `~X` holds no `_BUILT` character, so line 3875 (`... if any(c in word for c in _BUILT) else word`) takes it as the plain text `~X`. `_approves` is then false and the call is silent, while zsh posts `/approve <sha>`. `/approve` is on the line, so this form is outside the named limits. That contradicts DECISIONS.md:840 (\"The rows deny rather than ask, in every form the line shows\") and the `_expands` docstring (guard.py:3841, \"True when the shell may build text on the line at run time\"). Other zsh default expansions that use none of these characters are the same class: `=cmd`, and a glob qualifier such as `/(e:'reply=(\u2026)':)`. I read this from the code and zsh's tilde rules; I did not run it. Fix: treat a body word that starts with `~` or `=`, or holds an unquoted `(`, as unread when the line names `/approve`, or name the form in Limits (DECISIONS.md:844). Add rows either way."
+    },
+    {
+      "file": "tools/guard/tests/test_guard_0130.py",
+      "line": 568,
+      "severity": "MINOR",
+      "summary": "Every brace row puts the brace inside a word the reader already takes as a body (`--body={,\u2026}`, `--body {\u2026,}`, `-f body={,\u2026}`). The new brace reading sits only in `_word_approves` (guard.py:3875). A brace that builds the option itself, `gh pr comment 5 {-b,\"/approve <sha>\"}`, runs in bash and zsh as `-b '/approve <sha>'`. Its single token `{-b,/approve <sha>}` starts with no `--body`, `-b` or `body=`, and nothing in the diff reads it, so the call is probably silent with `/approve` on the line. I did not run it, and the reader is outside the diff. DECISIONS.md:854 says brace expansion \"denies now\" without this limit. Add a row that pins the answer, and fix the reader or name the form in Limits."
+    },
+    {
+      "file": "tools/guard/tests/test_guard_0130.py",
+      "line": 562,
+      "severity": "MINOR",
+      "summary": "Rows 562 (the comment `# it's`) and 563 (the here-document holding `it's`) are meant to pin that a comment or a here-document keeps the line unread (guard.py:3845 and the `#` branch at 3862). Each row holds one unpaired `'`, so `_expands` already returns True through its open-quote fallback (`return quote != \"\"`, guard.py:3867). Removing either branch would leave both rows green, so the claimed behaviour is untested. Add rows where the comment or here-document holds a quote that a later quote on the line closes, so the pair would otherwise hide `\"$X\"` or a brace. For example, `read X <<< \"/approve <sha>\" # it's` + newline + `gh pr comment 5 --body=\"$X\" # isn't`."
+    }
+  ],
+  "head_tree": "b3f17f88f102a4a25c5f2968ab22a4a8d66ea8dc",
+  "merge_base": "caa2e6cf834e2b94ad7bb49179ced14dab8b27f9",
+  "model_requested": "opus",
+  "models": [
+    "claude-opus-5-5"
+  ],
+  "prompt_file": "tools/review/prompt.md",
+  "prompt_sha256": "f2abbc618a6f9353d2f40264f547395f83f04aa2b0c0ca8e9dd1e6ab0a8d2ad4",
+  "sha": "1c3b6c524e0e9495acf4dec2cd4108c62d8f37c8",
+  "summary": "Round 8 replaces the text match of rounds 6 and 7 (`_quoted_words`/`_single_quoted`/`_EXPANSION_RE`) with a reader that reads the line by its quotes (`_expands`). It also adds brace and glob characters to what keeps a body unread. Every change in the diff only adds tests. No test is removed, skipped or loosened. The rows failed on the code before the fix, and that evidence is in the folder.\n\nCompared with caa2e6c, the new code goes silent only where the `$` or backtick is escaped or single-quoted. That text is literal in bash, so the code reads it correctly. Compared with 0.12.3, nothing is weaker: the replay shows 0 weaker, and 626 kept rows pass on 0.12.3.\n\nWhat is left:\n- `_BUILT` lists only bash's run-time expansion characters. The host shell is zsh, and zsh expands `~NAME` with none of them, so an `/approve` body can still go silent with `/approve` on the line.\n- The new brace reading reaches only a word the reader already took as a body.\n- The here-document and comment rows pass without their branches.\n\nI read all three from the diff and the shells' rules. I did not run them.",
+  "ts": "2026-12-01T10:27:43Z",
+  "verdict": "COMMENT",
+  "verdict_as_answered": "COMMENT"
+}

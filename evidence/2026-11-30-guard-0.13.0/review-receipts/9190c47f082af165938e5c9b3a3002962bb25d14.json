@@ -1,0 +1,54 @@
+{
+  "base": "dc5e2f7",
+  "base_sha": "dc5e2f71c3070a602d1bfd70fd17303e6f0d31be",
+  "base_tree": "b434ea5b01aa1152fcc903e33ab7f8f1a953ee04",
+  "cost_usd": 2.164948,
+  "diff_command": "env -u GIT_CONFIG_PARAMETERS -u GIT_CONFIG_COUNT -u GIT_DIFF_OPTS GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null git diff --full-index --no-ext-diff --no-color --no-textconv --diff-algorithm=myers --src-prefix=a/ --dst-prefix=b/ --unified=3 --find-renames --no-relative --indent-heuristic --inter-hunk-context=0 --submodule=short --ignore-submodules=none -O/dev/null -l1000 dc5e2f71c3070a602d1bfd70fd17303e6f0d31be...9190c47f082af165938e5c9b3a3002962bb25d14",
+  "diff_sha256": "10492e856c168bb912a14f9270002c9e286b76e599f2ed012238f3ca6ff332de",
+  "duration_ms": 222710,
+  "findings": [
+    {
+      "file": "DECISIONS.md",
+      "line": 848,
+      "severity": "MAJOR",
+      "summary": "The new replay sentence reports only 'stronger 68 occurrences in 67 cells' and says the gap from 71 'lies in the 45 days of transcripts, which end a day later'. The per-rule counts in the evidence tell a different story. `replay-f594b4d-own.txt` has `guard-config | silent->ask | 3 | 3` and `secret-shell | silent->deny | 46 | 46`. The run at `33245a8` had about 51 guard-config asks (the tools/box writes, the ruleset write, seven tools/identity writes by L's session) and 2 secret-shell denies. A window that moves by one day cannot drop tools/identity writes made a day or two earlier. 44 new secret-shell denies in the newest transcripts are not named either. Every earlier rerun in this bullet named each new cell. Either the replay now depends on filesystem state that changed (so guard-config is no longer measured on those calls), or recent sessions issue commands 0.13.0 denies at about 44 a day, for example around L's token flow. Identify the 44 secret-shell cells and the vanished guard-config cells, and correct the explanation, before merge."
+    },
+    {
+      "file": "DECISIONS.md",
+      "line": 838,
+      "severity": "MINOR",
+      "summary": "The Cost clause still says 'the merge form adds one local git call', with timings from `0f1eb21`. Round 12 adds a `rev-parse` of origin/main plus the box check's git calls (merge-base, diff) to that form. The decision bullet was edited in this diff, but the call count and timing were not remeasured or updated."
+    },
+    {
+      "file": "DECISIONS.md",
+      "line": 863,
+      "severity": "MINOR",
+      "summary": "'its edits of README.md and docs/SYSTEM.md passed the tests that read them ... 3,696 passed and 8 skipped on 3.13': no output for this run is kept. SUMMARY.md and its Names table list only `done-evidence-final-f594b4d.txt`, which predates the record commit. The run was also on 3.13 only, while every other check line covers 3.13 and 3.9."
+    },
+    {
+      "file": "tools/guard/guard.py",
+      "line": 4262,
+      "severity": "MINOR",
+      "summary": "`guard_config_class(path, root=root or guard_root())`: for the host merge, `root=project` resolves the agent link from the project folder's working tree, meaning whichever branch is checked out there. It does not use the tree of `refs/remotes/origin/main`, which the rest of the check measures from. If the project folder is checked out at a commit whose `.claude/agents` link differs from main's, a head that changes main's agent-definition folder is classed as unguarded and merges silently. The named limit covers only the object store, not this working-tree dependency."
+    },
+    {
+      "file": "evidence/2026-11-30-guard-0.13.0/review14-probe-2.py",
+      "line": 50,
+      "severity": "MINOR",
+      "summary": "`cwd = os.path.join(S, \"probe-repo\")` is used as the hook's cwd and the subprocess cwd, but nothing in the script creates it. The recorded run relied on a folder left by an earlier script, and its state (a git repo or not, which branch) is unrecorded. A rerun in a fresh scratch dir fails with FileNotFoundError, so this evidence cannot be reproduced on its own."
+    }
+  ],
+  "head_tree": "52f2726b2695dc403a521aa15844ae6456f4baf8",
+  "merge_base": "dc5e2f71c3070a602d1bfd70fd17303e6f0d31be",
+  "model_requested": "opus",
+  "models": [
+    "claude-opus-5-5"
+  ],
+  "prompt_file": "tools/review/prompt.md",
+  "prompt_sha256": "927641c67013b74e0524f13b0a61a19b15fdc33c2330d447cedabd67bd66bf6f",
+  "sha": "9190c47f082af165938e5c9b3a3002962bb25d14",
+  "summary": "Round 12 narrows the host's silent exact-head merge. Under `approval: required` the merge now keeps its ask when the head changes a `guard-config` path or deletes a test file (read from its merge base with `refs/remotes/origin/main`), or when the clone does not hold the head. Every new branch keeps the ask on failure, so nothing becomes weaker. The guard.py change in `host_merge_turn` is fail-closed and backed by evidence: the 16 M8 rows fail on `33245a8`, six planted breaks each turn a row red, and the real-history probe agrees. Two tests now merge their clone's own HEAD instead of a placeholder; their assertions are unchanged and the diff says why. No test is removed and no secret is present. One MAJOR: the new replay entry reports only totals, but the rules behind them changed sharply, and the one-day window it gives as the cause cannot explain that. The MINORs cover a stale cost/timing line, an unbacked partial test run, the agent link being read from the project's working tree, and a probe that depends on an uncreated folder.",
+  "ts": "2026-12-02T12:40:33Z",
+  "verdict": "COMMENT",
+  "verdict_as_answered": "COMMENT"
+}

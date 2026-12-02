@@ -1,0 +1,11 @@
+--- guard.py@86be162
++++ guard.py (include-path)
+@@ -2254,7 +2254,7 @@
+                            re.IGNORECASE)
+ # round 4: for one call an include or http's cookie file or client certificate is another source; a section
+ # dropped or renamed is compared by its part before the first dot
+-_CALL_SOURCE_KEY_RE = re.compile(r"^(include\.path|includeif\..+\.path|http\.(.+\.)?(cookiefile|sslcert|sslkey))$",
++_CALL_SOURCE_KEY_RE = re.compile(r"^(includeif\..+\.path|http\.(.+\.)?(cookiefile|sslcert|sslkey))$",
+                                  re.IGNORECASE)
+ _CLONE_SECTIONS = frozenset({"user", "author", "committer", "credential", "include", "includeif", "core", "http"})
+ _SSH_VARS = ("SSH_AUTH_SOCK", "SSH_ASKPASS")  # the ssh agent or askpass of the call: another credential

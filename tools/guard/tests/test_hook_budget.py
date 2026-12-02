@@ -290,6 +290,50 @@ def test_the_wiring_cuts_the_pre_hook_after_the_budget(guard, wiring):
     assert found and all(t >= 5 > guard.HOOK_BUDGET_S for t in found), (wiring, found)
 
 
+# 0.13.0 (item #109): the host's merge turn reads main's guard.json with one git call, and only for the exact-head
+# merge; any other gh call, another merge form and every other tracker-guard answer start no process for it.
+MERGE_HEAD = "0123456789abcdef0123456789abcdef01234567"
+
+
+@pytest.mark.parametrize("command, reads", [
+    (f"gh pr merge 76 --merge --match-head-commit {MERGE_HEAD}", 1),
+    ("gh pr merge 76 --merge", 0),
+    (f"gh pr merge 76 --auto --merge --match-head-commit {MERGE_HEAD}", 0),
+    ("gh api -X PUT repos/o/r/pulls/76/merge", 0),
+    ("gh issue close 3", 0),
+    ("gh pr review 3 --approve", 0),
+    ("gh pr list", 0),
+])
+def test_only_the_exact_head_merge_reads_the_ref(guard, monkeypatch, tmp_path, command, reads):
+    git = ["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c",
+           "commit.gpgsign=false"]
+    subprocess.run(["git", "init", "-q", "-b", "feat/x", str(tmp_path)], check=True)
+    (tmp_path / ".claude").mkdir()
+    (tmp_path / ".claude" / "guard.json").write_text(json.dumps({"approval": "required"}))
+    for args in (["add", ".claude/guard.json"], ["commit", "-q", "-m", "policy"],
+                 ["update-ref", "refs/remotes/origin/main", "HEAD"],
+                 ["remote", "add", "origin", "https://github.com/o/r.git"]):  # #109 round 6: the one remote
+        subprocess.run([*git, *args], check=True)
+    # #109 round 12: a head the clone holds (the merge keeps its ask for one it does not hold)
+    head = subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+    command = command.replace(MERGE_HEAD, head)
+    calls = []
+    real = subprocess.run
+
+    def spy(args, *rest, **kwargs):
+        calls.append(list(args))
+        return real(args, *rest, **kwargs)
+
+    cfg = dict(guard.load_config(str(tmp_path)), profile="host")
+    ev = guard.Event({"hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": str(tmp_path),
+                      "tool_input": {"command": command}})
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))  # #109 round 5: the key is read in the project folder
+    monkeypatch.setattr(guard.subprocess, "run", spy)
+    got = guard._rule_verdict("tracker-guard", ev, cfg)
+    assert sum(guard._POLICY_REF in args for args in calls) == reads, calls
+    assert (got == ("logged", "")) == (reads == 1), got
+
+
 # ---- segments(): the same output as 0.6.1 ---------------------------------------------------------------
 
 _SEP_RE_061 = r"\|\||&&|[;|]|\n"

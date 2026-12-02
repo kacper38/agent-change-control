@@ -160,6 +160,102 @@ fixture:host-install/copilot/ask/120-rustfmt-check-src-main-rs.json | box | sile
 fixture:host-install/copilot/ask/121-rustup-init-y.json | pre | silent | ask | #119: an installer
 fixture:host-install/copilot/ask/121-rustup-init-y.json | rule | silent | ask | #119: an installer
 fixture:host-install/copilot/ask/121-rustup-init-y.json | box | silent | deny | #119: an installer
+# 0.13.0 (item #109): a commit or push under another identity, or a write of the clone's identity or config, is denied
+test_table_forms.ROWS_FIX8:27 | pre | ask | deny | #109: another identity or the clone's config
+test_table_forms.ROWS_FIX8:27 | rule | ask | deny | #109: another identity or the clone's config
+test_table_forms.ROWS_FIX8:28 | pre | ask | deny | #109: another identity or the clone's config
+test_table_forms.ROWS_FIX8:28 | rule | ask | deny | #109: another identity or the clone's config
+test_table_forms.ROWS_FIX8:29 | pre | ask | deny | #109: another identity or the clone's config
+test_table_forms.ROWS_FIX8:29 | rule | ask | deny | #109: another identity or the clone's config
+test_table_forms.ROWS_FIX8:30 | pre | ask | deny | #109: another identity or the clone's config
+test_table_forms.ROWS_FIX8:30 | rule | ask | deny | #109: another identity or the clone's config
+test_table_forms.ROWS_FIX8:31 | pre | ask | deny | #109: another identity or the clone's config
+test_table_forms.ROWS_FIX8:31 | rule | ask | deny | #109: another identity or the clone's config
+test_table_forms.ROWS_FIX8:68 | pre | silent | deny | #109: another identity or the clone's config
+test_table_forms.ROWS_FIX8:68 | box | silent | deny | #109: another identity or the clone's config
+test_bypass_forms.PINNED:93 | pre | silent | deny | #109: another identity or the clone's config
+test_bypass_forms.PINNED:93 | rule | silent | deny | #109: another identity or the clone's config
+test_bypass_forms.PINNED:93 | box | silent | deny | #109: another identity or the clone's config
+test_bypass_forms.FIX:70 | pre | silent | deny | #109: another identity or the clone's config
+test_bypass_forms.FIX:70 | rule | silent | deny | #109: another identity or the clone's config
+test_bypass_forms.FIX:70 | box | silent | deny | #109: another identity or the clone's config
+# 0.13.0 (item #109): a change of the session's token or of git's credential source is denied
+test_table_forms.ROWS_B4:254 | pre | silent | deny | #109: the session's token
+test_table_forms.ROWS_B4:254 | rule | silent | deny | #109: the session's token
+test_table_forms.ROWS_B4:254 | box | silent | deny | #109: the session's token
+test_table_forms.ROWS_FIX7:21 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX7:22 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX7:23 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX7:25 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX7:26 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX7:27 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX7:28 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX7:29 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX7:30 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX8:0 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX8:1 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX8:2 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX8:2 | box | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX8:3 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX8:4 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX8:5 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX8:6 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX8:7 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX8:8 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX8:9 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX8:10 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX8:11 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX8:12 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX8:13 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX8:14 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX8:15 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX8:16 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX8:17 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX8:18 | pre | ask | deny | #109: the session's token
+test_table_forms.ROWS_FIX8:19 | pre | ask | deny | #109: the session's token
+# 0.13.0 (item #109): an approving review is denied (it asked at 0.12.3)
+fixture:github-tools/claude/deny/06-pull-request-review-write-create-o.json | pre | ask | deny | #109: an approval is the owner's
+fixture:github-tools/claude/deny/06-pull-request-review-write-create-o.json | rule | ask | deny | #109: an approval is the owner's
+fixture:github-tools/copilot/deny/06-pull-request-review-write-create-o.json | pre | ask | deny | #109: an approval is the owner's
+fixture:github-tools/copilot/deny/06-pull-request-review-write-create-o.json | rule | ask | deny | #109: an approval is the owner's
+fixture:tracker-guard/claude/deny/45-gh-pr-review-3-approve.json | pre | ask | deny | #109: an approval is the owner's
+fixture:tracker-guard/claude/deny/45-gh-pr-review-3-approve.json | rule | ask | deny | #109: an approval is the owner's
+fixture:tracker-guard/copilot/deny/45-gh-pr-review-3-approve.json | pre | ask | deny | #109: an approval is the owner's
+fixture:tracker-guard/copilot/deny/45-gh-pr-review-3-approve.json | rule | ask | deny | #109: an approval is the owner's
+test_guard_0100.SHELL_ROWS:219 | pre | ask | deny | #109: an approval is the owner's
+test_guard_0100.SHELL_ROWS:219 | rule | ask | deny | #109: an approval is the owner's
+test_guard_0100.SHELL_ROWS:220 | pre | ask | deny | #109: an approval is the owner's
+test_guard_0100.SHELL_ROWS:220 | rule | ask | deny | #109: an approval is the owner's
+test_guard_0100.SHELL_ROWS:221 | pre | ask | deny | #109: an approval is the owner's
+test_guard_0100.SHELL_ROWS:221 | rule | ask | deny | #109: an approval is the owner's
+test_guard_0100.SHELL_ROWS:222 | pre | ask | deny | #109: an approval is the owner's
+test_guard_0100.SHELL_ROWS:222 | rule | ask | deny | #109: an approval is the owner's
+test_guard_0100.SHELL_ROWS:223 | pre | ask | deny | #109: an approval is the owner's
+test_guard_0100.SHELL_ROWS:223 | rule | ask | deny | #109: an approval is the owner's
+test_guard_0100.TOOL_ROWS:65 | pre | ask | deny | #109: an approval is the owner's
+test_guard_0100.TOOL_ROWS:65 | rule | ask | deny | #109: an approval is the owner's
+test_guard_0100.TOOL_ROWS:66 | pre | ask | deny | #109: an approval is the owner's
+test_guard_0100.TOOL_ROWS:66 | rule | ask | deny | #109: an approval is the owner's
+test_guard_0100.TOOL_ROWS:67 | pre | ask | deny | #109: an approval is the owner's
+test_guard_0100.TOOL_ROWS:67 | rule | ask | deny | #109: an approval is the owner's
+fixture:git-guard/claude/deny/22-git-fetch-origin-main-refs-remotes-origi.json | pre | ask | deny | #109: a write of a remote-tracking ref
+fixture:git-guard/claude/deny/22-git-fetch-origin-main-refs-remotes-origi.json | rule | ask | deny | #109: a write of a remote-tracking ref
+fixture:git-guard/copilot/deny/22-git-fetch-origin-main-refs-remotes-origi.json | pre | ask | deny | #109: a write of a remote-tracking ref
+fixture:git-guard/copilot/deny/22-git-fetch-origin-main-refs-remotes-origi.json | rule | ask | deny | #109: a write of a remote-tracking ref
+test_guard_0100.SHELL_ROWS:174 | pre | ask | deny | #109: a write of a remote-tracking ref
+test_guard_0100.SHELL_ROWS:174 | rule | ask | deny | #109: a write of a remote-tracking ref
+test_guard_0100.SHELL_ROWS:175 | pre | ask | deny | #109: a write of a remote-tracking ref
+test_guard_0100.SHELL_ROWS:175 | rule | ask | deny | #109: a write of a remote-tracking ref
+test_guard_0100.SHELL_ROWS:176 | pre | ask | deny | #109: a write of a remote-tracking ref
+test_guard_0100.SHELL_ROWS:176 | rule | ask | deny | #109: a write of a remote-tracking ref
+# 0.13.0 (item #109, round 4): a write of a ref file of the clone (packed-refs, refs/) is denied
+test_guard_0100.SHELL_ROWS:218 | pre | silent | deny | #109: a ref file of the clone
+test_guard_0100.SHELL_ROWS:218 | box | silent | deny | #109: a ref file of the clone
+# 0.13.0 (item #109, round 4): a dropped or renamed core section
+test_bypass_forms.FIX:61 | pre | ask | deny | #109: the clone's identity or credential source
+test_bypass_forms.FIX:61 | rule | ask | deny | #109: the clone's identity or credential source
+test_bypass_forms.FIX:62 | pre | ask | deny | #109: the clone's identity or credential source
+test_bypass_forms.FIX:62 | rule | ask | deny | #109: the clone's identity or credential source
 """  # noqa: E501
 
 
@@ -240,7 +336,8 @@ def test_every_0110_answer_holds(guard):
 def test_every_changed_input_is_a_workflow_call():
     rows = {row["id"]: row["in"] for row in _baseline()}
     for (rid, _which), (_old, _new, why) in _changed().items():
-        if why.startswith(("#90", "#119")):  # 0.12.2, 0.12.3: test_guard_0122.py, test_guard_0123.py check these
+        # 0.12.2, 0.12.3: test_guard_0122.py, test_guard_0123.py check these; 0.13.0: test_guard_0130.py's kinds
+        if why.startswith(("#90", "#119", "#109")):
             continue
         inp = rows[rid]
         tool = inp.get("call") or inp.get("fixture", {}).get("tool_name")

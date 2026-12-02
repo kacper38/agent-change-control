@@ -1,0 +1,8 @@
+no-placeholders: 9 failed, 27 passed, 1738 deselected in 0.69s
+   rows red: A5-kept-505 A5-kept-506 A5-kept-507
+no-plain-body-first: 6 failed, 30 passed, 1738 deselected in 1.19s
+   rows red: A2-new-497 A2-new-498
+no-plain-api-body-first: 3 failed, 33 passed, 1738 deselected in 3.38s
+   rows red: A2-new-499
+no-plain-api-event-first: 3 failed, 33 passed, 1738 deselected in 0.64s
+   rows red: A3-new-500

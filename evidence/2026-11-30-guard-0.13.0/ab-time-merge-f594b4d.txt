@@ -1,0 +1,9 @@
+ merge, docs-only head |   0.12.3: median 52 ms, max 56 ms, 25 runs
+ merge, docs-only head |  round11: median 82 ms, max 86 ms, 25 runs
+ merge, docs-only head |  round12: median 98 ms, max 100 ms, 25 runs
+   merge, guard change |   0.12.3: median 52 ms, max 54 ms, 25 runs
+   merge, guard change |  round11: median 82 ms, max 84 ms, 25 runs
+   merge, guard change |  round12: median 98 ms, max 104 ms, 25 runs
+         plain command |   0.12.3: median 52 ms, max 55 ms, 25 runs
+         plain command |  round11: median 56 ms, max 60 ms, 25 runs
+         plain command |  round12: median 56 ms, max 57 ms, 25 runs

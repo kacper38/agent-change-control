@@ -1,0 +1,117 @@
+'git clone ssh://git@github.com/o/r'
+   0.12.3: silent
+   0.13.0: silent
+'git remote add up ssh://git@github.com/o/r'
+   0.12.3: silent
+   0.13.0: silent
+'git clone git@github.com:o/r'
+   0.12.3: silent
+   0.13.0: silent
+'git push https://x-access-token:abc@github.com/o/r feat/x'
+   0.12.3: silent
+   0.13.0: deny: git-guard: `git push` with a URL with user information gives git another configuration or credential source th
+'git push https://abc@github.com/o/r feat/x'
+   0.12.3: silent
+   0.13.0: deny: git-guard: `git push` with a URL with user information gives git another configuration or credential source th
+'git push origin feat/x'
+   0.12.3: silent
+   0.13.0: silent
+'export SSH_AUTH_SOCK=/tmp/a && git push origin feat/x'
+   0.12.3: silent
+   0.13.0: deny: git-guard: `SSH_AUTH_SOCK` in the environment of `git push` gives git another configuration or credential sour
+'SSH_AUTH_SOCK=/tmp/a git push origin feat/x'
+   0.12.3: silent
+   0.13.0: deny: git-guard: `SSH_AUTH_SOCK` in the environment of `git push` gives git another configuration or credential sour
+'env SSH_ASKPASS=/tmp/x git fetch origin'
+   0.12.3: silent
+   0.13.0: deny: git-guard: `SSH_ASKPASS` in the environment of `git fetch` gives git another configuration or credential sourc
+'git config http.cookieFile /tmp/c'
+   0.12.3: silent
+   0.13.0: deny: git-guard: `git config http.cookieFile` gives git another configuration or credential source than the clone's,
+'git config --global http.sslKey /tmp/k'
+   0.12.3: silent
+   0.13.0: deny: git-guard: `git config http.sslKey` gives git another configuration or credential source than the clone's, so 
+'git -c http.cookieFile=/tmp/c push origin feat/x'
+   0.12.3: silent
+   0.13.0: deny: git-guard: `git -c http.cookieFile` gives git another configuration or credential source than the clone's, so 
+'git checkout -t origin/main'
+   0.12.3: silent
+   0.13.0: silent
+'git branch main origin/main'
+   0.12.3: silent
+   0.13.0: deny: protected-branch: `git branch main origin/main` writes the branch on 'main' (<scratch>
+'git branch -t main origin/main'
+   0.12.3: silent
+   0.13.0: deny: protected-branch: `git branch -t main origin/main` writes the branch on 'main' (<scratch>
+'git branch feat/y main'
+   0.12.3: silent
+   0.13.0: silent
+'git checkout -b feat/y origin/main'
+   0.12.3: silent
+   0.13.0: silent
+'git switch -c feat/y origin/main'
+   0.12.3: silent
+   0.13.0: silent
+'gh pr comment 5 --body "fine"$\'\\n\'"/approve"'
+   0.12.3: silent
+   0.13.0: deny: tracker-guard: `gh pr comment` posts a comment a line of which starts `/approve`; an approval is the owner's, 
+"gh pr comment 5 --body '$(not run) see /approve later'"
+   0.12.3: silent
+   0.13.0: silent
+'gh pr comment 5 --body "cost \\$5, owner to /approve later"'
+   0.12.3: silent
+   0.13.0: silent
+"gh pr comment 5 --body 'Fixed `x`; the owner will /approve later'"
+   0.12.3: silent
+   0.13.0: silent
+"gh pr comment 5 --body $'\\x2fapprove 0123456789abcdef0123456789abcdef01234567'"
+   0.12.3: silent
+   0.13.0: deny: tracker-guard: `gh pr comment` posts a comment, and a body the guard cannot read as plain text names `/approve
+"printf '/approve 0123456789abcdef0123456789abcdef01234567' | gh pr comment 5 -F -"
+   0.12.3: silent
+   0.13.0: deny: tracker-guard: `gh pr comment` takes its body from standard input on a line that names `/approve`; an approval
+"printf 'looks good' | gh pr comment 5 -F -"
+   0.12.3: silent
+   0.13.0: silent
+'echo x >> ~/.gitconfig'
+   0.12.3: silent
+   0.13.0: deny: Secret boundary (AGENTS.md rule 6): ~/.gitconfig is the global git configuration, which holds the identity and
+'tee -a ~/.config/git/config < /tmp/x'
+   0.12.3: silent
+   0.13.0: deny: Secret boundary (AGENTS.md rule 6): ~/.config/git/config is the global git configuration, which holds the iden
+'cp /tmp/p .git/packed-refs'
+   0.12.3: silent
+   0.13.0: deny: Secret boundary (AGENTS.md rule 6): .git/packed-refs is a ref file of the clone (packed-refs or below refs/), 
+'echo abc > .git/refs/remotes/origin/main'
+   0.12.3: silent
+   0.13.0: deny: Secret boundary (AGENTS.md rule 6): .git/refs/remotes/origin/main is a ref file of the clone (packed-refs or b
+'cat .git/packed-refs'
+   0.12.3: silent
+   0.13.0: silent
+'git -c core.pager=cat log'
+   0.12.3: silent
+   0.13.0: silent
+'git fetch origin'
+   0.12.3: silent
+   0.13.0: silent
+'git fetch --all'
+   0.12.3: silent
+   0.13.0: silent
+'git remote update'
+   0.12.3: silent
+   0.13.0: silent
+'git mktag < /tmp/t'
+   0.12.3: silent
+   0.13.0: ask: git-guard: `git mktag`: plumbing that takes the commit's author and committer from its input can write another
+'git hash-object -w -t tag /tmp/t'
+   0.12.3: silent
+   0.13.0: ask: git-guard: `git hash-object -w -t tag`: plumbing that takes the commit's author and committer from its input c
+'git config --rename-section x core'
+   0.12.3: silent
+   0.13.0: deny: git-guard: `git config --rename-section x core` changes the clone's identity, signing or credential helper (an
+'git config --remove-section remote.origin'
+   0.12.3: ask: git-guard: `git config` of a remote's url or fetch refspec changes where the remote-tracking refs the guard re
+   0.13.0: ask: git-guard: `git config` of a remote's url or fetch refspec changes where the remote-tracking refs the guard re
+'git config --rename-section url.a url.b'
+   0.12.3: silent
+   0.13.0: ask: git-guard: `git config` of a remote's url or fetch refspec changes where the remote-tracking refs the guard re

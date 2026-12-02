@@ -379,4 +379,5 @@ def test_every_change_of_0123_is_a_rust_call_and_none_is_left_out():
 
 
 def test_the_version_is_0_12_3(guard):
-    assert guard.VERSION == "0.12.3"
+    """The rows of this module hold from 0.12.3 on; test_guard_0130.py pins the version of today."""
+    assert tuple(int(p) for p in guard.VERSION.split(".")) >= (0, 12, 3)

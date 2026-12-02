@@ -1,0 +1,10 @@
+earlier run: 71 occurrences; later run: 68
+cells only in the earlier run: 48
+  guard-config: 40, a file in the worktree `box`, removed since
+  guard-config: 5, a file in the worktree `host-identity`, removed since
+  guard-config: 3, a relative path, the call's folder removed since
+cells only in the later run: 45
+  secret-shell on feat/host-identity: 3, names `app_token.py token` after the logged 2,000 characters
+  secret-shell on feat/host-identity: 41, names `app_token.py token` in the logged text
+  tracker-guard on feat/host-identity: 1, names `app_token.py token` in the logged text
+transcripts read: 9627a631-7bb2-4976-9b90-02c362d1f44c.jsonl

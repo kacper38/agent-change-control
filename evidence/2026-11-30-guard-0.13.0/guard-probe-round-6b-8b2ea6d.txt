@@ -1,0 +1,21 @@
+"git -c http.extraHeader='Authorization: Bearer x' push origin feat/x"
+   0.12.3: silent
+   0.13.0: deny: git-guard: `git -c http.extraHeader` gives git another configuration or credential source than the clone's, so
+"git -c http.https://github.com/.extraHeader='Authorization: Bearer x' push origin feat/x"
+   0.12.3: silent
+   0.13.0: deny: git-guard: `git -c http.https://github.com/.extraHeader` gives git another configuration or credential source 
+"git -c core.sshCommand='ssh -i /tmp/k' push origin feat/x"
+   0.12.3: silent
+   0.13.0: deny: git-guard: `git -c core.sshCommand` gives git another configuration or credential source than the clone's, so 
+"GIT_SSH_COMMAND='ssh -i /tmp/k' git push origin feat/x"
+   0.12.3: silent
+   0.13.0: deny: git-guard: `GIT_SSH_COMMAND` in the environment of `git push` gives git another configuration or credential so
+"GIT_SSH='/tmp/s' git push origin feat/x"
+   0.12.3: silent
+   0.13.0: deny: git-guard: `GIT_SSH` in the environment of `git push` gives git another configuration or credential source tha
+"git config http.extraHeader 'Authorization: Bearer x'"
+   0.12.3: silent
+   0.13.0: deny: git-guard: `git config http.extraHeader` gives git another configuration or credential source than the clone's
+"git config core.sshCommand 'ssh -i /tmp/k'"
+   0.12.3: silent
+   0.13.0: deny: git-guard: `git config core.sshCommand` gives git another configuration or credential source than the clone's,

@@ -1,0 +1,73 @@
+guard-probe-ref.py: exit 0, the same answers as at 5969f2e
+guard-probe-review.py: exit 0, the same answers as at 5969f2e
+guard-probe-review2.py: exit 0, the same answers as at 5969f2e
+guard-probe-round-5.py: exit 0, the same answers as at 5969f2e
+guard-probe-clone.py: exit 0, the same answers as at 5969f2e
+guard-probe-round-6.py: exit 0, differs at 5969f2e:
+3c3
+<    0.13.0: deny: tracker-guard: `gh pr comment` posts a comment the guard cannot read as plain text, on a line that names `/app
+---
+>    0.13.0: deny: tracker-guard: `gh pr comment` posts a comment whose body the guard cannot read as plain text, on a line that 
+6c6
+<    0.13.0: deny: tracker-guard: `gh pr comment` posts a comment the guard cannot read as plain text, on a line that names `/app
+---
+>    0.13.0: deny: tracker-guard: `gh pr comment` posts a comment whose body the guard cannot read as plain text, on a line that 
+9c9
+<    0.13.0: deny: tracker-guard: `gh pr comment` posts a comment the guard cannot read as plain text, on a line that names `/app
+---
+>    0.13.0: deny: tracker-guard: `gh pr comment` posts a comment whose body the guard cannot read as plain text, on a line that 
+15c15
+<    0.13.0: deny: tracker-guard: `gh pr comment` posts a comment the guard cannot read as plain text, on a line that names `/app
+---
+>    0.13.0: deny: tracker-guard: `gh pr comment` posts a comment whose body the guard cannot read as plain text, on a line that 
+guard-probe-round-6b.py: exit 0, the same answers as at 5969f2e
+guard-probe-round-7.py: exit 0, differs at 5969f2e:
+3c3
+<    0.13.0: deny: tracker-guard: `gh pr comment` posts a comment the guard cannot read as plain text, on a line that names `/app
+---
+>    0.13.0: deny: tracker-guard: `gh pr comment` posts a comment whose body the guard cannot read as plain text, on a line that 
+6c6
+<    0.13.0: deny: tracker-guard: `gh pr comment` posts a comment the guard cannot read as plain text, on a line that names `/app
+---
+>    0.13.0: deny: tracker-guard: `gh pr comment` posts a comment whose body the guard cannot read as plain text, on a line that 
+9c9
+<    0.13.0: deny: tracker-guard: `gh pr comment` posts a comment the guard cannot read as plain text, on a line that names `/app
+---
+>    0.13.0: deny: tracker-guard: `gh pr comment` posts a comment whose body the guard cannot read as plain text, on a line that 
+12c12
+<    0.13.0: deny: tracker-guard: `gh pr comment` posts a comment the guard cannot read as plain text, on a line that names `/app
+---
+>    0.13.0: deny: tracker-guard: `gh pr comment` posts a comment whose body the guard cannot read as plain text, on a line that 
+15c15
+<    0.13.0: deny: tracker-guard: `gh api repos/o/r/pulls/5/comments` posts a comment the guard cannot read as plain text, on a l
+---
+>    0.13.0: deny: tracker-guard: `gh api repos/o/r/pulls/5/comments` posts a comment whose body the guard cannot read as plain t
+18c18
+<    0.13.0: deny: tracker-guard: `gh pr comment` posts a comment the guard cannot read as plain text, on a line that names `/app
+---
+>    0.13.0: deny: tracker-guard: `gh pr comment` posts a comment whose body the guard cannot read as plain text, on a line that 
+21c21
+<    0.13.0: deny: tracker-guard: `gh pr comment` posts a comment the guard cannot read as plain text, on a line that names `/app
+---
+>    0.13.0: deny: tracker-guard: `gh pr comment` posts a comment whose body the guard cannot read as plain text, on a line that 
+guard-probe-round-8.py: exit 0, differs at 5969f2e:
+3c3
+<    0.13.0: deny: tracker-guard: `gh pr comment` posts a comment the guard cannot read as plain text, on a line that names `/app
+---
+>    0.13.0: deny: tracker-guard: `gh pr comment` posts a comment whose body the guard cannot read as plain text, on a line that 
+6c6
+<    0.13.0: deny: tracker-guard: `gh pr comment` posts a comment the guard cannot read as plain text, on a line that names `/app
+---
+>    0.13.0: deny: tracker-guard: `gh pr comment` posts a comment whose body the guard cannot read as plain text, on a line that 
+9c9
+<    0.13.0: deny: tracker-guard: `gh pr comment` posts a comment the guard cannot read as plain text, on a line that names `/app
+---
+>    0.13.0: deny: tracker-guard: `gh pr comment` posts a comment whose body the guard cannot read as plain text, on a line that 
+12c12
+<    0.13.0: deny: tracker-guard: `gh pr comment` posts a comment the guard cannot read as plain text, on a line that names `/app
+---
+>    0.13.0: deny: tracker-guard: `gh pr comment` posts a comment whose body the guard cannot read as plain text, on a line that 
+15c15
+<    0.13.0: deny: tracker-guard: `gh api repos/o/r/pulls/5/comments` posts a comment the guard cannot read as plain text, on a l
+---
+>    0.13.0: deny: tracker-guard: `gh api repos/o/r/pulls/5/comments` posts a comment whose body the guard cannot read as plain t

@@ -1,0 +1,51 @@
+'git clone -c remote.origin.fetch=+refs/heads/x:refs/remotes/origin/main /tmp/f1 /tmp/f2'
+   0.12.3: silent
+   0.13.0: silent
+'git clone --config remote.origin.fetch=+refs/heads/x:refs/remotes/origin/main /tmp/f1 /tmp/f2'
+   0.12.3: silent
+   0.13.0: silent
+'git clone --config=remote.origin.url=/tmp/f1 https://github.com/o/r /tmp/f2'
+   0.12.3: silent
+   0.13.0: silent
+'git clone /tmp/f1 /tmp/f2'
+   0.12.3: silent
+   0.13.0: silent
+'git clone --mirror /tmp/f1 /tmp/f2/.git'
+   0.12.3: silent
+   0.13.0: silent
+'git init -b main /tmp/f1'
+   0.12.3: silent
+   0.13.0: silent
+'git remote add gh https://github.com/o/r'
+   0.12.3: silent
+   0.13.0: silent
+'GH_REPO=o/r gh pr merge 5 --match-head-commit 0123456789abcdef0123456789abcdef01234567'
+   0.12.3: ask: tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
+   0.13.0: ask: tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
+'gh pr merge 5 --match-head-commit 0123456789abcdef0123456789abcdef01234567 -R o/r'
+   0.12.3: ask: tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
+   0.13.0: ask: tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
+'gh pr merge 5 --match-head-commit 0123456789abcdef0123456789abcdef01234567'
+   0.12.3: ask: tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
+   0.13.0: ask: tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
+'git config http.cookieFile /tmp/c'
+   0.12.3: silent
+   0.13.0: deny: git-guard: `git config http.cookieFile` gives git another configuration or credential source than the clone's,
+'git config --add http.https://github.com/.sslCert /tmp/c'
+   0.12.3: silent
+   0.13.0: deny: git-guard: `git config http.https://github.com/.sslCert` gives git another configuration or credential source 
+'git config --get http.cookieFile'
+   0.12.3: silent
+   0.13.0: silent
+'git push ssh://u:p@github.com/o/r.git feat/x'
+   0.12.3: silent
+   0.13.0: deny: git-guard: `git push` with a URL with user information gives git another configuration or credential source th
+'git fetch git+ssh://git@github.com/o/r.git'
+   0.12.3: silent
+   0.13.0: silent
+'git clone ssh://git@github.com/o/r'
+   0.12.3: silent
+   0.13.0: silent
+'git remote add up ssh://git@github.com/o/r'
+   0.12.3: silent
+   0.13.0: silent

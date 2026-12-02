@@ -1,0 +1,79 @@
+head 0f1eb2168aef5384176dd282a96e2618436c07ba
+
+== 1 ruff
+All checks passed!
+exit 0
+
+== 2 whole suite 3.13
+........................................................................ [ 98%]
+........................................................................ [ 99%]
+.............................................................            [100%]
+11139 passed, 10 skipped in 287.25s (0:04:47)
+exit 0
+
+== 3 guard suite 3.9
+........................................................................ [ 99%]
+........................................................................ [ 99%]
+...                                                                      [100%]
+9723 passed in 284.26s (0:04:44)
+exit 0
+
+== 4 version
+0.13.0
+exit 0
+
+== 5 conformance python
+conformance: 4939 cases, 0 differ (42.8 s; slowest: cli:fan-out-six-agents 0.48s, cli:fan-out-after-starts 0.47s, cli:fan-out-through-pre 0.41s, crash:empty.json 0.19s, cli:post-after-ask 0.18s)
+exit 0
+
+== 6a rust build
+build.sh: cargo build with <home>/.rustup/toolchains/stable-aarch64-apple-darwin/bin (rustc 1.100.0 (0ef1bc386 2026-11-09))
+    Finished `release` profile [optimized] target(s) in 0.04s
+build.sh: tools/rs/bin/guard is up to date
+exit 0
+
+== 6b rust test
+test any_other_call_prints_nothing_on_stdout_and_exits_2 ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.36s
+
+exit 0
+
+== 6c rust cli:version
+conformance: 1 cases, 0 differ (0.0 s; slowest: cli:version 0.01s)
+exit 0
+
+== 7 commit messages
+commit-msg: 12 commit(s) checked, 0 rejected
+exit 0
+
+== 8 tree
+?? result.json
+tools/guard/guard.py
+tools/guard/tests/baseline-0.10.0.jsonl
+tools/guard/tests/baseline-0.11.0.jsonl
+tools/guard/tests/baseline-0.11.0.sha256
+tools/guard/tests/conformance/conformance_runner.py
+tools/guard/tests/conformance/golden/guard-0.13.0.jsonl
+tools/guard/tests/conformance/test_conformance.py
+tools/guard/tests/fixtures/git-guard/claude/deny/22-git-fetch-origin-main-refs-remotes-origi.json
+tools/guard/tests/fixtures/git-guard/copilot/deny/22-git-fetch-origin-main-refs-remotes-origi.json
+tools/guard/tests/fixtures/github-tools/claude/ask/02-fork-repository-o-r.json
+tools/guard/tests/fixtures/github-tools/claude/ask/03-create-or-update-file-o-r.json
+tools/guard/tests/fixtures/github-tools/claude/deny/06-pull-request-review-write-create-o.json
+tools/guard/tests/fixtures/github-tools/copilot/ask/02-fork-repository-o-r.json
+tools/guard/tests/fixtures/github-tools/copilot/ask/03-create-or-update-file-o-r.json
+tools/guard/tests/fixtures/github-tools/copilot/deny/06-pull-request-review-write-create-o.json
+tools/guard/tests/fixtures/tracker-guard/claude/deny/45-gh-pr-review-3-approve.json
+tools/guard/tests/fixtures/tracker-guard/copilot/deny/45-gh-pr-review-3-approve.json
+tools/guard/tests/make_fixtures.py
+tools/guard/tests/test_box_profile.py
+tools/guard/tests/test_bypass_forms.py
+tools/guard/tests/test_guard_0100.py
+tools/guard/tests/test_guard_0120.py
+tools/guard/tests/test_guard_0123.py
+tools/guard/tests/test_heldout_0_10_0.py
+tools/guard/tests/test_hook_budget.py
+tools/guard/tests/test_never_weaker.py
+tools/guard/tests/test_table_forms.py
+tools/rs/guard/src/main.rs

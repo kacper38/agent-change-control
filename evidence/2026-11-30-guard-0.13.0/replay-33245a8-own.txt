@@ -1,0 +1,56 @@
+transcripts: 501 changed in the last 45 days
+tool calls: 19461 | distinct: 19146 | Bash 12883, Write 1699, Edit 3185, Read 1583, Agent 111
+guards: 0.12.3 | 0.13.0 | boundary own | branch as recorded per call (116 calls without one judged as feat/x)
+rules compared: delete-guard, secret-write, secret-read, secret-shell, git-guard, deploy-ask, egress-guard, scratch-md, protected-branch, guard-config, tracker-guard, host-install, cloud-launch, workflow-launch, github-tools
+weaker: 0 occurrences in 0 distinct cells
+stronger: 71 occurrences in 70 distinct cells (1.6 a day over 45 days, of 19461 calls)
+=== stronger per rule: rule | change | occurrences | distinct
+git-guard | silent->deny | 5 | 5
+guard-config | silent->ask | 51 | 51
+protected-branch | silent->deny | 8 | 7
+secret-shell | silent->deny | 2 | 2
+tracker-guard | ask->deny | 1 | 1
+tracker-guard | silent->deny | 4 | 4
+=== stronger, by occurrences: occurrences | rule | change | tool
+2 | protected-branch | silent->deny | Bash
+1 | protected-branch | silent->deny | Bash
+1 | protected-branch | silent->deny | Bash
+1 | protected-branch | silent->deny | Bash
+1 | protected-branch | silent->deny | Bash
+1 | protected-branch | silent->deny | Bash
+1 | protected-branch | silent->deny | Bash
+1 | guard-config | silent->ask | Write
+1 | guard-config | silent->ask | Write
+1 | guard-config | silent->ask | Write
+1 | guard-config | silent->ask | Edit
+1 | guard-config | silent->ask | Write
+1 | guard-config | silent->ask | Write
+1 | guard-config | silent->ask | Write
+1 | guard-config | silent->ask | Edit
+1 | guard-config | silent->ask | Write
+1 | guard-config | silent->ask | Write
+1 | guard-config | silent->ask | Write
+1 | guard-config | silent->ask | Edit
+1 | guard-config | silent->ask | Edit
+1 | guard-config | silent->ask | Edit
+1 | guard-config | silent->ask | Write
+1 | guard-config | silent->ask | Write
+1 | guard-config | silent->ask | Write
+1 | guard-config | silent->ask | Edit
+1 | guard-config | silent->ask | Write
+1 | guard-config | silent->ask | Write
+1 | guard-config | silent->ask | Edit
+1 | guard-config | silent->ask | Edit
+1 | guard-config | silent->ask | Write
+1 | guard-config | silent->ask | Write
+1 | guard-config | silent->ask | Edit
+1 | guard-config | silent->ask | Edit
+1 | guard-config | silent->ask | Edit
+1 | guard-config | silent->ask | Edit
+1 | guard-config | silent->ask | Edit
+1 | guard-config | silent->ask | Edit
+1 | guard-config | silent->ask | Edit
+1 | guard-config | silent->ask | Edit
+1 | guard-config | silent->ask | Edit
+=== weaker, every cell: occurrences | rule | change | tool
+log: 70 changed cells written

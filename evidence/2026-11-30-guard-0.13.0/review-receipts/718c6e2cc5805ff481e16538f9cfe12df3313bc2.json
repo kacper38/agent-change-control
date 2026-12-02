@@ -1,0 +1,72 @@
+{
+  "base": "b3f7ead",
+  "base_sha": "b3f7ead0ca3b020283907a40574d336dee2f4015",
+  "base_tree": "f313b8a308421bcd082f00612e8551c355b1cdef",
+  "cost_usd": 1.4928369999999997,
+  "diff_command": "env -u GIT_CONFIG_PARAMETERS -u GIT_CONFIG_COUNT -u GIT_DIFF_OPTS GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null git diff --full-index --no-ext-diff --no-color --no-textconv --diff-algorithm=myers --src-prefix=a/ --dst-prefix=b/ --unified=3 --find-renames --no-relative --indent-heuristic --inter-hunk-context=0 --submodule=short --ignore-submodules=none -O/dev/null -l1000 b3f7ead0ca3b020283907a40574d336dee2f4015...718c6e2cc5805ff481e16538f9cfe12df3313bc2",
+  "diff_sha256": "61b0c4397d5c0f2ebf9cae4e952e92d9adb891a6e5352af234ca0048c3456873",
+  "duration_ms": 340019,
+  "findings": [
+    {
+      "file": "DECISIONS.md",
+      "line": 870,
+      "severity": "MAJOR",
+      "summary": "Probe (d) shows the App can merge a pull request that changes `.github/workflows/`. The record names the gap: \"once plan 6.8 makes the host's exact-head merge silent, a session could merge his pushed workflow change without asking him\", and proposes that \"the guard keeps asking on a merge of a pull request that changes `.github/workflows/`, or step 2.7 records the gap.\" This merge brings that finding onto the guard 0.13.0 branch, whose block (DECISIONS.md:861) names \"Its one move toward silence, the merge row\", which appears to be that very silence. Neither the diff nor M's record says whether the merge row excludes workflow-changing pull requests or defers the gap to 2.7. Answer this explicitly before #126 merges."
+    },
+    {
+      "file": "tools/identity/app_token.py",
+      "line": 103,
+      "severity": "MINOR",
+      "summary": "`subprocess.run([SECURITY, \"find-generic-password\", ...])` has no timeout, and neither does the `openssl` call at line 128. The env line (line 408) runs `token` before every Bash call, and a failed mint is not cached. So a Keychain unlock or ACL prompt can block every Bash call, and an unreachable API costs up to HTTP_TIMEOUT_S (15 s) per call. Offline work such as pytest is affected too."
+    },
+    {
+      "file": "tools/identity/app_token.py",
+      "line": 349,
+      "severity": "MINOR",
+      "summary": "`setup` checks only `git remote get-url origin`, the fetch URL. A `remote.origin.pushurl` or a `pushInsteadOf` rewrite to ssh passes the check, so pushes go out under the owner's SSH key while commits name the App. That contradicts README's \"every commit and push in this clone is the App's\". `setup_state` does not check the push URL either."
+    },
+    {
+      "file": "tools/identity/probe.py",
+      "line": 343,
+      "severity": "MINOR",
+      "summary": "A `--live` rerun replaces `live` wholesale (`\"live\": {\"date\": today, \"questions\": live_answers} if ns.live else old.get(\"live\")`). That drops the hand-written `live.reads_on_pull_request` list, which is the evidence for criteria 1 and 8. No tool writes that list and no test checks it: `test_the_committed_record_holds_no_token_and_answers_the_reads` checks only `questions`. ALCOA+ angle: hand-entered evidence sits inside a tool-generated record."
+    },
+    {
+      "file": "tools/identity/probe.py",
+      "line": 142,
+      "severity": "MINOR",
+      "summary": "`q_viewer_login`'s expect says \"while REST /user refuses it\", but the verdict tests only `status` and `viewer.login`. `rest_user_http` is recorded and never checked, so \"holds\" would be reported even if /user answered 200."
+    },
+    {
+      "file": "tools/identity/probe.py",
+      "line": 231,
+      "severity": "MINOR",
+      "summary": "`refused = st in (403, 404, 422)` counts a 422, which can be a malformed request, as the App being refused a workflow write. The merge verdict (line 259) likewise marks any non-200 answer as \"holds\", including 405 or 409. A failure unrelated to permissions would then report a control as holding."
+    },
+    {
+      "file": "tools/identity/app_token.py",
+      "line": 32,
+      "severity": "MINOR",
+      "summary": "Stale module docstring: \"It warns when `setup` has not run and when no token can be made now.\" Since the review fix, `session_env` makes no token and cannot warn about one, as its own docstring and the README say."
+    },
+    {
+      "file": "DECISIONS.md",
+      "line": 862,
+      "severity": "MINOR",
+      "summary": "M's block records checks for each code head, including after main's previous merge (\"the same checks over that commit\" for `1a58430`). This merge brings new code and tests into the branch (tools/identity, orchestration probe changes, a SessionStart hook), but no check line exists over `718c6e2`: ruff, pytest on 3.13 and 3.9, conformance and the Rust checks."
+    }
+  ],
+  "head_tree": "58befe6a9f462df55119803ce7748ac7cde9427c",
+  "merge_base": "b3f7ead0ca3b020283907a40574d336dee2f4015",
+  "model_requested": "opus",
+  "models": [
+    "claude-opus-5-5"
+  ],
+  "prompt_file": "tools/review/prompt.md",
+  "prompt_sha256": "c3c697d28d685263adc1d6386aab7444544bac50ba3ce84faf0e3a966033caf5",
+  "sha": "718c6e2cc5805ff481e16538f9cfe12df3313bc2",
+  "summary": "This merge brings main's item #108 (the App's identity: `app_token.py`, the identity probe, the SessionStart hook and the env-file canary) into `feat/guard-0.13.0`. No test is removed or loosened. The one new exclusion, `or run.session_env` in test_probe.py, covers only the new canary, which has a test of its own. No secret or client data is added: the App ID, the bot's user id and the login are public identifiers. One MAJOR finding: the probe (d) gap recorded with #108 meets this branch's own silent-merge row, and this branch's record does not answer it. The rest are MINOR: robustness of the per-Bash-call token path, gaps in `setup`'s push-path check, hand-written evidence that a rerun would drop, two lenient probe verdicts, a stale docstring, and no check record for the merge head.",
+  "ts": "2026-12-01T15:24:06Z",
+  "verdict": "COMMENT",
+  "verdict_as_answered": "COMMENT"
+}

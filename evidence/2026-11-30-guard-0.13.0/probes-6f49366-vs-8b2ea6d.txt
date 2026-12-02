@@ -1,0 +1,7 @@
+guard-probe-ref.py: exit 0, the same answers as guard-probe-ref-8b2ea6d.txt (scratch paths aside)
+guard-probe-review.py: exit 0, the same answers as guard-probe-review-8b2ea6d.txt (scratch paths aside)
+guard-probe-review2.py: exit 0, the same answers as guard-probe-review2-8b2ea6d.txt (scratch paths aside)
+guard-probe-round-5.py: exit 0, the same answers as guard-probe-round-5-8b2ea6d.txt (scratch paths aside)
+guard-probe-clone.py: exit 0, the same answers as guard-probe-clone-8b2ea6d.txt (scratch paths aside)
+guard-probe-round-6.py: exit 0, the same answers as guard-probe-round-6-8b2ea6d.txt (scratch paths aside)
+guard-probe-round-6b.py: exit 0, the same answers as guard-probe-round-6b-8b2ea6d.txt (scratch paths aside)

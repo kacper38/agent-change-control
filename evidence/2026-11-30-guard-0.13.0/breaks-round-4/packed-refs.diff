@@ -1,0 +1,11 @@
+--- guard.py@86be162
++++ guard.py (packed-refs)
+@@ -1082,7 +1082,7 @@
+         return CLONE_CONFIG_MSG
+     parts = (full or "").replace("\\", "/").lower().split("/")
+     refs = parts[len(parts) - parts[::-1].index(".git") :] if ".git" in parts[:-1] else []
+-    return CLONE_REF_MSG if refs == ["packed-refs"] or (refs[:1] == ["refs"] and len(refs) > 1) else None
++    return CLONE_REF_MSG if (refs[:1] == ["refs"] and len(refs) > 1) else None
+ 
+ 
+ def clone_config_file(path: Optional[str]) -> bool:

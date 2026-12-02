@@ -1,0 +1,8 @@
+placeholders-everywhere: 18 failed, 42 passed, 1738 deselected in 18.86s
+   rows red: A1-new-513 A2-new-508 A2-new-509 A2-new-510 A2-new-511 A3-new-512
+no-path-passed: 15 failed, 45 passed, 1738 deselected in 3.90s
+   rows red: A5-kept-505 A5-kept-506 A5-kept-507 A5-kept-514 A5-kept-515
+no-line-replace: 3 failed, 57 passed, 1738 deselected in 15.96s
+   rows red: A5-kept-506
+no-word-replace: 3 failed, 57 passed, 1738 deselected in 1.00s
+   rows red: A5-kept-515

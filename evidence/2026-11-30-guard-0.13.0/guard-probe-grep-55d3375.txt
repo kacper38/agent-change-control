@@ -1,0 +1,12 @@
+'grep -n "x\\|git config user.name x; test -f .env" f.py | cut -c1-200'
+   0.12.3: silent
+   0.13.0: deny: git-guard: `git config user.name` changes the clone's identity, signing or credential helper (an include can c
+'grep -n "x\\|>> .git/config; git" f.py'
+   0.12.3: silent
+   0.13.0: deny: Secret boundary (AGENTS.md rule 6): .git/config is the clone's git configuration, which holds its identity and
+'grep -n "echo x >> .env; git" f.py'
+   0.12.3: deny: Secret boundary (AGENTS.md rule 6): .env is a secret-bearing file; it is never written by the agent. Keep valu
+   0.13.0: deny: Secret boundary (AGENTS.md rule 6): .env is a secret-bearing file; it is never written by the agent. Keep valu
+'grep -n "x\\|git commit --no-verify; y" f.py'
+   0.12.3: deny: git-guard: `git commit --no-verify` skips the commit gate. Work on a branch and open a PR; force pushes and ho
+   0.13.0: deny: git-guard: `git commit --no-verify` skips the commit gate. Work on a branch and open a PR; force pushes and ho

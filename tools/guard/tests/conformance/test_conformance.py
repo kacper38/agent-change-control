@@ -21,7 +21,7 @@ import conformance_runner as cr  # noqa: E402
 
 GUARD = [sys.executable, str(HERE.parent.parent / "guard.py")]
 JOBS = cr.DEFAULT_JOBS
-FLOORS = {"fixture": 1607, "shape": 28, "crash": 3, "table": 3234, "cli": 22, "knob": 45}  # the counts of 0.12.3
+FLOORS = {"fixture": 1607, "shape": 28, "crash": 3, "table": 3234, "cli": 22, "knob": 45}  # the counts of 0.13.0
 RECORD = 'python3 tools/guard/tests/conformance/conformance_runner.py record --guard "python3 tools/guard/guard.py"'
 # the verdict words each table module's own reader takes, with the text of that module that says so
 WORDS = {
@@ -29,12 +29,16 @@ WORDS = {
     "test_bypass_forms": ({"silent", "ask", "deny"}, 'or ("silent",))[0] == expected'),
     "test_deploy_ask": ({"ask", "none"}, "Format: <rule> <ask|none> <command>"),
 }
-WORD_FLOORS = {"ask": 1743, "deny": 585}  # the table rows that expect each word at 0.12.3
+# the table rows that expect each word at 0.13.0. Five ask rows of test_table_forms.py became deny there (#109,
+# a write of the clone's .git/config), so ask fell from 1743 by those five and deny rose from 585 by eight; ask
+# and deny together rose from 2328 to 2331. Round 4: the two A15 ask rows of test_bypass_forms.py became deny (#109,
+# a dropped or renamed core section), so ask is 1736 and deny 595; together they stay 2331.
+WORD_FLOORS = {"ask": 1736, "deny": 595}
 
 # Faithfulness (scope item 5). A fixture's answer has its folder's verdict (allow = silent); a table row's `hook pre`
 # answer is at least as strict as the row's own word. Every difference: id | source's word | answer | reason. An
 # unlisted difference fails, and so does a listed one that no longer happens (the pattern of CHANGES in
-# test_never_weaker.py). At 0.12.3 there is none: the table is empty.
+# test_never_weaker.py). At 0.13.0 there is none: the table is empty.
 DIFFERENCES = r"""
 """
 
@@ -131,7 +135,7 @@ def test_the_table_rows_are_the_rows_test_never_weaker_reads():
     """The same ids in the same order, and per row the same tool and input, branch and boundary. The rule column is
     not compared: a table case runs `hook pre`, which judges by every rule, and does not use it. test_never_weaker.py
     throws the verdict word away, so there is no second reader of it: each row's word must be one its own module
-    uses (WORDS), and the rows that expect ask and deny may not fall below their counts at 0.12.3."""
+    uses (WORDS), and the rows that expect ask and deny may not fall below their counts at 0.13.0."""
     spec = importlib.util.spec_from_file_location("_conformance_never_weaker", HERE.parent / "test_never_weaker.py")
     nw = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(nw)

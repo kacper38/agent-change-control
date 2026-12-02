@@ -43,7 +43,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import conformance_cases as cases_mod  # noqa: E402 (the folder is no package)
 
 HERE = pathlib.Path(__file__).resolve().parent
-GOLDEN = HERE / "golden" / "guard-0.12.3.jsonl"
+GOLDEN = HERE / "golden" / "guard-0.13.0.jsonl"
 DEFAULT_JOBS = min(os.cpu_count() or 1, 8)
 CALL_TIMEOUT_S = 30  # the guard answers within its 3.5 s hook budget; a hung program is a difference, not a hang
 LLAMA_PORT = 8012  # guard.py rule_fan_out adds a note to its ask when 127.0.0.1:8012 accepts a connection

@@ -1,0 +1,11 @@
+--- guard.py@86be162
++++ guard.py (checkout-b-main)
+@@ -3339,7 +3339,7 @@
+         elif not shorts - set("tq") and all(n in ("track", "no-track", "quiet", "create-reflog") for n in longs):
+             names = operands[:1]  # round 4: `git branch <name> [<start>]` creates the branch
+     elif sub in ("checkout", "switch") or (sub == "worktree" and rest[:1] == ["add"]):
+-        letters, flags = ("cC", ("--create", "--force-create")) if sub == "switch" else ("bB", ())
++        letters, flags = ("cC", ("--create", "--force-create")) if sub == "switch" else ("B", ())
+         for k, t in enumerate(rest):
+             if t in flags:
+                 names += rest[k + 1 : k + 2]

@@ -1,0 +1,62 @@
+{
+  "schema": "worker-result/1",
+  "branch": "feat/guard-0.13.0",
+  "head": "55d3375f538710090288a3740bccedbad0c50eb3",
+  "checks": [
+    {
+      "command": "ruff check <worktree>/tools",
+      "exit_code": 0
+    },
+    {
+      "command": "uv run --offline --no-project --with pytest --python 3.13 python -m pytest tools -o addopts= --rootdir <worktree>",
+      "exit_code": 0
+    },
+    {
+      "command": "uv run --offline --no-project --with pytest --python 3.9 python -m pytest tools/guard/tests -o addopts= --rootdir <worktree>",
+      "exit_code": 0
+    },
+    {
+      "command": "python3 <worktree>/tools/guard/guard.py version",
+      "exit_code": 0
+    },
+    {
+      "command": "python3 <worktree>/tools/guard/tests/conformance/conformance_runner.py run --guard \"python3 <worktree>/tools/guard/guard.py\"",
+      "exit_code": 0
+    },
+    {
+      "command": "sh <worktree>/tools/rs/build.sh build",
+      "exit_code": 0
+    },
+    {
+      "command": "sh <worktree>/tools/rs/build.sh test",
+      "exit_code": 0
+    },
+    {
+      "command": "python3 <worktree>/tools/guard/tests/conformance/conformance_runner.py run --guard \"<worktree>/tools/rs/bin/guard\" --only cli:version",
+      "exit_code": 0
+    },
+    {
+      "command": "python3 <worktree>/tools/commit_msg.py --range f214685..HEAD",
+      "exit_code": 0
+    },
+    {
+      "command": "git -C <worktree> status --porcelain",
+      "exit_code": 0
+    },
+    {
+      "command": "git -C <worktree> diff --name-only 8a16d0a..HEAD",
+      "exit_code": 0
+    },
+    {
+      "command": "python3 <scratch>/m2/probe-gaps.py <main checkout>/tools/guard/guard.py <worktree>/tools/guard/guard.py <scratch>/m2",
+      "exit_code": 0
+    }
+  ],
+  "not_verified": [
+    "the Rust guard judges none of the 0.13.0 rules: only its VERSION line moved and only cli:version was run against it, as the brief asks",
+    "the host merge turn on a real clone fetched from GitHub (the rows build refs/remotes/origin/main locally)",
+    "the box merge check's new refusal of a pull request that changes tools/box/, tools/egress/, tools/identity/ or .github/rulesets/ (guard_config_class is shared; no row covers the merge path)",
+    "mypy (not in the brief's evidence list)",
+    "round 3: the tracker's counted_approval on origin/main was not read; its strip() behaviour is taken from the round-3 brief"
+  ]
+}

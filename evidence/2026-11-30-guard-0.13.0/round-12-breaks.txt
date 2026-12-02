@@ -1,0 +1,13 @@
+head f594b4de77f9728b0d4872725ffa79c75a7359e0
+no-path-check: 16 failed, 63 passed, 1742 deselected in 7.16s
+   rows red: M8-kept-52 M8-kept-53 M8-kept-54 M8-kept-55 M8-kept-56 M8-kept-57 M8-kept-58 M8-kept-59 M8-kept-60 M8-kept-61 M8-kept-62 M8-kept-63 M8-kept-64 M8-kept-65 M8-kept-71 M8-kept-74
+default-root: 1 failed, 78 passed, 1742 deselected in 7.51s
+   rows red: M8-kept-71
+unheld-head-passes: 1 failed, 78 passed, 1742 deselected in 7.61s
+   rows red: M8-kept-63
+deleted-test-passes: 2 failed, 77 passed, 1742 deselected in 7.67s
+   rows red: M8-kept-61 M8-kept-62
+guarded-path-passes: 13 failed, 66 passed, 1742 deselected in 7.64s
+   rows red: M8-kept-52 M8-kept-53 M8-kept-54 M8-kept-55 M8-kept-56 M8-kept-57 M8-kept-58 M8-kept-59 M8-kept-60 M8-kept-64 M8-kept-65 M8-kept-71 M8-kept-74
+two-dot-diff: 1 failed, 78 passed, 1742 deselected in 7.45s
+   rows red: M1-new-73

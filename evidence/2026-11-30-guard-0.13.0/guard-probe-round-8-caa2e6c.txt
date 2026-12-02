@@ -1,0 +1,21 @@
+'read X <<< "/approve 0123456789abcdef0123456789abcdef01234567"; gh pr comment 5 --body " ""$X"; ech
+   0.12.3: silent
+   0.13.0: silent
+'read X <<< "/approve 0123456789abcdef0123456789abcdef01234567"; gh pr comment 5 --body "$X"" "; ech
+   0.12.3: silent
+   0.13.0: silent
+'gh pr comment 5 --body={,"/approve 0123456789abcdef0123456789abcdef01234567"}'
+   0.12.3: silent
+   0.13.0: silent
+'gh pr comment 5 --body {"/approve 0123456789abcdef0123456789abcdef01234567",}'
+   0.12.3: silent
+   0.13.0: silent
+'gh api repos/o/r/pulls/5/comments -f body={,"/approve 0123456789abcdef0123456789abcdef01234567"} -f
+   0.12.3: silent
+   0.13.0: silent
+'gh pr comment 5 --body "cost \\$5, owner to /approve later"'
+   0.12.3: silent
+   0.13.0: deny: tracker-guard: `gh pr comment` posts a comment whose body the guard cannot read as plain text, on a line that 
+"gh pr comment 5 --body 'see #12, `x`; owner to /approve later'"
+   0.12.3: silent
+   0.13.0: silent

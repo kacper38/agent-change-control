@@ -10,7 +10,10 @@ The App is named by the key `app` of .claude/guard.json in this clone ({"id": <A
 "user_id": <the bot account's id>}); the repository by the clone's `origin`. The token is limited to that one
 repository and to the App's three permissions (PERMISSIONS). `token` keeps the last one in a file of mode 0600 in
 the clone's git directory (CACHE_NAME, shared by its worktrees) and makes a new one when less than RENEW_S are left;
-a cache file that is not this user's, is open to others, or names another App or repository is not read.
+a cache file that is not this user's, is open to others, or names another App or repository is not read. A failed
+attempt is marked in a second such file (FAIL_NAME): for BACKOFF_S after it `token` answers no token at once, so a
+Keychain dialog nobody answers or an unreachable API holds one Bash call, not each one. The Keychain read and the
+signing have time limits (KEYCHAIN_TIMEOUT_S, SIGN_TIMEOUT_S), the API calls HTTP_TIMEOUT_S each.
 
 The key: the Keychain entry `agent-app-key` holds the App's private key, the PEM as one base64 line (plan
 section 6, line 6). /usr/bin/security prints it to this process's pipe, and /usr/bin/openssl reads it on standard
@@ -22,14 +25,15 @@ and no message of this tool quotes it or a token.
 `commit.gpgsign=false`, and for this repository's https address an emptied helper list followed by this tool, so
 git in this clone commits and pushes as the App, for every session and for the owner's own terminal. When no token
 can be made the helper answers `quit=1`: git stops at once, asks no other helper and prompts for nothing, so
-nothing falls back to the owner's stored login.
+nothing falls back to the owner's stored login. `setup` refuses, and `session-env` warns, when origin's fetch or push
+address as git resolves it (pushurl, insteadOf, pushInsteadOf) is another: a push there would not ask this helper.
 
 `session-env` (the SessionStart hook of .claude/settings.json) appends one line to the file CLAUDE_ENV_FILE
 names. Claude Code sources that file before each Bash call, a subagent's included (probe (a), canary
 env-file-each-call), so each call runs `token` and gh acts as the App. When no token can be made GH_TOKEN gets the
 non-empty, invalid value `app-token-unavailable`: gh fails with 401 and never falls back to the owner's stored
 login. Without CLAUDE_ENV_FILE (another harness) it writes nothing; without the key `app` it does nothing at all.
-It warns when `setup` has not run and when no token can be made now.
+It warns when `setup` has not run; it reads no Keychain and calls no network, so the first Bash call makes the token.
 
 Standard library only, Python >= 3.9. Exit codes: 0 done; 1 no token (the reason on stderr, nothing on stdout);
 2 usage.
@@ -59,9 +63,13 @@ PERMISSIONS = {"contents": "write", "issues": "write", "pull_requests": "write"}
 JWT_BACKDATE_S = 60      # GitHub's advice: iat a minute early, against clock drift
 JWT_LIFETIME_S = 540     # GitHub allows ten minutes at most
 HTTP_TIMEOUT_S = 15
+KEYCHAIN_TIMEOUT_S = 20  # time to answer a Keychain dialog; the Bash call that ran `token` waits that long
+SIGN_TIMEOUT_S = 10      # openssl signs in milliseconds
 USER_AGENT = "agent-change-control-app-token"
 CACHE_NAME = "agent-app-token.json"
+FAIL_NAME = "agent-app-token.failed"
 RENEW_S = 600            # a token with less than ten minutes left is replaced
+BACKOFF_S = 60           # after a failed attempt, no new one for a minute
 _ORIGIN_RE = re.compile(r"^(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)"
                         r"([A-Za-z0-9-]+)/([A-Za-z0-9._-]+?)(?:\.git)?/?$")
 
@@ -100,9 +108,13 @@ def repo_slug(root: Path = ROOT) -> str:
 def read_key() -> bytes:
     """The PEM from the Keychain entry, through a pipe; the entry holds it as base64."""
     try:
-        r = subprocess.run([SECURITY, "find-generic-password", "-s", KEY_SERVICE, "-w"], capture_output=True)
+        r = subprocess.run([SECURITY, "find-generic-password", "-s", KEY_SERVICE, "-w"], capture_output=True,
+                           timeout=KEYCHAIN_TIMEOUT_S)
     except OSError as exc:
         raise TokenError(f"{SECURITY} cannot run ({exc.strerror}); the key lives in the macOS Keychain") from None
+    except subprocess.TimeoutExpired:  # security is killed; what it printed goes with the exception, unread
+        raise TokenError(f"the Keychain entry `{KEY_SERVICE}` was not read within {KEYCHAIN_TIMEOUT_S} s (a "
+                         "Keychain dialog nobody answered?)") from None
     if r.returncode != 0:  # security's stderr names the item, never its secret; it is left out all the same
         raise TokenError(f"the Keychain entry `{KEY_SERVICE}` cannot be read (security exit {r.returncode})")
     try:
@@ -126,9 +138,11 @@ def sign(data: bytes, key: bytes) -> bytes:
         os.close(w_fd)
         w_fd = -1
         p = subprocess.run([OPENSSL, "dgst", "-sha256", "-sign", "/dev/stdin", f"/dev/fd/{r_fd}"], input=key,
-                           capture_output=True, pass_fds=(r_fd,))
+                           capture_output=True, pass_fds=(r_fd,), timeout=SIGN_TIMEOUT_S)
     except OSError as exc:
         raise TokenError(f"{OPENSSL} cannot run ({exc.strerror})") from None
+    except subprocess.TimeoutExpired:
+        raise TokenError(f"{OPENSSL} did not sign the JWT within {SIGN_TIMEOUT_S} s") from None
     finally:
         os.close(r_fd)
         if w_fd != -1:
@@ -252,7 +266,8 @@ def write_cache(path: Path, record: dict) -> None:
 
 def token(root: Path = ROOT, now: Callable[[], float] = time.time,
           minter: Optional[Callable[..., dict]] = None) -> str:
-    """A token with at least RENEW_S left: the cached one, or a new one that replaces it."""
+    """A token with at least RENEW_S left: the cached one, or a new one that replaces it; none for BACKOFF_S after
+    a failed attempt."""
     app, slug = app_config(root), repo_slug(root)
     path = git_dir(root) / CACHE_NAME
     cached = read_cache(path)
@@ -264,7 +279,23 @@ def token(root: Path = ROOT, now: Callable[[], float] = time.time,
         fresh = False
     if fresh:
         return cached["token"]
-    minted = (minter or mint)(root, now)
+    mark_path = path.with_name(FAIL_NAME)
+    mark = read_cache(mark_path)
+    try:
+        left = mark["until"] - now() if mark is not None else 0
+    except (KeyError, TypeError):
+        left = 0
+    if 0 < left <= BACKOFF_S:  # a mark further ahead comes from a clock that went back: not obeyed
+        raise TokenError(f"an attempt failed less than {BACKOFF_S} s ago, the next waits until then: "
+                         f"{mark.get('reason')}")
+    try:
+        minted = (minter or mint)(root, now)
+    except TokenError as exc:  # its message holds no key or token byte, so the mark may keep it
+        try:
+            write_cache(mark_path, {"until": now() + BACKOFF_S, "reason": str(exc)})
+        except OSError:
+            pass  # without the mark the next call tries again
+        raise
     try:
         write_cache(path, {"app_id": app["id"], "repository": slug, "token": minted["token"],
                            "expires_at": minted["expires_at"]})
@@ -341,15 +372,26 @@ def git(root: Path, *args: str) -> subprocess.CompletedProcess:
     return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True)
 
 
+def stray_pushes(root: Path, slug: str) -> list:
+    """origin's push addresses, as git resolves them (pushurl, insteadOf, pushInsteadOf), that are not this
+    repository's https address: a push there would not ask this helper, so it goes out with another login."""
+    urls = git(root, "remote", "get-url", "--push", "--all", "origin").stdout.splitlines()
+    return [u for u in urls if u not in helper_urls(slug)]
+
+
 def setup(root: Path = ROOT, out=None, script: Optional[Path] = None) -> int:
-    """Write the clone's identity and helper; refuse when origin is not this repository's https address or when
-    the key `identity` would not count the bot (the approval check reads it)."""
+    """Write the clone's identity and helper; refuse when origin's fetch or push address is not this repository's
+    https address or when the key `identity` would not count the bot (the approval check reads it)."""
     out = out or sys.stdout
     app, slug = app_config(root), repo_slug(root)
     origin = git(root, "remote", "get-url", "origin").stdout.strip()
     if origin not in helper_urls(slug):
         raise TokenError(f"origin is {origin}, not an https address of {slug}: a credential helper applies to "
                          "https only")
+    stray = stray_pushes(root, slug)
+    if stray:
+        raise TokenError(f"origin pushes to {', '.join(stray)}, not to an https address of {slug}: that push would "
+                         "go out with another login than the App's")
     name, email = bot_identity(app)
     cfg = json.loads((root / ".claude" / "guard.json").read_text(encoding="utf-8"))
     ident = cfg.get("identity") if isinstance(cfg.get("identity"), dict) else {}
@@ -386,6 +428,9 @@ def setup_state(root: Path = ROOT) -> Optional[str]:
     name, email = bot_identity(app)
     if git(root, "config", "--get", "user.email").stdout.strip() != email:
         return f"git in this clone does not commit as {email}"
+    stray = stray_pushes(root, slug)
+    if stray:
+        return f"origin pushes to {', '.join(stray)}, which this tool's helper does not serve"
     helpers = git(root, "config", "--local", "--get-all", f"credential.{helper_urls(slug)[0]}.helper").stdout
     lines = helpers.splitlines()
     if len(lines) != 2 or lines[0] != "" or not lines[1].startswith("!python3 "):

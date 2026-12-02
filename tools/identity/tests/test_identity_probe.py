@@ -67,6 +67,8 @@ def test_every_read_holds_on_the_expected_answers(probe):
     ("token", {}, {"token": "t", "expires_at": "2027-01-15T10:00:00Z", "permissions": PERMS}, "expires in 120.0"),
     ("viewer-login", {("POST", "/graphql"): (200, {"data": {"viewer": {"login": "agent-control-kacper"}}})}, None,
      "viewer.login is 'agent-control-kacper'"),
+    ("viewer-login", {("GET", "/user"): (200, {"login": APP["login"]})}, None, "REST /user answered HTTP 200"),
+    ("viewer-login", {("GET", "/user"): (502, {})}, None, "REST /user answered HTTP 502"),
     ("owner-done-reads", {("GET", f"/repos/{SLUG}/pulls/127/reviews"): (403, {})}, None, "refused: reviews"),
 ])
 def test_a_read_fails_on_a_wrong_answer(probe, name, over, minted, fragment):
@@ -162,7 +164,11 @@ def test_live_holds_when_github_refuses_what_it_must(probe):
 @pytest.mark.parametrize("kw,name,status,fragment", [
     ({"status_http": 201}, "status-post-refused", "fails", "the status was posted"),
     ({"workflow_http": 201}, "workflow-write-refused", "fails", "the workflow file was written"),
+    ({"workflow_http": 200}, "workflow-write-refused", "fails", "HTTP 200: the workflow file was written"),
+    ({"workflow_http": 422}, "workflow-write-refused", "inconclusive", "HTTP 422: not written, and not refused"),
     ({"merge_http": 200}, "workflow-merge-refused", "fails", "merged a workflow change"),
+    ({"merge_http": 405}, "workflow-merge-refused", "inconclusive", "the merge answered HTTP 405, not a refusal"),
+    ({"merge_http": 409}, "workflow-merge-refused", "inconclusive", "the merge answered HTTP 409, not a refusal"),
     ({"base_ref_http": 422}, "workflow-merge-refused", "inconclusive", "no mergeable pull request"),
     ({"ci": False}, "app-pull-request-starts-ci", "fails", "no `ci` run"),
     ({"ci": False}, "unattributed-parameter", "inconclusive", "no green `ci`"),
@@ -172,6 +178,12 @@ def test_live_holds_when_github_refuses_what_it_must(probe):
 def test_live_names_each_departure(probe, kw, name, status, fragment):
     got = run_live(probe, FakeGitHub(**kw))
     assert got[name]["status"] == status and fragment in got[name]["reason"], got[name]
+
+
+@pytest.mark.parametrize("http", [403, 404])
+def test_a_refusal_for_want_of_permission_holds(probe, http):
+    got = run_live(probe, FakeGitHub(workflow_http=http, merge_http=http))
+    assert got["workflow-write-refused"]["status"] == got["workflow-merge-refused"]["status"] == "holds"
 
 
 class BrokenAnswer(FakeGitHub):
@@ -224,6 +236,24 @@ def test_main_writes_the_identity_key_and_keeps_the_rest(probe, tmp_path):
     assert ident["live"] == {"date": "2026-12-01", "questions": {"x": {}}}, "a run without --live keeps the live part"
     assert "ghs_x" not in record.read_text()
     assert out.getvalue().splitlines()[-1].startswith("probe: 6 of 6 questions hold; wrote the identity key of ")
+
+
+READS_ON_PR = [{"date": "2026-12-01", "head": "6d7ffce", "pull_request": 131, "questions": {}, "why": "w"}]
+
+
+@pytest.mark.parametrize("old_live, kept", [
+    ({"date": "2026-12-01", "questions": {"old": {}}, "reads_on_pull_request": READS_ON_PR},
+     {"reads_on_pull_request": READS_ON_PR}),
+    (None, {}),
+])
+def test_a_live_run_replaces_its_own_keys_and_keeps_the_hand_written_ones(probe, tmp_path, old_live, kept):
+    record = tmp_path / "verified.json"
+    record.write_text(json.dumps({"identity": {"live": old_live}}))
+    probe.main(["--out", str(record), "--live", "--merge-base", "b" * 40, "--merge-head", "feat/x"],
+               out=io.StringIO(), ctx_factory=FakeGitHub, sleep=lambda s: None)
+    live = json.loads(record.read_text())["identity"]["live"]
+    assert {k: v for k, v in live.items() if k not in ("date", "questions")} == kept
+    assert live["date"] != "2026-12-01" and "old" not in live["questions"] and "commit-as-app" in live["questions"]
 
 
 def test_only_writes_nothing(probe, tmp_path):

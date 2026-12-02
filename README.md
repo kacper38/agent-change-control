@@ -648,7 +648,11 @@ A session on the host works on GitHub as the GitHub App named by the key
   new one when less than 10 minutes are left. The App's private key stays in
   the Keychain entry `agent-app-key` (the PEM as one base64 line);
   `/usr/bin/security` hands it over a pipe to `/usr/bin/openssl`, which signs
-  the JWT. The key is never an argument, a file or output.
+  the JWT. The key is never an argument, a file or output. The Keychain read
+  has 20 s (time to answer a Keychain dialog), the signing 10 s; after a
+  failed attempt `token` answers no token at once for 60 s (the mark
+  `agent-app-token.failed` beside the cache), so a dialog nobody answers or
+  an unreachable API holds one Bash call, not each one.
 - `python3 tools/identity/app_token.py setup`, run once per clone, writes the
   clone's own git configuration, which its worktrees share: the bot's name
   and address (`<user id>+<slug>[bot]@users.noreply.github.com`),
@@ -660,6 +664,12 @@ A session on the host works on GitHub as the GitHub App named by the key
   When no token can be made the helper answers `quit=1`, so git stops and
   nothing falls back to his stored login; after a 401 git's `erase` drops
   the rejected token from the cache, so the next push makes a new one.
+  `setup` refuses, and the hook below warns, when origin's fetch or push
+  address as git resolves it (`pushurl`, `insteadOf`, `pushInsteadOf`) is
+  not the repository's https address: a push there would not ask the helper
+  and would go out with another login. It reads origin alone: a push to
+  another remote, or to an address typed on the command line, is not
+  checked (named in `DECISIONS.md`).
 - The `SessionStart` hook `app_token.py session-env` appends one line to the
   file `CLAUDE_ENV_FILE` names; Claude Code sources it before each Bash call,
   a subagent's included, so `gh` takes `GH_TOKEN` from `token` at each call.
@@ -669,7 +679,10 @@ A session on the host works on GitHub as the GitHub App named by the key
   first Bash call makes the token.
 - `python3 tools/identity/probe.py` answers what the token is and may do into
   the key `identity` of `tools/orchestration/verified.json` (rerun it after a
-  new key); `--live` also writes, as the App, on two throwaway branches.
+  new key); `--live` also writes, as the App, on two throwaway branches, and
+  replaces only the `date` and `questions` of the record's `live` part. A
+  write or merge counts as refused only on 403 or 404; any other answer
+  that is no success is `inconclusive`.
 - The key is rotated by hand once a quarter: the next by 2027-02-28.
 - It is not: an identity for Copilot, whose `gh` acts as the person (only its
   commits show the App, where `setup` ran), a key out of reach of the owner's

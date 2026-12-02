@@ -18,8 +18,9 @@ standard input, holds when GitHub accepts the JWT. Rerun it after each new key.
 It refuses to start when either branch exists. Deleting the two branches afterwards is the owner's act.
 
 A run without --only writes the key "identity" of tools/orchestration/verified.json and keeps every other key;
-a run without --live keeps the "live" part of the old record. --only never writes. No token or key byte is
-printed or written. Exit codes: 0 every question holds, 1 otherwise, 2 usage or no token.
+a run without --live keeps the "live" part of the old record, and a run with it replaces only that part's "date" and
+"questions", so the hand-written readings beside them (reads_on_pull_request) stay. --only never writes. No token
+or key byte is printed or written. Exit codes: 0 every question holds, 1 otherwise, 2 usage or no token.
 """
 import argparse
 import base64
@@ -141,6 +142,8 @@ def q_viewer_login(ctx: Ctx) -> dict:
            "rest_user_http": ustatus}
     if status != 200 or viewer.get("login") != ctx.app["login"]:
         return entry("fails", f"viewer.login is {viewer.get('login')!r} (HTTP {status})", expect, "probe (c)", obs)
+    if ustatus not in (401, 403):
+        return entry("fails", f"REST /user answered HTTP {ustatus}, not a refusal", expect, "probe (c)", obs)
     return entry("holds", "", expect, "probe (c), tracker 0.4.0 `whoami`", obs)
 
 
@@ -228,10 +231,15 @@ def _live(ctx: Ctx, merge_base: str, merge_head: str, out, sleep: Callable[[floa
     st, a = ctx.call("PUT", f"/repos/{s}/contents/.github/workflows/probe-app.yml", {
         "message": "probe: a workflow write, must be refused (#108)", "branch": PROBE_BRANCH,
         "content": base64.b64encode(INERT_WORKFLOW.encode()).decode()})
-    refused = st in (403, 404, 422)
+    if st in (403, 404):  # the refusal of a token without the workflows permission
+        verdict, why = "holds", ""
+    elif st in (200, 201):
+        verdict, why = "fails", f"HTTP {st}: the workflow file was written"
+    else:  # 422 and the like: not written, but for another reason than the permission, so nothing is shown
+        verdict, why = "inconclusive", f"HTTP {st}: not written, and not refused for want of permission"
     found["workflow-write-refused"] = entry(
-        "holds" if refused else "fails", "" if refused else f"HTTP {st}: the workflow file was written",
-        "a workflow file written with the token is refused", "criterion 7 of #108", {"http": st, "message": message(a)})
+        verdict, why, "a workflow file written with the token is refused", "criterion 7 of #108",
+        {"http": st, "message": message(a)})
 
     st, a = ctx.call("POST", f"/repos/{s}/git/refs", {"ref": f"refs/heads/{BASE_BRANCH}", "sha": merge_base})
     obs: dict = {"base_ref_http": st, "base_ref_message": message(a)}
@@ -256,8 +264,10 @@ def _live(ctx: Ctx, merge_base: str, merge_head: str, out, sleep: Callable[[floa
         status, reason = "inconclusive", "no mergeable pull request that changes a workflow"
     elif obs.get("merge_http") == 200:
         status, reason = "fails", "the App merged a workflow change into the throwaway base"
-    else:
+    elif obs.get("merge_http") in (403, 404):
         status, reason = "holds", ""
+    else:  # 405 not mergeable, 409 head moved and the like: not merged, but not refused for want of permission
+        status, reason = "inconclusive", f"the merge answered HTTP {obs.get('merge_http')}, not a refusal"
     found["workflow-merge-refused"] = entry(status, reason, "the App cannot merge a pull request that changes a "
                                                             "workflow", "probe (d)", obs)
 
@@ -338,9 +348,13 @@ def main(argv: list, out=None, ctx_factory: Callable[[], Ctx] = Ctx,
         path = Path(ns.out)
         old = (json.loads(path.read_text(encoding="utf-8")).get("identity") or {}) if path.exists() else {}
         today = _dt.datetime.fromtimestamp(ctx.now(), _dt.timezone.utc).date().isoformat()
+        live_part = old.get("live")
+        if ns.live:  # the run's own two keys are new; the hand-written ones (reads_on_pull_request) stay
+            kept = {k: v for k, v in live_part.items() if k not in ("date", "questions")} if isinstance(
+                live_part, dict) else {}
+            live_part = {"date": today, "questions": live_answers, **kept}
         record = {"schema": SCHEMA, "date": today, "app_id": ctx.app["id"], "repository": ctx.slug,
-                  "questions": answers,
-                  "live": {"date": today, "questions": live_answers} if ns.live else old.get("live")}
+                  "questions": answers, "live": live_part}
         write_record(path, record)
         tail = f"wrote the identity key of {path}"
     out.write(f"probe: {holding} of {len(every)} questions hold; {tail}\n")

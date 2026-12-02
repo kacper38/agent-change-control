@@ -120,6 +120,23 @@ def test_openssl_failure_names_the_exit_and_not_its_stderr(app_token, monkeypatc
     assert "exit 1" in str(exc.value) and "BEGIN" not in str(exc.value)
 
 
+@pytest.mark.parametrize("step,limit,fragment", [
+    ("read_key", 20, "was not read within 20 s"),
+    ("sign", 10, "did not sign the JWT within 10 s"),
+])
+def test_the_keychain_read_and_the_signing_have_a_time_limit(app_token, key, monkeypatch, step, limit, fragment):
+    seen = []
+
+    def hangs(argv, *a, **kw):
+        seen.append(kw.get("timeout"))
+        raise subprocess.TimeoutExpired(argv, kw.get("timeout"), output=base64.b64encode(key))
+    monkeypatch.setattr(app_token.subprocess, "run", hangs)
+    with pytest.raises(app_token.TokenError, match=fragment) as exc:
+        app_token.read_key() if step == "read_key" else app_token.sign(b"x.y", key)
+    assert seen == [limit]
+    assert not any(line in str(exc.value) for line in body_lines(key)) and exc.value.__suppress_context__
+
+
 def test_mint_asks_for_one_repository_and_three_permissions(app_token, key, clone, monkeypatch):
     calls = []
     monkeypatch.setattr(app_token, "request", fake_api(calls))
@@ -230,6 +247,42 @@ def test_an_old_token_is_replaced_when_less_than_ten_minutes_are_left(app_token,
     assert app_token.token(clone, lambda: now[0], minter_of(log)) == "ghs_two"
     assert log == ["ghs_one", "ghs_two"]
     assert json.loads(cache_of(clone).read_text())["token"] == "ghs_two"
+
+
+def failing(app_token, tries):
+    def minter(root, now):
+        tries.append(now())
+        raise app_token.TokenError("GET /repos/o/r/installation: timed out")
+    return minter
+
+
+def test_a_failed_attempt_is_not_repeated_for_a_minute(app_token, clone):
+    tries, log, now = [], [], [NOW]
+    with pytest.raises(app_token.TokenError, match="^GET /repos/o/r/installation: timed out$"):
+        app_token.token(clone, lambda: now[0], failing(app_token, tries))
+    mark = clone / ".git" / "agent-app-token.failed"
+    assert stat.S_IMODE(mark.stat().st_mode) == 0o600
+    assert json.loads(mark.read_text()) == {"until": NOW + 60, "reason": "GET /repos/o/r/installation: timed out"}
+    now[0] += 59
+    with pytest.raises(app_token.TokenError, match="failed less than 60 s ago.*: GET /repos/o/r/installation"):
+        app_token.token(clone, lambda: now[0], failing(app_token, tries))
+    assert tries == [NOW], "no second attempt within the minute"
+    now[0] += 1  # the minute is over
+    assert app_token.token(clone, lambda: now[0], minter_of(log)) == "ghs_one" and log == ["ghs_one"]
+
+
+def test_a_cached_token_is_given_during_the_minute(app_token, clone):
+    log, now = [], [NOW]
+    app_token.token(clone, lambda: now[0], minter_of(log))
+    app_token.write_cache(clone / ".git" / "agent-app-token.failed", {"until": NOW + 60, "reason": "r"})
+    assert app_token.token(clone, lambda: now[0], failing(app_token, [])) == "ghs_one"
+
+
+@pytest.mark.parametrize("until", [NOW + 3600, "soon", None])
+def test_a_mark_from_a_clock_that_went_back_or_spoilt_is_not_obeyed(app_token, clone, until):
+    app_token.write_cache(clone / ".git" / "agent-app-token.failed", {"until": until, "reason": "r"})
+    log = []
+    assert app_token.token(clone, lambda: NOW, minter_of(log)) == "ghs_one" and log == ["ghs_one"]
 
 
 @pytest.mark.parametrize("spoil", ["mode", "app", "repository", "garbage", "symlink", "no-expiry"])

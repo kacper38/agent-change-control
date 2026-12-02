@@ -10,7 +10,10 @@ The App is named by the key `app` of .claude/guard.json in this clone ({"id": <A
 "user_id": <the bot account's id>}); the repository by the clone's `origin`. The token is limited to that one
 repository and to the App's three permissions (PERMISSIONS). `token` keeps the last one in a file of mode 0600 in
 the clone's git directory (CACHE_NAME, shared by its worktrees) and makes a new one when less than RENEW_S are left;
-a cache file that is not this user's, is open to others, or names another App or repository is not read.
+a cache file that is not this user's, is open to others, or names another App or repository is not read. A failed
+attempt is marked in a second such file (FAIL_NAME): for BACKOFF_S after it `token` answers no token at once, so a
+Keychain dialog nobody answers or an unreachable API holds one Bash call, not each one. The Keychain read and the
+signing have time limits (KEYCHAIN_TIMEOUT_S, SIGN_TIMEOUT_S), the API calls HTTP_TIMEOUT_S each.
 
 The key: the Keychain entry `agent-app-key` holds the App's private key, the PEM as one base64 line (plan
 section 6, line 6). /usr/bin/security prints it to this process's pipe, and /usr/bin/openssl reads it on standard
@@ -59,9 +62,13 @@ PERMISSIONS = {"contents": "write", "issues": "write", "pull_requests": "write"}
 JWT_BACKDATE_S = 60      # GitHub's advice: iat a minute early, against clock drift
 JWT_LIFETIME_S = 540     # GitHub allows ten minutes at most
 HTTP_TIMEOUT_S = 15
+KEYCHAIN_TIMEOUT_S = 20  # time to answer a Keychain dialog; the Bash call that ran `token` waits that long
+SIGN_TIMEOUT_S = 10      # openssl signs in milliseconds
 USER_AGENT = "agent-change-control-app-token"
 CACHE_NAME = "agent-app-token.json"
+FAIL_NAME = "agent-app-token.failed"
 RENEW_S = 600            # a token with less than ten minutes left is replaced
+BACKOFF_S = 60           # after a failed attempt, no new one for a minute
 _ORIGIN_RE = re.compile(r"^(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)"
                         r"([A-Za-z0-9-]+)/([A-Za-z0-9._-]+?)(?:\.git)?/?$")
 
@@ -100,9 +107,13 @@ def repo_slug(root: Path = ROOT) -> str:
 def read_key() -> bytes:
     """The PEM from the Keychain entry, through a pipe; the entry holds it as base64."""
     try:
-        r = subprocess.run([SECURITY, "find-generic-password", "-s", KEY_SERVICE, "-w"], capture_output=True)
+        r = subprocess.run([SECURITY, "find-generic-password", "-s", KEY_SERVICE, "-w"], capture_output=True,
+                           timeout=KEYCHAIN_TIMEOUT_S)
     except OSError as exc:
         raise TokenError(f"{SECURITY} cannot run ({exc.strerror}); the key lives in the macOS Keychain") from None
+    except subprocess.TimeoutExpired:  # security is killed; what it printed goes with the exception, unread
+        raise TokenError(f"the Keychain entry `{KEY_SERVICE}` was not read within {KEYCHAIN_TIMEOUT_S} s (a "
+                         "Keychain dialog nobody answered?)") from None
     if r.returncode != 0:  # security's stderr names the item, never its secret; it is left out all the same
         raise TokenError(f"the Keychain entry `{KEY_SERVICE}` cannot be read (security exit {r.returncode})")
     try:
@@ -126,9 +137,11 @@ def sign(data: bytes, key: bytes) -> bytes:
         os.close(w_fd)
         w_fd = -1
         p = subprocess.run([OPENSSL, "dgst", "-sha256", "-sign", "/dev/stdin", f"/dev/fd/{r_fd}"], input=key,
-                           capture_output=True, pass_fds=(r_fd,))
+                           capture_output=True, pass_fds=(r_fd,), timeout=SIGN_TIMEOUT_S)
     except OSError as exc:
         raise TokenError(f"{OPENSSL} cannot run ({exc.strerror})") from None
+    except subprocess.TimeoutExpired:
+        raise TokenError(f"{OPENSSL} did not sign the JWT within {SIGN_TIMEOUT_S} s") from None
     finally:
         os.close(r_fd)
         if w_fd != -1:
@@ -252,7 +265,8 @@ def write_cache(path: Path, record: dict) -> None:
 
 def token(root: Path = ROOT, now: Callable[[], float] = time.time,
           minter: Optional[Callable[..., dict]] = None) -> str:
-    """A token with at least RENEW_S left: the cached one, or a new one that replaces it."""
+    """A token with at least RENEW_S left: the cached one, or a new one that replaces it; none for BACKOFF_S after
+    a failed attempt."""
     app, slug = app_config(root), repo_slug(root)
     path = git_dir(root) / CACHE_NAME
     cached = read_cache(path)
@@ -264,7 +278,23 @@ def token(root: Path = ROOT, now: Callable[[], float] = time.time,
         fresh = False
     if fresh:
         return cached["token"]
-    minted = (minter or mint)(root, now)
+    mark_path = path.with_name(FAIL_NAME)
+    mark = read_cache(mark_path)
+    try:
+        left = mark["until"] - now() if mark is not None else 0
+    except (KeyError, TypeError):
+        left = 0
+    if 0 < left <= BACKOFF_S:  # a mark further ahead comes from a clock that went back: not obeyed
+        raise TokenError(f"an attempt failed less than {BACKOFF_S} s ago, the next waits until then: "
+                         f"{mark.get('reason')}")
+    try:
+        minted = (minter or mint)(root, now)
+    except TokenError as exc:  # its message holds no key or token byte, so the mark may keep it
+        try:
+            write_cache(mark_path, {"until": now() + BACKOFF_S, "reason": str(exc)})
+        except OSError:
+            pass  # without the mark the next call tries again
+        raise
     try:
         write_cache(path, {"app_id": app["id"], "repository": slug, "token": minted["token"],
                            "expires_at": minted["expires_at"]})

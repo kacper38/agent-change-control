@@ -38,7 +38,7 @@ SET = "box-allow"
 GITHUB_META = "https://api.github.com/meta"
 GITHUB_META_KEYS = ("web", "api", "git")
 TOKEN_FILE = "/run/agent-box/github/token"  # bin/box keeps the App's token here; absent for the doctor
-PLAIN_TOKEN = re.compile(r"[A-Za-z0-9_]{1,255}")
+PLAIN_TOKEN = re.compile(r"[A-Za-z0-9_.-]{1,4096}")  # GitHub's installation tokens hold dots and dashes (#110)
 OFF_LIST_PROBE = ("example.com", 443)  # must fail once the rules are in
 
 
@@ -86,8 +86,8 @@ def meta_request(token: str) -> urllib.request.Request:
     req = urllib.request.Request(GITHUB_META)
     if token:
         if not PLAIN_TOKEN.fullmatch(token):
-            raise ValueError(f"{TOKEN_FILE} holds no plain token (letters, digits, underscores); its text is not "
-                             f"shown")
+            raise ValueError(f"{TOKEN_FILE} holds no plain token (letters, digits, `_`, `.`, `-`); its text is "
+                             f"not shown")
         req.add_unredirected_header("Authorization", f"Bearer {token}")
     return req
 

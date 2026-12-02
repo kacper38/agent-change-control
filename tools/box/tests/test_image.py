@@ -190,6 +190,11 @@ def test_the_token_goes_in_a_header_that_no_redirect_carries(firewall):
     assert req.headers == {}
 
 
+def test_the_token_shape_github_mints_today_is_plain(firewall):
+    token = "ghs_" + "eyJhbGciOiJSUzI1NiJ9.eyJpc3MiOjF9-" * 11 + "x" * 12  # 390 characters with dots and dashes
+    assert firewall.meta_request(token).unredirected_hdrs == {"Authorization": f"Bearer {token}"}
+
+
 def test_without_a_token_the_request_has_no_header(firewall):
     assert firewall.meta_request("").header_items() == []
 

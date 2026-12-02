@@ -53,7 +53,9 @@ HOST_GITHUB_ENV = ("GH_TOKEN", "GITHUB_TOKEN")  # the host's own GitHub tokens: 
 APP_TOKEN = os.path.join(os.path.dirname(HERE), "identity", "app_token.py")
 TOKEN_MOUNT = "/run/agent-box/github"  # the folder the box sees; the file in it is TOKEN_FILE
 TOKEN_FILE = "token"
-PLAIN_TOKEN = re.compile(r"[A-Za-z0-9_]{1,255}")
+# GitHub's installation tokens: `ghs_` and 390 characters with dots and dashes (read 2026-12-02, no longer the
+# 40 of letters and digits); the check keeps out what could break a header or a line: whitespace, newlines, `:`.
+PLAIN_TOKEN = re.compile(r"[A-Za-z0-9_.-]{1,4096}")
 RENEW_LEFT_S = 900  # plan step 2.1c: a new token when less than 15 minutes are left
 CHECK_S = 30  # how often the wrapper looks; after the Mac slept, a new token comes within this
 RETRY_S = 60  # after a failed renewal, the next attempt

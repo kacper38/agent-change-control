@@ -416,6 +416,21 @@ def test_feed_writes_the_first_token_by_one_rename_into_a_closed_folder(box, fee
     assert "ghs_first" not in log.read_text(encoding="utf-8")
 
 
+NEW_SHAPE = "ghs_" + "eyJhbGciOiJSUzI1NiJ9.eyJpc3MiOjF9-" * 11 + "x" * 12  # 390 characters, as GitHub mints today
+
+
+def test_feed_takes_the_token_shape_github_mints_today(box, feed_parts):
+    clock, revoked, folder, log = feed_parts
+    assert len(NEW_SHAPE) == 390
+    feed = box.TokenFeed(str(folder), minter(clock, [NEW_SHAPE]), revoked.append, str(log), check_s=60, now=clock)
+    feed.start()
+    try:
+        assert (folder / "token").read_text(encoding="ascii") == NEW_SHAPE
+    finally:
+        feed.stop()
+    assert revoked == [NEW_SHAPE] and NEW_SHAPE not in log.read_text(encoding="utf-8")
+
+
 def test_feed_that_cannot_mint_stops_the_start(box, feed_parts):
     clock, revoked, folder, log = feed_parts
     feed = box.TokenFeed(str(folder), minter(clock, [], fail=lambda: True), revoked.append, str(log), now=clock)
@@ -428,6 +443,8 @@ WHEN = "2026-12-02T10:00:00Z"
 
 
 @pytest.mark.parametrize("answer, fragment", [({"token": "ghs_a\nb", "expires_at": WHEN}, "not plain"),
+                                              ({"token": "ghs_a b", "expires_at": WHEN}, "not plain"),
+                                              ({"token": "ghs_a:b", "expires_at": WHEN}, "not plain"),
                                               ({"token": "", "expires_at": WHEN}, "not plain"),
                                               ({"token": "ghs_ok", "expires_at": "soon"}, "not a time"),
                                               (None, "not plain")])

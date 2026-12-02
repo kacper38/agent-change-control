@@ -1,13 +1,11 @@
 """bin/box (tools/box/box.py) without a container: names, tokens, policy, judge settings, mounts, argv."""
-import http.server
 import io
 import json
 import os
 import pathlib
+import stat
 import subprocess
-import threading
-import urllib.error
-import urllib.request
+import time
 
 import pytest
 
@@ -33,88 +31,6 @@ def test_repo_slug(box, url, slug):
 def test_repo_slug_refuses_what_is_not_github(box, url):
     with pytest.raises(box.BoxError, match="not a GitHub repository"):
         box.repo_slug(url)
-
-
-class _Resp:
-    def __init__(self, status):
-        self.status = status
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *a):
-        return False
-
-
-def test_check_github_sends_the_token_in_a_header_only(box):
-    seen = []
-
-    def opener(req, timeout):
-        seen.append(req)
-        return _Resp(200)
-
-    box.check_github("secret-value", "o/r", opener=opener)
-    (req,) = seen
-    assert req.full_url == "https://api.github.com/repos/o/r" and "secret-value" not in req.full_url
-    assert req.get_header("Authorization") == "Bearer secret-value"
-
-
-def test_check_github_keeps_the_token_off_a_redirect(box):
-    seen = {}
-
-    class Quiet(http.server.BaseHTTPRequestHandler):
-        def log_message(self, *args):
-            pass
-
-    class Target(Quiet):
-        def do_GET(self):
-            seen["target"] = self.headers.get("Authorization")
-            self.send_response(200)
-            self.end_headers()
-
-    servers = [http.server.HTTPServer(("127.0.0.1", 0), Target)]
-
-    class Redirect(Quiet):
-        def do_GET(self):
-            seen["first"] = self.headers.get("Authorization")
-            self.send_response(302)
-            self.send_header("Location", f"http://127.0.0.1:{servers[0].server_port}/repos/o/r")
-            self.end_headers()
-
-    servers.append(http.server.HTTPServer(("127.0.0.1", 0), Redirect))
-    for srv in servers:
-        threading.Thread(target=srv.serve_forever, daemon=True).start()
-
-    def opener(req, timeout):
-        """check_github's own request, sent to the first local server instead of api.github.com."""
-        req.full_url = f"http://127.0.0.1:{servers[1].server_port}/repos/o/r"
-        return urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=timeout)  # no proxy
-
-    try:
-        box.check_github("secret-value", "o/r", opener=opener)
-    finally:
-        for srv in servers:
-            srv.shutdown()
-            srv.server_close()
-    assert seen == {"first": "Bearer secret-value", "target": None}
-
-
-@pytest.mark.parametrize("code, fragment", [(401, "expired or revoked"), (404, "cannot see"), (403, "refused")])
-def test_check_github_names_the_keychain_entry_on_refusal(box, code, fragment):
-    def opener(req, timeout):
-        raise urllib.error.HTTPError(req.full_url, code, "x", {}, io.BytesIO(b""))
-
-    with pytest.raises(box.BoxError, match=fragment) as exc:
-        box.check_github("ghp_distinctive_value_9f3a", "o/r", opener=opener)
-    assert "agent-box-github" in str(exc.value) and "ghp_distinctive_value_9f3a" not in str(exc.value)
-
-
-def test_check_github_fails_closed_offline(box):
-    def opener(req, timeout):
-        raise urllib.error.URLError("no network")
-
-    with pytest.raises(box.BoxError, match="cannot check the token in agent-box-github"):
-        box.check_github("t", "o/r", opener=opener)
 
 
 def test_keychain_names_a_missing_entry_and_never_echoes(box, monkeypatch):
@@ -175,10 +91,12 @@ def test_managed_settings_fail_closed_on_a_hook_outside_the_judge(box, tmp_path)
         box.managed_settings(str(tmp_path))
 
 
-def test_mounts_are_the_four_and_the_judge_is_read_only(box, tmp_path):
+def test_mounts_are_the_five_and_the_judge_and_the_token_are_read_only(box, tmp_path):
     m = box.mounts(str(tmp_path), "b1", "/j", "/m.json")
     assert [(dst, ro) for _, dst, ro in m] == [("/work", False), ("/box-home", False), ("/judge", True),
-                                               ("/etc/claude-code/managed-settings.json", True)]
+                                               ("/etc/claude-code/managed-settings.json", True),
+                                               ("/run/agent-box/github", True)]
+    assert m[-1][0] == str(tmp_path / "boxes" / "b1" / "github")  # the folder, so a rename on the host shows inside
     box.check_mounts(m)
 
 
@@ -189,14 +107,19 @@ def test_check_mounts_refuses_home_credentials_and_the_socket(box, src):
         box.check_mounts([(os.path.expanduser(src), "/x", True)])
 
 
-def test_docker_argv_passes_tokens_by_name_and_pins_the_model(box, tmp_path):
+BOT = ("app-x[bot]", "7+app-x[bot]@users.noreply.github.com")
+
+
+def test_docker_argv_passes_the_claude_token_by_name_no_github_token_and_pins_the_model(box, tmp_path):
     m = box.mounts(str(tmp_path), "b1", "/j", "/m.json")
-    argv = box.docker_argv("agent-box:abc", "b1", "s1", "def", m, ["claude"])
+    argv = box.docker_argv("agent-box:abc", "b1", "s1", "def", m, ["claude"], BOT)
     joined = " ".join(argv)
-    for var in ("CLAUDE_CODE_OAUTH_TOKEN", "GH_TOKEN"):
-        i = argv.index(var)
-        assert argv[i - 1] == "-e" and f"{var}=" not in joined
+    i = argv.index("CLAUDE_CODE_OAUTH_TOKEN")
+    assert argv[i - 1] == "-e" and "CLAUDE_CODE_OAUTH_TOKEN=" not in joined
+    assert not [a for a in argv if "GH_TOKEN" in a or "GITHUB_TOKEN" in a], argv
+    assert f"-e BOX_GIT_NAME={BOT[0]}" in joined and f"-e BOX_GIT_EMAIL={BOT[1]}" in joined
     assert "-e BOX_SEAT=s1" in joined and "-e BOX_JUDGE=def" in joined and "-e CLAUDE_CONFIG_DIR=/box-home" in joined
+    assert "dst=/run/agent-box/github,readonly" in joined
     assert "docker.sock" not in joined and "--privileged" not in joined
     assert "dst=/judge,readonly" in joined
     h = box.HEADLESS
@@ -207,7 +130,7 @@ def test_docker_argv_passes_tokens_by_name_and_pins_the_model(box, tmp_path):
 def test_rules_off_names_only_rules_the_guard_has(box, box_dir):
     """Guard 0.11.0 (item #66, D9): the box profile replaces the wrapper's KZ_RULES_OFF, so the wrapper sets none,
     and no file of the box or of bin/ names the variable except to say that it is no longer set."""
-    argv = box.docker_argv("agent-box:abc", "b1", "s1", "def", [], ["claude"])
+    argv = box.docker_argv("agent-box:abc", "b1", "s1", "def", [], ["claude"], BOT)
     assert not [a for a in argv if "KZ_RULES_OFF" in a], argv
     assert not hasattr(box, "RULES_OFF")
     here = pathlib.Path(__file__).resolve()
@@ -345,7 +268,8 @@ def fake_box_run(box, monkeypatch, tmp_path, stdout_text, after_fails=False):
     root = tmp_path / "root"
     monkeypatch.setattr(box, "box_root", lambda: str(root))
     mounts_ = box.mounts(str(root), "b1", "/j", "/m.json")
-    monkeypatch.setattr(box, "prepare", lambda name, seat: ("agent-box:abc", "def", mounts_, {}))
+    feed = FakeFeed()
+    monkeypatch.setattr(box, "prepare", lambda name, seat: ("agent-box:abc", "def", mounts_, {}, BOT, feed))
     heads = iter(["1" * 40, "2" * 40])
 
     def facts(image, clone):
@@ -368,6 +292,8 @@ def fake_box_run(box, monkeypatch, tmp_path, stdout_text, after_fails=False):
     out = io.StringIO()
     code = box.run("b1", "b1", brief=str(brief), out=out)
     path = out.getvalue().split("result ", 1)[1].strip()
+    assert feed.stopped == 1, "run() stops the token feed when the session ends"
+    seen["argv_identity"] = BOT[1] in " ".join(seen["argv"])
     return code, json.loads(open(path, encoding="utf-8").read()), seen
 
 
@@ -381,6 +307,7 @@ def test_run_records_the_last_stdout_line_and_both_heads(box, monkeypatch, tmp_p
     assert code == 0 and record["result"]["session_id"] == "s1" and record["result"]["total_cost_usd"] == 0.5
     assert (record["head_before"], record["head_after"], record["branch_after"]) == ("1" * 40, "2" * 40, "feat/x")
     assert seen["stdin"] == b"do the thing\n" and seen["argv"][-len(box.HEADLESS):] == box.HEADLESS
+    assert seen["argv_identity"]
     assert record["brief_sha256"] and record["model"] == box.MODEL
 
 
@@ -395,3 +322,264 @@ def test_run_fails_on_output_it_cannot_read(box, monkeypatch, tmp_path):
 def test_run_records_a_clone_it_cannot_read_after(box, monkeypatch, tmp_path):
     code, record, _ = fake_box_run(box, monkeypatch, tmp_path, json.dumps(RESULT) + "\n", after_fails=True)
     assert code == 0 and record["head_after"] is None and record["head_before"] == "1" * 40
+
+
+# --- the App's token for the box (Phase 2 step 2.1c, item #110) ---
+
+class FakeFeed:
+    def __init__(self):
+        self.stopped = 0
+
+    def stop(self):
+        self.stopped += 1
+
+
+def test_the_wrapper_no_longer_reads_the_box_github_token(box, box_dir):
+    """Criterion 1 of #110: the Keychain entry of the owner's fine-grained token is read by nothing in the box."""
+    assert not hasattr(box, "GITHUB_TOKEN") and list(box.TOKEN_ENV) == ["agent-box-claude"]
+    for path in [*box_dir.glob("*.py"), box_dir / "entrypoint.sh", box_dir / "gitconfig", box_dir / "Dockerfile"]:
+        assert "agent-box-github" not in path.read_text(encoding="utf-8"), path
+
+
+def test_token_env_keeps_the_hosts_github_tokens_out_of_docker(box, monkeypatch):
+    monkeypatch.setenv("GH_TOKEN", "ghs_host_session_token")
+    monkeypatch.setenv("GITHUB_TOKEN", "ghp_owner_token")
+    read = []
+    monkeypatch.setattr(box, "keychain", lambda s: read.append(s) or "claude-secret")
+    env = box.token_env()
+    assert read == ["agent-box-claude"]
+    assert env["CLAUDE_CODE_OAUTH_TOKEN"] == "claude-secret"
+    assert "GH_TOKEN" not in env and "GITHUB_TOKEN" not in env and env.get("PATH") == os.environ.get("PATH")
+
+
+class Clock:
+    def __init__(self, t=1_800_000_000.0):
+        self.t = t
+
+    def __call__(self):
+        return self.t
+
+
+def stamp(epoch):
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(epoch))
+
+
+def minter(clock, tokens, fail=None):
+    """Mints the tokens in order, each valid an hour from the clock; raises fail() when it gives one."""
+    it = iter(tokens)
+
+    def mint():
+        if fail and fail():
+            raise box_error[0]("POST /app/installations/1/access_tokens: HTTP 502")
+        return {"token": next(it), "expires_at": stamp(clock() + 3600), "repository": "o/r"}
+    return mint
+
+
+box_error = []
+
+
+@pytest.fixture
+def feed_parts(box, tmp_path):
+    box_error[:] = [box.BoxError]
+    clock = Clock()
+    revoked = []
+    folder = tmp_path / "boxes" / "b1" / "github"
+    log = tmp_path / "boxes" / "b1" / "token.log"
+    (tmp_path / "boxes" / "b1").mkdir(parents=True)
+    return clock, revoked, folder, log
+
+
+def wait_for(predicate, seconds=5.0):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if predicate():
+            return True
+        time.sleep(0.01)
+    return predicate()
+
+
+def test_feed_writes_the_first_token_by_one_rename_into_a_closed_folder(box, feed_parts, monkeypatch):
+    clock, revoked, folder, log = feed_parts
+    renames = []
+    real_replace = os.replace
+    monkeypatch.setattr(box.os, "replace", lambda a, b: renames.append((a, b)) or real_replace(a, b))
+    feed = box.TokenFeed(str(folder), minter(clock, ["ghs_first"]), revoked.append, str(log), check_s=60, now=clock)
+    feed.start()
+    try:
+        token = folder / "token"
+        assert token.read_text(encoding="ascii") == "ghs_first"
+        assert stat.S_IMODE(token.stat().st_mode) == 0o600 and stat.S_IMODE(folder.stat().st_mode) == 0o700
+        assert [os.path.basename(b) for _, b in renames] == ["token"] and os.listdir(folder) == ["token"]
+        assert feed._thread.daemon, "the renewal lives only as long as the wrapper"
+    finally:
+        feed.stop()
+    assert "ghs_first" not in log.read_text(encoding="utf-8")
+
+
+def test_feed_that_cannot_mint_stops_the_start(box, feed_parts):
+    clock, revoked, folder, log = feed_parts
+    feed = box.TokenFeed(str(folder), minter(clock, [], fail=lambda: True), revoked.append, str(log), now=clock)
+    with pytest.raises(box.BoxError, match="HTTP 502"):
+        feed.start()
+    assert not (folder / "token").exists() and feed._thread is None
+
+
+WHEN = "2026-12-02T10:00:00Z"
+
+
+@pytest.mark.parametrize("answer, fragment", [({"token": "ghs_a\nb", "expires_at": WHEN}, "not plain"),
+                                              ({"token": "", "expires_at": WHEN}, "not plain"),
+                                              ({"token": "ghs_ok", "expires_at": "soon"}, "not a time"),
+                                              (None, "not plain")])
+def test_feed_refuses_an_answer_it_cannot_use_without_its_text(box, feed_parts, answer, fragment):
+    clock, revoked, folder, log = feed_parts
+    feed = box.TokenFeed(str(folder), lambda: answer, revoked.append, str(log), now=clock)
+    with pytest.raises(box.BoxError, match=fragment) as exc:
+        feed.start()
+    assert "ghs_a" not in str(exc.value) and not (folder / "token").exists()
+
+
+def test_feed_renews_only_when_less_than_the_margin_is_left(box, feed_parts):
+    clock, revoked, folder, log = feed_parts
+    feed = box.TokenFeed(str(folder), minter(clock, ["ghs_one", "ghs_two", "ghs_three"]), revoked.append, str(log),
+                         check_s=0.01, now=clock)
+    feed.start()
+    try:
+        clock.t += 3600 - 900 - 5  # 15 minutes and 5 seconds left: not yet
+        time.sleep(0.2)
+        assert (folder / "token").read_text(encoding="ascii") == "ghs_one"
+        clock.t += 10  # less than 15 minutes left
+        assert wait_for(lambda: (folder / "token").read_text(encoding="ascii") == "ghs_two")
+        time.sleep(0.2)
+        assert (folder / "token").read_text(encoding="ascii") == "ghs_two", "a fresh token is not replaced"
+    finally:
+        feed.stop()
+    text = log.read_text(encoding="utf-8")
+    assert "renewed, expires" in text and "ghs_" not in text
+
+
+def test_feed_keeps_the_old_token_after_a_failed_renewal_and_retries_later(box, feed_parts, monkeypatch):
+    clock, revoked, folder, log = feed_parts
+    monkeypatch.setattr(box, "RETRY_S", 30)
+    failing = [False]
+    feed = box.TokenFeed(str(folder), minter(clock, ["ghs_one", "ghs_two"], fail=lambda: failing[0]),
+                         revoked.append, str(log), check_s=0.01, now=clock)
+    feed.start()
+    try:
+        failing[0] = True
+        clock.t += 3600 - 60
+        assert wait_for(lambda: "renewal failed" in log.read_text(encoding="utf-8"))
+        assert (folder / "token").read_text(encoding="ascii") == "ghs_one"
+        failing[0] = False
+        time.sleep(0.2)
+        assert (folder / "token").read_text(encoding="ascii") == "ghs_one", "no new attempt before RETRY_S"
+        clock.t += 31
+        assert wait_for(lambda: (folder / "token").read_text(encoding="ascii") == "ghs_two")
+    finally:
+        feed.stop()
+    text = log.read_text(encoding="utf-8")
+    assert text.count("renewal failed") == 1 and "HTTP 502" in text and "ghs_" not in text
+
+
+def test_feed_stop_revokes_the_token_and_removes_the_file(box, feed_parts):
+    clock, revoked, folder, log = feed_parts
+    feed = box.TokenFeed(str(folder), minter(clock, ["ghs_one"]), revoked.append, str(log), check_s=0.01, now=clock)
+    feed.start()
+    feed.stop()
+    assert revoked == ["ghs_one"] and not (folder / "token").exists()
+    assert not feed._thread.is_alive()
+    assert "revoked at exit" in log.read_text(encoding="utf-8")
+
+
+def test_feed_stop_goes_on_when_github_does_not_revoke(box, feed_parts):
+    clock, revoked, folder, log = feed_parts
+
+    def refuse(token):
+        raise box.BoxError("GitHub did not revoke the token: DELETE /installation/token: HTTP 401")
+
+    feed = box.TokenFeed(str(folder), minter(clock, ["ghs_one"]), refuse, str(log), check_s=60, now=clock)
+    feed.start()
+    feed.stop()
+    assert not (folder / "token").exists()
+    text = log.read_text(encoding="utf-8")
+    assert "not revoked at exit, it ends at its expiry" in text and "ghs_one" not in text
+
+
+def test_app_minter_and_revoker_turn_the_helpers_errors_into_box_errors(box):
+    class TokenError(Exception):
+        pass
+
+    class Mod:
+        def mint(self, root):
+            raise TokenError("the Keychain entry `agent-app-key` cannot be read (security exit 51)")
+
+        def api(self, method, path, auth, ok=(200,)):
+            assert (method, path, ok) == ("DELETE", "/installation/token", (204,))
+            raise TokenError(f"{method} {path}: HTTP 401")
+
+    mod = Mod()
+    mod.TokenError = TokenError
+    with pytest.raises(box.BoxError, match="no token from the App: the Keychain entry"):
+        box.app_minter(mod)()
+    with pytest.raises(box.BoxError, match="did not revoke the token: DELETE /installation/token: HTTP 401"):
+        box.app_revoker(mod)("ghs_x")
+
+
+def test_bot_identity_comes_from_the_app_key(box):
+    mod = box.app_token()
+    name, address = box.bot_identity(mod)
+    app = json.loads((pathlib.Path(box.REPO) / ".claude" / "guard.json").read_text(encoding="utf-8"))["app"]
+    assert (name, address) == (app["login"], f"{app['user_id']}+{app['login']}@users.noreply.github.com")
+
+
+def fake_prepare(box, monkeypatch, tmp_path, clone_exit):
+    """prepare() up to the clone inside the box, with every outside call faked."""
+    feeds = []
+
+    class Feed(FakeFeed):
+        def __init__(self, folder, mint, revoke, log, **kw):
+            super().__init__()
+            self.path, self.log_path, self.started = os.path.join(folder, "token"), log, False
+            feeds.append(self)
+
+        def start(self):
+            self.started = True
+
+    monkeypatch.setattr(box, "probe_gate", lambda pins: None)
+    monkeypatch.setattr(box, "box_root", lambda: str(tmp_path / "root"))
+    monkeypatch.setattr(box, "git", lambda *a, **k: "https://github.com/o/r.git")
+    monkeypatch.setattr(box, "bot_identity", lambda mod: BOT)
+    monkeypatch.setattr(box, "keychain", lambda s: "claude-secret")
+    monkeypatch.setattr(box, "clean_image", lambda: "agent-box:" + "a" * 40)
+    judge = tmp_path / "judge"
+    judge.mkdir()
+    monkeypatch.setattr(box, "take_judge", lambda root: ("b" * 40, str(judge)))
+    monkeypatch.setattr(box, "managed_settings", lambda j: {})
+    monkeypatch.setattr(box, "TokenFeed", Feed)
+    seen = []
+
+    def fake_run(argv, **kw):
+        seen.append((argv, kw.get("env")))
+        return subprocess.CompletedProcess(argv, clone_exit)
+
+    monkeypatch.setattr(box.subprocess, "run", fake_run)
+    monkeypatch.setattr(box, "clone_facts", lambda image, clone: {"head": "c" * 40, "branch": "main",
+                                                                   "boundary": "own"})
+    monkeypatch.setattr(box, "set_hooks_path", lambda image, clone, name: None)
+    return feeds, seen
+
+
+def test_prepare_starts_the_feed_before_the_clone_and_hands_it_over(box, monkeypatch, tmp_path):
+    feeds, seen = fake_prepare(box, monkeypatch, tmp_path, 0)
+    monkeypatch.setenv("GH_TOKEN", "ghs_host_session_token")
+    image, judge_sha, mount_list, env, identity, feed = box.prepare("b1", "b1")
+    assert feed is feeds[0] and feed.started and feed.stopped == 0 and identity == BOT
+    ((argv, docker_env),) = seen
+    assert "git" in argv and f"BOX_GIT_EMAIL={BOT[1]}" in argv and "GH_TOKEN" not in docker_env
+
+
+def test_prepare_stops_the_feed_when_the_clone_fails(box, monkeypatch, tmp_path):
+    feeds, _ = fake_prepare(box, monkeypatch, tmp_path, 128)
+    with pytest.raises(box.BoxError, match="the clone inside the box failed"):
+        box.prepare("b1", "b1")
+    assert feeds[0].started and feeds[0].stopped == 1

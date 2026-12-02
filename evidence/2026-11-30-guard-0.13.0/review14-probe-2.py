@@ -5,6 +5,8 @@ answer records the exit code and stderr, and an answer other than (exit 0, empty
 or (exit 0 or 2, JSON on stdout) for a decision, is printed as UNEXPECTED and makes the script exit 1.
 
 usage: python3 review14-probe-2.py <0.12.3 guard.py> <head guard.py> <scratch dir>
+(round 12's review: it makes its own `probe-repo` in the scratch dir, as guard-probe-round-11.py does; the
+first run used the one that script had left there)
 """
 import hashlib
 import json
@@ -48,6 +50,12 @@ def ask(guard, cmd, cwd):
 for name, path in (("0.12.3", OLD), ("head", NEW)):
     print(f"{name}: sha256 {hashlib.sha256(open(path, 'rb').read()).hexdigest()}")
 cwd = os.path.join(S, "probe-repo")
+if not os.path.isdir(os.path.join(cwd, ".git")):  # as guard-probe-round-11.py makes it
+    os.makedirs(cwd, exist_ok=True)
+    genv = dict(os.environ, GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1")
+    for args in (["init", "-q", "-b", "feat/x"], ["-c", "user.name=p", "-c", "user.email=p@x", "commit", "-q",
+                                                  "--allow-empty", "-m", "x"]):
+        subprocess.run(["git", "-C", cwd] + args, check=True, env=genv, capture_output=True)
 for c in CMDS:
     print(c[:100])
     print("   0.12.3:", ask(OLD, c, cwd))

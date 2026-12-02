@@ -230,6 +230,19 @@ every finding.
   `replay-33245a8-f594b4d-own.txt` and `replay-33245a8-f594b4d-client.txt` (round 11's guard against round 12's).
 - `done-evidence-final-f594b4d.txt`: the final checks at the head of round 12's code and rows.
 
+## The review of round 12
+
+- `review-17-head-9190c47.txt` with its receipt: the review of `dc5e2f7..9190c47`.
+- `replay-diff.py` with `replay-diff-33245a8-f594b4d.txt`: the replay cells of `33245a8` and `f594b4d` compared by
+  cause, counts only (its MAJOR).
+- `ab-time-merge.py` with `ab-time-merge-f594b4d.txt`: `hook pre` timed on the merge form under the key in the probe
+  clone of round 12, for 0.12.3, `33245a8` and `f594b4d`. A first try looked the heads up with `git log --all`,
+  which does not list the clone's detached commits; it timed a merge with an empty head and is not kept.
+- `review14-probe-2.py` now makes its own `probe-repo`; `review14-probe-2-9190c47.txt` is its run in a fresh folder,
+  with the same answers as `review14-probe-2-dc5e2f7.txt`. The copy that made that first file is in `9190c47`.
+- `done-evidence-final-9190c47.txt`: the final checks over the record commit of round 12, which edits `README.md` and
+  `docs/SYSTEM.md`.
+
 ## Names
 
 Each file here was cut from a file of the orchestrating session (machine paths replaced). The scripts that cut them
@@ -420,7 +433,7 @@ are not kept; this table gives each file's source and the sha256 of the committe
 | `review-receipts/718c6e2cc5805ff481e16538f9cfe12df3313bc2.json` | `<main checkout>/.git/worktrees/merge718/fresh-review/718c6e2cc5805ff481e16538f9cfe12df3313bc2.json` | `1dd83ef14fcea2550fd5e29b3b591e45292409a2e6cc3280e7dbf1c46fab44af` |
 | `review-16-record-dc5e2f7.txt` | `<scratch>/fr/review-docs-dc5e2f7.txt` | `3554a661423814dcf080788d716d7460fb6e11b7ba4e60d520a97efeb6d045e3` |
 | `review-receipts/dc5e2f71c3070a602d1bfd70fd17303e6f0d31be.json` | `<main checkout>/.git/worktrees/guard-0130/fresh-review/dc5e2f71c3070a602d1bfd70fd17303e6f0d31be.json` | `977346c235f1de24e704ac47d44ada30e8fd9139281e32578be585f9b2cd482d` |
-| `review14-probe-2.py` | `<scratch>/ev-r11/review14-probe-2.py` | `dcff9d30e320d5275004f65ac5d020ccb8498782ad908af40c0a4c2a464c36e3` |
+| `review14-probe-2.py` | `<scratch>/ev-r11/review14-probe-2.py` | `cbd58126fce4ddac21494834885e23fbb86edc40a42ea076633233541f9b6f61` |
 | `review14-probe-2-dc5e2f7.txt` | `<scratch>/ev-r11/review14-probe-2-dc5e2f7.txt` | `51a67f89a255400893daf8dc1ef47bc4c82784272815157b8c0846c94c78f2a1` |
 | `round-12-rows-red-33245a8.txt` | `<scratch>/r12/rows-red-33245a8.txt` | `3068872b77b888384f94e560eabbf4cc3ea50e1907bed252302cf8a0cd313b0b` |
 | `breaks-r12.py` | `<scratch>/ev-r12/breaks-r12.py` | `81db17a28ba4da37d54ac7878c392881d2e7ddf6794bbf63116e61209d7f9a5e` |
@@ -435,3 +448,11 @@ are not kept; this table gives each file's source and the sha256 of the committe
 | `replay-33245a8-f594b4d-own.txt` | `<scratch>/replay/out-33245a8-f594b4d/own.log` | `99a285e58ad377d7c304bfa61e8bc677ccc313639a60a8226a739eebbffaaaf2` |
 | `replay-33245a8-f594b4d-client.txt` | `<scratch>/replay/out-33245a8-f594b4d/client.log` | `38f54fdeb8a177bd39ca3876f443703c8f356576ddbb1da6ab4ca3eeaa5d9286` |
 | `done-evidence-final-f594b4d.txt` | `<scratch>/ev-r12/done-evidence-final-f594b4d.txt` | `abe0ef4ff3dacc4f7965e0bf45748680dc27e1ff3f7f494243521fa61ac951a2` |
+| `review-17-head-9190c47.txt` | `<scratch>/fr/review-r12-head.txt` | `f36f5041400df5533a3dfdca4c689b0701c7f4657c887f50badbe676fcf1292b` |
+| `review-receipts/9190c47f082af165938e5c9b3a3002962bb25d14.json` | `<main checkout>/.git/worktrees/guard-0130/fresh-review/9190c47f082af165938e5c9b3a3002962bb25d14.json` | `35dd8ba4b8ad1589bf33b4cd2e2a2a5b92300e8b58d2f3d68acebd8101ac1e11` |
+| `replay-diff.py` | `<scratch>/ev-r13/replay-diff.py` | `5daf2431b84bff5c33f29a8fe162dfe5862b3a06f80102aef2938dc8f79e499e` |
+| `replay-diff-33245a8-f594b4d.txt` | `<scratch>/ev-r13/replay-diff-33245a8-f594b4d.txt` | `19ef517e295a349cda9e207f92e65aa72f8c5d2c5cdc4dc6e9c144d5883cad4d` |
+| `ab-time-merge.py` | `<scratch>/ev-r13/ab-time-merge.py` | `247e73026a06e5fc501755e1335f6db70d193ebf7906fe7ca049f3100e45a6a6` |
+| `ab-time-merge-f594b4d.txt` | `<scratch>/ev-r13/ab-time-merge-f594b4d.txt` | `b7e1944ddbc3b3bc06f9e1f2ed9a3ec2d6767b1cc878a36e61abef68aa72e3b8` |
+| `review14-probe-2-9190c47.txt` | `<scratch>/ev-r13/review14-probe-2-9190c47.txt` | `cc7ebe1cf7fe3d28ef384ba9905e935983fca20fbc4ff8e651e2b5e33afa17b1` |
+| `done-evidence-final-9190c47.txt` | `<scratch>/ev-r13/done-evidence-final-9190c47.txt` | `5ea0e51cd24158f63adc54ee45790b03f2e3565666991f751fad0490f5461cb5` |

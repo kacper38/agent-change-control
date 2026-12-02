@@ -238,6 +238,24 @@ def test_main_writes_the_identity_key_and_keeps_the_rest(probe, tmp_path):
     assert out.getvalue().splitlines()[-1].startswith("probe: 6 of 6 questions hold; wrote the identity key of ")
 
 
+READS_ON_PR = [{"date": "2026-12-01", "head": "6d7ffce", "pull_request": 131, "questions": {}, "why": "w"}]
+
+
+@pytest.mark.parametrize("old_live, kept", [
+    ({"date": "2026-12-01", "questions": {"old": {}}, "reads_on_pull_request": READS_ON_PR},
+     {"reads_on_pull_request": READS_ON_PR}),
+    (None, {}),
+])
+def test_a_live_run_replaces_its_own_keys_and_keeps_the_hand_written_ones(probe, tmp_path, old_live, kept):
+    record = tmp_path / "verified.json"
+    record.write_text(json.dumps({"identity": {"live": old_live}}))
+    probe.main(["--out", str(record), "--live", "--merge-base", "b" * 40, "--merge-head", "feat/x"],
+               out=io.StringIO(), ctx_factory=FakeGitHub, sleep=lambda s: None)
+    live = json.loads(record.read_text())["identity"]["live"]
+    assert {k: v for k, v in live.items() if k not in ("date", "questions")} == kept
+    assert live["date"] != "2026-12-01" and "old" not in live["questions"] and "commit-as-app" in live["questions"]
+
+
 def test_only_writes_nothing(probe, tmp_path):
     record = tmp_path / "verified.json"
     out = io.StringIO()

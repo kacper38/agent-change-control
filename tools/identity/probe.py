@@ -18,8 +18,9 @@ standard input, holds when GitHub accepts the JWT. Rerun it after each new key.
 It refuses to start when either branch exists. Deleting the two branches afterwards is the owner's act.
 
 A run without --only writes the key "identity" of tools/orchestration/verified.json and keeps every other key;
-a run without --live keeps the "live" part of the old record. --only never writes. No token or key byte is
-printed or written. Exit codes: 0 every question holds, 1 otherwise, 2 usage or no token.
+a run without --live keeps the "live" part of the old record, and a run with it replaces only that part's "date" and
+"questions", so the hand-written readings beside them (reads_on_pull_request) stay. --only never writes. No token
+or key byte is printed or written. Exit codes: 0 every question holds, 1 otherwise, 2 usage or no token.
 """
 import argparse
 import base64
@@ -347,9 +348,13 @@ def main(argv: list, out=None, ctx_factory: Callable[[], Ctx] = Ctx,
         path = Path(ns.out)
         old = (json.loads(path.read_text(encoding="utf-8")).get("identity") or {}) if path.exists() else {}
         today = _dt.datetime.fromtimestamp(ctx.now(), _dt.timezone.utc).date().isoformat()
+        live_part = old.get("live")
+        if ns.live:  # the run's own two keys are new; the hand-written ones (reads_on_pull_request) stay
+            kept = {k: v for k, v in live_part.items() if k not in ("date", "questions")} if isinstance(
+                live_part, dict) else {}
+            live_part = {"date": today, "questions": live_answers, **kept}
         record = {"schema": SCHEMA, "date": today, "app_id": ctx.app["id"], "repository": ctx.slug,
-                  "questions": answers,
-                  "live": {"date": today, "questions": live_answers} if ns.live else old.get("live")}
+                  "questions": answers, "live": live_part}
         write_record(path, record)
         tail = f"wrote the identity key of {path}"
     out.write(f"probe: {holding} of {len(every)} questions hold; {tail}\n")

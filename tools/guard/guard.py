@@ -4228,9 +4228,10 @@ def _box_git_env() -> dict:
     return env
 
 
-def _merge_paths_failed(cwd: str, sha: str, judge: Optional[str]) -> Optional[str]:
+def _merge_paths_failed(cwd: str, sha: str, judge: Optional[str], root: Optional[str] = None) -> Optional[str]:
     """None when the head changes no guarded path and deletes no test against the judge's commit, else what it
-    touches or why it cannot be seen, in words."""
+    touches or why it cannot be seen, in words. `root`: the folder whose agent link names an agent folder (the
+    judge's by default; round 12: the project folder for the host's merge, whose judge is origin's main)."""
     # round 3: replace objects and grafts would let the session show another commit's tree under a hash, and a
     # `diff.relative` setting would hide paths outside the cwd; both are files and settings of the clone, so git
     # runs here without them, without the commit-graph file and without any inherited GIT_* variable. Named limit
@@ -4258,7 +4259,7 @@ def _merge_paths_failed(cwd: str, sha: str, judge: Optional[str]) -> Optional[st
         return f"the guard cannot list what {sha} changes"
     fields = out.split("\0")
     for status, path in zip(fields[0::2], fields[1::2]):
-        what = guard_config_class(path, root=guard_root())  # 0.12.2: the agent link as the judge's folder holds it
+        what = guard_config_class(path, root=root or guard_root())  # 0.12.2: the agent link as that folder holds it
         if what:
             return f"the pull request changes {path}, which is {what}; that merge is the owner's"
         if status.startswith("D") and _is_test_file(path.split("/")):
@@ -6976,7 +6977,11 @@ def _is_reader_reason(reason: str) -> bool:
 # Round 6: the call's clone must be the project's (the same git common dir: a linked worktree is, a nested clone is
 # not), with one remote, `origin`, that gh does not point at another repository (`gh-resolved`), and no GH_REPO in the
 # hook's environment: gh merges on the repository its remotes name, and only origin's main holds the key.
-_HOST_MERGE_ASK = ("ask", MERGE_ASK_MSG.format(what="`gh pr merge`"))
+# Round 12, the owner's choice of 2026-12-01 on L's probe (d): a pull request whose commits are all his is no agent
+# work, so the forge's check passes it without his /approve; the merge keeps its ask when the head changes a path
+# guard-config guards or deletes a test, measured from its merge base with origin's main by the box's own check,
+# and when the clone does not hold the head.
+_HOST_MERGE_ASK =("ask", MERGE_ASK_MSG.format(what="`gh pr merge`"))
 _POLICY_REF = "refs/remotes/origin/main:.claude/guard.json"
 
 
@@ -7006,9 +7011,14 @@ def host_merge_turn(decision: Decision, ev: Event) -> Decision:
             return decision
         text = _git_out(["cat-file", "blob", _POLICY_REF], project)
         policy = json.loads(text) if text is not None and len(text) <= _RECEIPT_MAX else None
+        if not (isinstance(policy, dict) and policy.get("approval") == "required"):
+            return decision
+        main = _git_out(["rev-parse", "--verify", "--quiet", "refs/remotes/origin/main^{commit}"], project)
+        if main is None or _merge_paths_failed(cwd, _merge_form(ev)[1], main.strip(), root=project):
+            return decision
     except (OSError, subprocess.SubprocessError, ValueError):  # no folder, no git, a timeout, no JSON
         return decision
-    return ("logged", "") if isinstance(policy, dict) and policy.get("approval") == "required" else decision
+    return ("logged", "")
 
 
 def box_turn(name: str, decision: Decision, ev: Event, cfg: Optional[dict] = None) -> Decision:

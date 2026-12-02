@@ -799,6 +799,13 @@ M1-new | host | ref={"approval": "required"}; head=docs/tools/box/x.md | logged 
 M1-new | host | ref={"approval": "required"}; gone=src/x.py | logged | tracker-guard | gh pr merge 76 --merge --match-head-commit {HEAD} | -
 M1-new | host | ref={"approval": "required"}; head=src/x.py; cwd=sub/dir | logged | tracker-guard | gh pr merge 76 --merge --match-head-commit {HEAD} | -
 M2-kept | host | head=src/x.py | ask | tracker-guard | gh pr merge 76 --merge --match-head-commit {HEAD} | tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
+# round 12: the project's own agent link names its agent folder, wherever the guard itself is installed
+# (`link=NAME`: the project's `.claude/agents` links to its folder NAME); the reading is from the merge base, so a
+# guarded change main made after the head's base is not the head's (`ahead=PATH`: main moves on with PATH)
+M8-kept | host | ref={"approval": "required"}; head=defs/x.md; link=defs | ask | tracker-guard | gh pr merge 76 --merge --match-head-commit {HEAD} | tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
+M1-new | host | ref={"approval": "required"}; head=defs/x.md | logged | tracker-guard | gh pr merge 76 --merge --match-head-commit {HEAD} | -
+M1-new | host | ref={"approval": "required"}; head=src/x.py; ahead=.github/workflows/ci.yml | logged | tracker-guard | gh pr merge 76 --merge --match-head-commit {HEAD} | -
+M8-kept | host | ref={"approval": "required"}; head=.github/workflows/ci.yml; ahead=src/y.py | ask | tracker-guard | gh pr merge 76 --merge --match-head-commit {HEAD} | tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
 """  # noqa: E501
 
 SHELL = _rows(ROWS, 5)
@@ -875,8 +882,8 @@ def _merge_setup(work, setup: str) -> tuple:
             items["head"] = item[len("head="):]
         else:
             key, _, value = item.partition("=")
-            items[key] = value if key in ("receipt", "cwd", "worktree", "remote", "resolved", "ghrepo", "gone") \
-                or value == "none" else json.loads(value)
+            items[key] = value if key in ("receipt", "cwd", "worktree", "remote", "resolved", "ghrepo", "gone",
+                                          "ahead", "link") or value == "none" else json.loads(value)
     if "gone" in items:  # round 12: a file on main (below the ref's commit) that the head deletes
         (work / items["gone"]).parent.mkdir(parents=True, exist_ok=True)
         (work / items["gone"]).write_text("x\n")
@@ -901,6 +908,17 @@ def _merge_setup(work, setup: str) -> tuple:
         BP._git(work, "rm", "-q", items["gone"])
         BP._git(work, "commit", "-q", "-m", "head")
         head = BP._git(work, "rev-parse", "HEAD")
+    if "ahead" in items:  # round 12: origin's main moves on past the head's base with a change of this path
+        BP._git(work, "checkout", "-q", "--detach", "refs/remotes/origin/main")
+        (work / items["ahead"]).parent.mkdir(parents=True, exist_ok=True)
+        (work / items["ahead"]).write_text("y\n")
+        BP._git(work, "add", items["ahead"])
+        BP._git(work, "commit", "-q", "-m", "main moves on")
+        BP._git(work, "update-ref", "refs/remotes/origin/main", BP._git(work, "rev-parse", "HEAD"))
+        BP._git(work, "checkout", "-q", "--detach", head)
+    if "link" in items:  # round 12: the project's `.claude/agents` is a link to this folder of the project
+        (work / items["link"]).mkdir(exist_ok=True)
+        (work / ".claude" / "agents").symlink_to(f"../{items['link']}")
     if "receipt" in items:
         BP._receipt(work, head or BP.SHA, items["receipt"])
     cwd, project = work, work  # round 5: MERGE_ROWS' header

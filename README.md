@@ -667,7 +667,9 @@ A session on the host works on GitHub as the GitHub App named by the key
   `setup` refuses, and the hook below warns, when origin's fetch or push
   address as git resolves it (`pushurl`, `insteadOf`, `pushInsteadOf`) is
   not the repository's https address: a push there would not ask the helper
-  and would go out with another login.
+  and would go out with another login. It reads origin alone: a push to
+  another remote, or to an address typed on the command line, is not
+  checked (named in `DECISIONS.md`).
 - The `SessionStart` hook `app_token.py session-env` appends one line to the
   file `CLAUDE_ENV_FILE` names; Claude Code sources it before each Bash call,
   a subagent's included, so `gh` takes `GH_TOKEN` from `token` at each call.

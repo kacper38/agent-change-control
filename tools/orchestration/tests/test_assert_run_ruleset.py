@@ -215,5 +215,5 @@ def test_read_ruleset_rules_only_never_reads_the_token(ar, monkeypatch):
         raise AssertionError(path)
 
     monkeypatch.setattr(ar, "gh_api", gh_api)
-    assert ar.read_ruleset(str(FILE), str(ROOT), full=False) == []
+    assert ar.read_ruleset(wanted(), str(ROOT), full=False) == []
     assert seen == ["repos/{owner}/{repo}/rulesets", "repos/{owner}/{repo}/rulesets/26124070"]

@@ -10,12 +10,12 @@ run: FILE is the stdout of `claude -p --output-format json|stream-json`; the las
 success with structured output, no permission denial (on any result message), no null stage and no outstanding
 background work. worker: FILE is a `worker-result/1` object; its head must be the branch tip and every check must
 have exited 0. merge-ready: pull request N must be open, its head the branch tip, its checks green, a fresh-review
-receipt approve that head, the pull request add a DECISIONS.md line and the live ruleset equal the file in its
-rules (step 2.7); on a pass the merge command is printed, never run. ruleset: the live ruleset named as in FILE
-(default .github/rulesets/main.json) equals the file, rule by rule, and the repository's default workflow token is
-`read` and cannot approve (item #107). One line per problem (FAIL, or GAP for what could not be read: a gap never
-passes), then a summary. The App's token reads `bypass_actors` as null and gets 403 on the workflow token, so
-merge-ready, run as the App, leaves both out; `ruleset` reads them under the owner's login.
+receipt approve that head, the pull request add a DECISIONS.md line and the live ruleset equal the file as committed
+on origin's main in its rules (step 2.7); on a pass the merge command is printed, never run. ruleset: the live
+ruleset named as in FILE (default .github/rulesets/main.json) equals the file, rule by rule, and the repository's
+default workflow token is `read` and cannot approve (item #107). One line per problem (FAIL, or GAP for what could
+not be read: a gap never passes), then a summary. The App's token reads `bypass_actors` as null and gets 403 on
+the workflow token, so merge-ready, run as the App, leaves both out; `ruleset` reads them under the owner's login.
 Exit codes: 0 pass, 1 a failure or a gap, 2 usage.
 """
 from __future__ import annotations
@@ -297,7 +297,7 @@ def _pr_number(text: str) -> int:
 
 
 def merge_ready(number: int, repo: str, out) -> int:
-    """check_merge, then the live ruleset, rules only: a session runs this as the App, which sees no admin part."""
+    """check_merge, then the live ruleset against main's file, rules only: a session runs this as the App."""
     pr = gh_pr_view(number, repo)
     branch = pr.get("headRefName") if isinstance(pr, dict) else None
     head = pr.get("headRefOid") if isinstance(pr, dict) else None
@@ -306,12 +306,15 @@ def merge_ready(number: int, repo: str, out) -> int:
     local = branch_ref(repo, f"refs/heads/{branch}") if ok_branch else None
     receipt = read_receipt(receipt_folder(repo), head) if _is_sha(head) else None
     problems = check_merge(pr, remote, local, receipt)
-    problems += [f"ruleset: {p}" for p in read_ruleset(RULESET_FILE, repo, full=False)]
+    wanted = main_ruleset(repo)
+    problems += ([f"ruleset: {p}" for p in read_ruleset(wanted, repo, full=False)] if wanted is not None
+                 else [f"ruleset: GAP {MAIN_RULESET} could not be read"])
     info = [RULES_ONLY_NOTE] + ([] if problems else [f"gh pr merge {number} --merge --match-head-commit {head}"])
     return report("merge-ready", problems, info, out)
 
 
 RULESET_FILE = os.path.join(".github", "rulesets", "main.json")
+MAIN_RULESET = "refs/remotes/origin/main:.github/rulesets/main.json"
 RULESET_KEYS = ("name", "target", "enforcement", "conditions", "bypass_actors")
 ADMIN_ONLY_KEYS = ("bypass_actors",)
 RULES_ONLY_NOTE = ("ruleset: rules only; bypass_actors and the default workflow token were not compared (an admin's "
@@ -377,8 +380,17 @@ def check_ruleset(wanted, listing, live, token, full: bool = True) -> list:
     return problems
 
 
-def read_ruleset(file: str, repo: str, full: bool = True) -> list:
-    wanted = load_json(os.path.join(repo, file) if not os.path.isabs(file) else file)
+def main_ruleset(repo: str):
+    """The ruleset file as committed on origin's main, as last fetched: the reviewed text, never a working tree's
+    copy (review of #134). None when git cannot read it or it is no JSON."""
+    text = _run(["git", "show", MAIN_RULESET], repo, GIT_TIMEOUT_S)
+    try:
+        return None if text is None else json.loads(text)
+    except ValueError:
+        return None
+
+
+def read_ruleset(wanted, repo: str, full: bool = True) -> list:
     listing = gh_api("repos/{owner}/{repo}/rulesets", repo)
     named = [r for r in listing if isinstance(r, dict) and isinstance(wanted, dict)
              and r.get("name") == wanted.get("name")] if isinstance(listing, list) else []
@@ -389,7 +401,8 @@ def read_ruleset(file: str, repo: str, full: bool = True) -> list:
 
 
 def ruleset(file: str, repo: str, out) -> int:
-    return report("ruleset", read_ruleset(file, repo), [], out)
+    wanted = load_json(os.path.join(repo, file) if not os.path.isabs(file) else file)
+    return report("ruleset", read_ruleset(wanted, repo), [], out)
 
 
 def main(argv: list | None = None, out=None) -> int:

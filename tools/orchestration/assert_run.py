@@ -10,10 +10,12 @@ run: FILE is the stdout of `claude -p --output-format json|stream-json`; the las
 success with structured output, no permission denial (on any result message), no null stage and no outstanding
 background work. worker: FILE is a `worker-result/1` object; its head must be the branch tip and every check must
 have exited 0. merge-ready: pull request N must be open, its head the branch tip, its checks green, a fresh-review
-receipt approve that head and the pull request add a DECISIONS.md line; on a pass the merge command is printed,
-never run. ruleset: the live ruleset named as in FILE (default .github/rulesets/main.json) equals the file, rule by
-rule, and the repository's default workflow token is `read` and cannot approve (item #107). One line per problem
-(FAIL, or GAP for what could not be read: a gap never passes), then a summary.
+receipt approve that head, the pull request add a DECISIONS.md line and the live ruleset equal the file in its
+rules (step 2.7); on a pass the merge command is printed, never run. ruleset: the live ruleset named as in FILE
+(default .github/rulesets/main.json) equals the file, rule by rule, and the repository's default workflow token is
+`read` and cannot approve (item #107). One line per problem (FAIL, or GAP for what could not be read: a gap never
+passes), then a summary. The App's token reads `bypass_actors` as null and gets 403 on the workflow token, so
+merge-ready, run as the App, leaves both out; `ruleset` reads them under the owner's login.
 Exit codes: 0 pass, 1 a failure or a gap, 2 usage.
 """
 from __future__ import annotations
@@ -295,6 +297,7 @@ def _pr_number(text: str) -> int:
 
 
 def merge_ready(number: int, repo: str, out) -> int:
+    """check_merge, then the live ruleset, rules only: a session runs this as the App, which sees no admin part."""
     pr = gh_pr_view(number, repo)
     branch = pr.get("headRefName") if isinstance(pr, dict) else None
     head = pr.get("headRefOid") if isinstance(pr, dict) else None
@@ -303,12 +306,16 @@ def merge_ready(number: int, repo: str, out) -> int:
     local = branch_ref(repo, f"refs/heads/{branch}") if ok_branch else None
     receipt = read_receipt(receipt_folder(repo), head) if _is_sha(head) else None
     problems = check_merge(pr, remote, local, receipt)
-    info = [] if problems else [f"gh pr merge {number} --merge --match-head-commit {head}"]
+    problems += [f"ruleset: {p}" for p in read_ruleset(RULESET_FILE, repo, full=False)]
+    info = [RULES_ONLY_NOTE] + ([] if problems else [f"gh pr merge {number} --merge --match-head-commit {head}"])
     return report("merge-ready", problems, info, out)
 
 
 RULESET_FILE = os.path.join(".github", "rulesets", "main.json")
 RULESET_KEYS = ("name", "target", "enforcement", "conditions", "bypass_actors")
+ADMIN_ONLY_KEYS = ("bypass_actors",)
+RULES_ONLY_NOTE = ("ruleset: rules only; bypass_actors and the default workflow token were not compared (an admin's "
+                   "view: `assert_run.py ruleset` under the owner's login)")
 
 
 def gh_api(path: str, repo: str):
@@ -332,7 +339,8 @@ def _rules(ruleset: dict) -> dict:
     return found
 
 
-def check_ruleset(wanted, listing, live, token) -> list:
+def check_ruleset(wanted, listing, live, token, full: bool = True) -> list:
+    """full=False leaves out ADMIN_ONLY_KEYS and the token (pass None): what the App's token can read."""
     if not isinstance(wanted, dict) or not isinstance(wanted.get("name"), str) or not isinstance(
             wanted.get("rules"), list):
         return ["FAIL the ruleset file is no ruleset object with a name and rules"]
@@ -347,6 +355,8 @@ def check_ruleset(wanted, listing, live, token) -> list:
             problems.append(f"GAP ruleset {named[0].get('id')} could not be read")
         else:
             for key in RULESET_KEYS:
+                if not full and key in ADMIN_ONLY_KEYS:
+                    continue
                 if live.get(key) != wanted.get(key):
                     problems.append(f"FAIL {key}: live {json.dumps(live.get(key))}, file {json.dumps(wanted.get(key))}")
             have, want = _rules(live), _rules(wanted)
@@ -354,6 +364,8 @@ def check_ruleset(wanted, listing, live, token) -> list:
                 if have.get(kind, "absent") != want.get(kind, "absent"):
                     problems.append(f"FAIL rule {kind}: live {json.dumps(have.get(kind, 'absent'))}, "
                                     f"file {json.dumps(want.get(kind, 'absent'))}")
+    if not full:
+        return problems
     if not isinstance(token, dict):
         problems.append("GAP the default workflow token's permissions could not be read")
     else:
@@ -365,15 +377,19 @@ def check_ruleset(wanted, listing, live, token) -> list:
     return problems
 
 
-def ruleset(file: str, repo: str, out) -> int:
+def read_ruleset(file: str, repo: str, full: bool = True) -> list:
     wanted = load_json(os.path.join(repo, file) if not os.path.isabs(file) else file)
     listing = gh_api("repos/{owner}/{repo}/rulesets", repo)
     named = [r for r in listing if isinstance(r, dict) and isinstance(wanted, dict)
              and r.get("name") == wanted.get("name")] if isinstance(listing, list) else []
     rid = named[0].get("id") if len(named) == 1 else None
     live = gh_api(f"repos/{{owner}}/{{repo}}/rulesets/{rid}", repo) if isinstance(rid, int) else None
-    token = gh_api("repos/{owner}/{repo}/actions/permissions/workflow", repo)
-    return report("ruleset", check_ruleset(wanted, listing, live, token), [], out)
+    token = gh_api("repos/{owner}/{repo}/actions/permissions/workflow", repo) if full else None
+    return check_ruleset(wanted, listing, live, token, full)
+
+
+def ruleset(file: str, repo: str, out) -> int:
+    return report("ruleset", read_ruleset(file, repo), [], out)
 
 
 def main(argv: list | None = None, out=None) -> int:

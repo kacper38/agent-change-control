@@ -300,19 +300,55 @@ def test_newest_receipt_follows_fresh_review_naming(ar, tmp_path):
     assert ar.read_receipt(folder, SHA)[1] is None
 
 
-def test_merge_ready_main_prints_the_merge_command_only_on_pass(ar, monkeypatch, tmp_path, capsys):
+RULESET = HERE.parents[2] / ".github" / "rulesets" / "main.json"
+
+
+def forge_as_the_app(enforcement="active"):
+    """gh_api as the App's token answers: the listing and the ruleset with bypass_actors null, no token read."""
+    rs = json.loads(RULESET.read_text())
+
+    def gh_api(path, repo):
+        if path.endswith("/rulesets"):
+            return [{"id": 26124070, "name": rs["name"]}]
+        if path.endswith("/rulesets/26124070"):
+            return {**rs, "id": 26124070, "bypass_actors": None, "enforcement": enforcement}
+        raise AssertionError(path)
+    return gh_api
+
+
+def merge_ready_setup(ar, monkeypatch, tmp_path, enforcement="active"):
     monkeypatch.setattr(ar, "gh_pr_view", lambda n, repo: pr(number=n))
     monkeypatch.setattr(ar, "remote_tip", lambda repo, b: SHA)
     monkeypatch.setattr(ar, "branch_ref", lambda repo, ref: None)
     monkeypatch.setattr(ar, "receipt_folder", lambda repo: str(tmp_path))
+    monkeypatch.setattr(ar, "gh_api", forge_as_the_app(enforcement))
+    (tmp_path / ".github" / "rulesets").mkdir(parents=True)
+    (tmp_path / ".github" / "rulesets" / "main.json").write_text(RULESET.read_text())
+
+
+def test_merge_ready_main_prints_the_merge_command_only_on_pass(ar, monkeypatch, tmp_path, capsys):
+    merge_ready_setup(ar, monkeypatch, tmp_path)
     assert ar.main(["merge-ready", "7", "--repo", str(tmp_path)]) == 1
     out = capsys.readouterr().out.splitlines()
-    assert out == [f"FAIL: no fresh-review receipt for {SHA}", "assert_run merge-ready: FAIL (1 problems)"]
+    assert out == [f"FAIL: no fresh-review receipt for {SHA}", ar.RULES_ONLY_NOTE,
+                   "assert_run merge-ready: FAIL (1 problems)"]
     pathlib.Path(fresh_review.receipt_path(str(tmp_path), SHA)).write_text(json.dumps({"sha": SHA,
                                                                                        "verdict": "APPROVE"}))
     assert ar.main(["merge-ready", "7", "--repo", str(tmp_path)]) == 0
-    assert capsys.readouterr().out.splitlines() == [f"gh pr merge 7 --merge --match-head-commit {SHA}",
+    assert capsys.readouterr().out.splitlines() == [ar.RULES_ONLY_NOTE,
+                                                    f"gh pr merge 7 --merge --match-head-commit {SHA}",
                                                     "assert_run merge-ready: PASS"]
+
+
+def test_merge_ready_fails_when_the_live_ruleset_differs(ar, monkeypatch, tmp_path, capsys):
+    """Step 2.7: a break-glass edit of the ruleset stops every merge until the file is applied again."""
+    merge_ready_setup(ar, monkeypatch, tmp_path, enforcement="disabled")
+    pathlib.Path(fresh_review.receipt_path(str(tmp_path), SHA)).write_text(json.dumps({"sha": SHA,
+                                                                                       "verdict": "APPROVE"}))
+    assert ar.main(["merge-ready", "7", "--repo", str(tmp_path)]) == 1
+    out = capsys.readouterr().out.splitlines()
+    assert out[0].startswith("ruleset: FAIL enforcement: live \"disabled\"")
+    assert not any(line.startswith("gh pr merge") for line in out)
 
 
 def test_receipt_folder_is_the_git_dir(ar, repo):

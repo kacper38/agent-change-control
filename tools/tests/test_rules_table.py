@@ -1,5 +1,6 @@
 """Rules table (Phase 1 plan step 1.6, tracker item #70): `docs/RULES.md` has a row for every rule of `AGENTS.md`
-that names its enforcer or says judgment, every named enforcer exists, and no relaxation is in force past its end."""
+that names its enforcer or says judgment, every named enforcer exists, no relaxation is in force past its end, and
+the rules kept from the build's relaxations have their rows (item #112)."""
 import ast
 import datetime
 import json
@@ -16,7 +17,9 @@ SECTIONS = {"NN": "Non-negotiables", "CP": "Coding principles", "WF": "Working f
             "ST": "Default stack choices", "MR": "Model routing", "OR": "Orchestration"}
 EXTRA_RULE_IDS = {"MR-5", "MR-6"}  # the paragraph under the model table, which `items` does not count
 D12_IDS = {"D12-1", "D12-2", "D12-3", "D12-4", "D12-5"}  # plan rev 3, D12: the controls `docs/RULES.md` lists
-RELAXATION_IDS = {"P5-1", "P5-2", "P5-3", "P5-4", "P5-5", "P5-6", "L-fleet", "L-rules-off", "S-1", "S-2"}
+# the build's relaxations: they ended at delivery and their rows left `docs/RULES.md` (Phase 2 plan, step 2.5, #112)
+BUILD_RELAXATION_IDS = {"P5-1", "P5-2", "P5-3", "P5-4", "P5-5", "P5-6", "L-fleet", "L-rules-off", "S-1", "S-2"}
+KEPT_IDS = {"P5-2", "P5-4", "P5-6"}  # kept as rules by the owner's word at delivery (Phase 2 plan, act 17, 2026-12-03)
 TESTPATHS = re.findall(r'"([^"]+)"', re.search(r"testpaths\s*=\s*\[(.*?)\]",
                                                (ROOT / "pyproject.toml").read_text(encoding="utf-8")).group(1))
 PROJECT_DIR = "${CLAUDE_PROJECT_DIR:-.}/"  # how a hook command of `.claude/settings.json` starts a repository path
@@ -253,6 +256,8 @@ def relaxation_problems(rules_md: str, today: datetime.date) -> list:
         if rid in seen:
             problems.append(f"{rid}: two rows")
         seen.add(rid)
+        if rid in BUILD_RELAXATION_IDS:
+            problems.append(f"{rid}: a relaxation of the build; it ended at delivery and its row left this table")
         try:
             end = datetime.date.fromisoformat(ends)
         except ValueError:
@@ -266,7 +271,23 @@ def relaxation_problems(rules_md: str, today: datetime.date) -> list:
         elif state != f"ended {ends}" or end > today:
             problems.append(f"{rid}: state must be `in force`, or `ended {ends}` (its end, not after today), "
                             f"got {state!r}")
-    problems += [f"{rid}: no row for this relaxation" for rid in sorted(RELAXATION_IDS - seen)]
+    kept = set()
+    for row in table(rules_md, "Kept from the build"):
+        if len(row) != 4:
+            problems.append(f"kept table: a row needs 4 cells, got {row}")
+            continue
+        rid, _rule, _source, since = row
+        if rid in kept:
+            problems.append(f"{rid}: two rows")
+        kept.add(rid)
+        if rid not in KEPT_IDS:
+            problems.append(f"{rid}: not kept by the owner's word at delivery ({', '.join(sorted(KEPT_IDS))} are)")
+        try:
+            if datetime.date.fromisoformat(since) > today:
+                problems.append(f"{rid}: kept since {since}, after today")
+        except ValueError:
+            problems.append(f"{rid}: since {since!r} is no date (YYYY-MM-DD)")
+    problems += [f"{rid}: no row for this rule kept from the build" for rid in sorted(KEPT_IDS - kept)]
     return problems
 
 
@@ -323,19 +344,35 @@ def test_a_d12_control_with_an_enforcer_fails():
     assert any(p.startswith("D12-1: a judgment control") for p in problems), problems
 
 
+# Since delivery the real file has no relaxation; these rows give its last section the table a later plan would add.
+RELAXATION_ROWS = """
+| id | relaxation | source | ends | state |
+|---|---|---|---|---|
+| R-1 | A relaxation that ended. | a plan | 2026-11-21 | ended 2026-11-21 |
+| R-2 | A relaxation in force. | a plan | 2026-12-31 | in force |
+| R-3 | Another one in force. | a plan | 2026-12-20 | in force |
+"""
+
+
+def with_relaxations(md: str) -> str:
+    assert md.rstrip().split("\n## ")[-1].startswith("Relaxations\n"), "the relaxations are the file's last section"
+    return md.rstrip("\n") + "\n" + RELAXATION_ROWS
+
+
 def test_a_relaxation_past_its_end_fails():
-    problems = relaxation_problems(read("docs/RULES.md"), LATEST_END + datetime.timedelta(days=1))
-    in_force = [r[0] for r in table(read("docs/RULES.md"), "Relaxations") if r[4] == "in force"]
+    md = with_relaxations(read("docs/RULES.md"))
+    problems = relaxation_problems(md, LATEST_END + datetime.timedelta(days=1))
+    in_force = [r[0] for r in table(md, "Relaxations") if r[4] == "in force"]
     assert in_force and sorted(p.split(":")[0] for p in problems) == sorted(in_force)
 
 
 def test_an_end_after_delivery_fails():
-    md = read("docs/RULES.md").replace("| 2026-12-31 | in force |", "| 2027-01-15 | in force |", 1)
-    assert any("after 2026-12-31" in p for p in relaxation_problems(md, datetime.date(2026, 11, 23)))
+    md = with_relaxations(read("docs/RULES.md")).replace("| 2026-12-31 | in force |", "| 2027-01-15 | in force |", 1)
+    assert any("after 2026-12-31" in p for p in relaxation_problems(md, TODAY))
 
 
-# A day on which every row of the real table holds: the newest end of a row that ended (S-1 and S-2, step 2.7, #111)
-# and before the end of every row in force. The rows below read the real table on this day.
+# A day on which every row of the real file, and of RELAXATION_ROWS, holds: not before a kept rule's `since` (P5-2,
+# P5-4 and P5-6, item #112) and before the end of every row in force. The rows below read the tables on this day.
 TODAY = datetime.date(2026, 12, 3)
 
 
@@ -347,7 +384,7 @@ def row_of(md: str, rid: str) -> str:
     return next(line for line in md.splitlines() if line.startswith(f"| {rid} |"))
 
 
-@pytest.mark.parametrize("rid", ["NN-7", "MR-5", "MR-6", "D12-5", "S-1", "S-2", "P5-1", "L-fleet"])
+@pytest.mark.parametrize("rid", ["NN-7", "MR-5", "MR-6", "D12-5", "P5-2", "P5-4", "P5-6"])
 def test_a_missing_row_fails(rid):
     md = read("docs/RULES.md")
     problems = all_problems(md.replace(row_of(md, rid) + "\n", "", 1))
@@ -359,22 +396,28 @@ def test_a_missing_row_fails(rid):
     ("NN-8", "| NN-1 | Plan first. | judgment | |", "NN-1: two rows"),
     ("NN-8", "| XX-1 | x | judgment | |", "XX-1: id prefix names no section"),
     ("D12-5", "| D12-5 | its `allow_remote_sessions` policy is off | judgment | |", "D12-5: two rows"),
-    ("S-1", "| P5-2 | x | y | 2026-12-31 | in force |", "P5-2: two rows"),
+    ("P5-6", "| P5-2 | x | y | 2026-12-03 |", "P5-2: two rows"),
+    ("P5-6", "| P5-3 | x | y | 2026-12-03 |", "P5-3: not kept"),
+    ("R-3", "| R-1 | x | y | 2026-11-21 | ended 2026-11-21 |", "R-1: two rows"),
+    ("R-3", "| L-fleet | x | y | 2026-12-31 | in force |", "L-fleet: a relaxation of the build"),
+    ("R-3", "| S-1 | x | y | 2026-12-03 | ended 2026-12-03 |", "S-1: a relaxation of the build"),
 ])
 def test_a_stray_or_doubled_row_fails(after, extra, why):
-    md = read("docs/RULES.md")
+    md = with_relaxations(read("docs/RULES.md"))
     problems = all_problems(md.replace(row_of(md, after), row_of(md, after) + "\n" + extra, 1))
     assert len(problems) == 1 and problems[0].startswith(why), problems
 
 
 @pytest.mark.parametrize("rid, old, new, today", [
-    ("P5-2", "| in force |", "| paused |", TODAY),
-    ("P5-1", "| ended 2026-11-21 |", "| ended 2026-11-20 |", TODAY),  # not its end
-    ("P5-1", "| 2026-11-21 | ended 2026-11-21 |", "| 2026-12-04 | ended 2026-12-04 |", TODAY),  # ended in the future
-    ("P5-2", "| 2026-12-31 |", "| 31.12.2026 |", TODAY),
+    ("R-2", "| in force |", "| paused |", TODAY),
+    ("R-1", "| ended 2026-11-21 |", "| ended 2026-11-20 |", TODAY),  # not its end
+    ("R-1", "| 2026-11-21 | ended 2026-11-21 |", "| 2026-12-04 | ended 2026-12-04 |", TODAY),  # ended in the future
+    ("R-2", "| 2026-12-31 |", "| 31.12.2026 |", TODAY),
+    ("P5-4", "| 2026-12-03 |", "| 2026-12-04 |", TODAY),  # kept since a day after today
+    ("P5-4", "| 2026-12-03 |", "| 3.12.2026 |", TODAY),
 ])
 def test_a_bad_state_or_end_fails(rid, old, new, today):
-    md = read("docs/RULES.md")
+    md = with_relaxations(read("docs/RULES.md"))
     row = row_of(md, rid)
     problems = relaxation_problems(md.replace(row, row.replace(old, new, 1), 1), today)
     assert len(problems) == 1 and problems[0].startswith(f"{rid}: "), problems

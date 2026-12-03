@@ -1,10 +1,10 @@
 # Rules and what enforces them
 
-Updated 2026-11-23 for Phase 1 plan step 1.6 (tracker item #70).
+Updated 2026-12-03 for Phase 2 plan step 2.5 (tracker item #112).
 
 One row per rule of `AGENTS.md`: what enforces it, or `judgment` when nothing runs and a person or a session has to
-remember it. An auditor reads here which rules a check carries and which rest on someone's care. The relaxations in
-force during the build are below the rules, each with its end.
+remember it. An auditor reads here which rules a check carries and which rest on someone's care. Below the rules:
+what was kept of the build's relaxations, and the relaxations in force, each with its end.
 
 Enforcers, each checked to exist by `tools/tests/test_rules_table.py`:
 
@@ -84,22 +84,24 @@ Cloud work rests on these as well as on the guard's `cloud-launch`, which stops 
 | D12-4 | its `allow_remote_sessions` policy is off | judgment | Where an organisation exists; none does yet. |
 | D12-5 | Auto-fix stays off while the owner's approval is a comment | judgment | |
 
-## Relaxations during the build
+## Kept from the build
 
-The rules the owner relaxed for the build, each with its end. Section 5 of `docs/PLAN-2026-11-phase-1.md` is their
-source; at delivery (its section 11), on 2026-12-31 at the latest, they end and their rows leave this file. The test
-fails once a row in force is past its end. The two local switches live in files git does not track: this table names
-them and cannot read them.
+Three relaxations of the build stay as rules of this repository, by the owner's word at delivery (Phase 2 plan,
+section 7, act 17), given in the session on 2026-12-03 and recorded in `DECISIONS.md` (item #112). They have no end;
+a change to one is a `DECISIONS.md` line. The test fails when one of the three has no row, or another id has one.
 
-| id | relaxation | source | ends | state |
-|---|---|---|---|---|
-| P5-1 | No prompts in a box before the box profile: `bin/box` set `KZ_RULES_OFF` for `delete-guard`, `guard-config`, `scratch-md`, `fan-out` and `tracker-guard` for pull requests B and C. Ended with step 1.0b (guard 0.11.0, PR #81, merged 2026-11-21 19:02 UTC); `tools/box/box.py` no longer sets it. | Phase 1 plan, section 5, row 1 | 2026-11-21 | ended 2026-11-21 |
-| P5-2 | A host session starts a box (`bin/box run NAME --brief FILE`). | Phase 1 plan, section 5, row 2 | 2026-12-31 | in force |
-| P5-3 | Owner verbs once per phase: one `owner ready` line per phase plan, one `owner done` line when the phase is merged. | Phase 1 plan, section 5, row 3 | 2026-12-31 | in force |
-| P5-4 | `owner done --accept-all`: one confirmation accepts every criterion of the items listed. Proposed as permanent; by its end the owner keeps it as a rule or drops it. | Phase 1 plan, section 5, row 4 | 2026-12-31 | in force |
-| P5-5 | One tracker item per pull request, not per step. | Phase 1 plan, section 5, row 5 | 2026-12-31 | in force |
-| P5-6 | A seat per box: one item in progress per login and seat. | Phase 1 plan, section 5, row 6 | 2026-12-31 | in force |
-| L-fleet | `FLEET_VERIFY=off` under `env` in `.claude/settings.local.json` on the owner's machine: the `fleet` plugin's verifier does not ask before a script runs in this repository. | `DECISIONS.md`, 2026-11-18, the owner's act | 2026-12-31 | in force |
-| L-rules-off | `rules_off` with `guard-config` and `delete-guard` in the owner's `.claude/guard.local.json`: the asks of those rules are silenced in his checkout, each logged as `skipped`; their denies stand. | `DECISIONS.md`, the `rules_off` line, since 2026-11-01 | 2026-12-31 | in force |
-| S-1 | The standing word: a session merges its own pull requests on green CI and a fresh review with no open finding (not one that touches `.github/workflows/` or removes a test, and since the owner's word of 2026-11-29 not one that changes a pin of downloaded content: a lock file with its vendored crates, a toolchain pin, an image digest; this last part is the session's reading of his word, and nothing enforces it), one plan approval per phase covers its guard steps, and a session settles open questions inside a phase and records them. Ends by its own text when plan steps 2.1 and 2.2 are in force. | `DECISIONS.md`, 2026-11-18, the owner's standing word; for the clause on pins the block of 2026-11-27, the owner's answers after the merge | 2026-12-03 | ended 2026-12-03 |
-| S-2 | Delegated owner verbs: while `"owner_verbs": "delegated"` stands in `.claude/guard.json` on the default branch, a session runs `tracker delegate ready` and `tracker delegate done` in this repository (an evidence line per criterion, no box ticked), and each mark says a session acted and quotes the owner's words. It takes the place of the owner's own lines of P5-3 and P5-4, which he can still run. A pull request that adds, changes or removes the line, or changes the delegation check in `tools/tracker/tracker.py`, is merged by the owner and not under S-1, and its item is promoted and closed with his own verbs; nothing enforces this. Ends when plan steps 2.1 and 2.2 are in force: the line then leaves `.claude/guard.json`. | `DECISIONS.md`, 2026-11-26, the owner's "go" | 2026-12-03 | ended 2026-12-03 |
+| id | rule | source | since |
+|---|---|---|---|
+| P5-2 | A host session starts a box (`bin/box run NAME --brief FILE`); the box's Claude token (Keychain entry `agent-box-claude`) stays. | Phase 1 plan, section 5, row 2; the owner's "Keep the box (Recommended)" | 2026-12-03 |
+| P5-4 | `owner done --accept-all`: one confirmation accepts every criterion of the items listed. | Phase 1 plan, section 5, row 4; the owner's "Keep as a rule (Recommended)" | 2026-12-03 |
+| P5-6 | A seat per box: one item in progress per login and seat. | Phase 1 plan, section 5, row 6; the owner's "Keep the box (Recommended)" | 2026-12-03 |
+
+## Relaxations
+
+None is in force. The relaxations of the build (Phase 1 plan, section 5; the standing word S-1 and the delegated
+owner verbs S-2; the two local switches L-fleet and L-rules-off) ended at delivery (Phase 2 plan, section 11), and
+their rows left this file with item #112. Their last table is in this file at commit `7af25c2`; `DECISIONS.md`
+records each end, the two switches' with the owner's answer to act 14. The owner's `owner done` line for Phase 2's
+items (act 16) is the last use of P5-3. A relaxation added later gets a table here with the columns id, relaxation,
+source, ends (a date) and state (`in force`, or `ended` and its end), and the test fails once a row in force is past
+its end.

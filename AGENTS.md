@@ -125,7 +125,9 @@ Work for more than one agent follows the skill `orchestrate`:
   a headless run's output with `assert_run.py run`
 - a missing result is a gap, never a pass: read the branch state and re-brief
 - before any merge, `assert_run.py merge-ready N`; the merge is the command it prints,
-  run by an agent only where a standing rule allows it, else handed to Kacper
+  run only once Kacper's `/approve <head>` names that exact head (the ruleset requires
+  it of agent work through `agent-approval-check`); a head that changes a control or
+  deletes a test still asks him at the merge
 
 ## Harness notes (what reads this file)
 

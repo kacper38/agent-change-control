@@ -1,0 +1,60 @@
+guard: workflows: 1 entries bind no sha256 (64 lower-case hex); names with no binding at all ask: review-panel
+python 3.9.6 /Applications/Xcode.app/Contents/Developer/usr/bin/python3
+facts.py sha256 5a343f055f5ab23e85c7dd41a12b04386a4ebf477c43c5d651511833819bd3bc
+head 04e13e56f0fc8849db3b7bc46e334aada5a26bee
+guard.py last changed in 2885385b6984fbe6c8f27c38ce00f36d3e68e505
+folder tools: last commit d4645734edc993df660636547120ba7ae9268b43, clean
+folder tools/guard: last commit f594b4de77f9728b0d4872725ffa79c75a7359e0, clean
+
+== non-test python lines per tool: {'box': 2142, '(top)': 141, 'egress': 189, 'guard': 7488, 'identity': 876, 'memory': 492, 'orchestration': 1623, 'review': 302, 'scan': 257, 'telemetry': 2242, 'testguard': 221, 'tracker': 2848} total 18821
+== test python lines per tool: {'box': 1713, 'egress': 169, 'guard': 15518, 'identity': 999, 'memory': 441, 'orchestration': 2503, 'review': 486, 'rs': 642, 'scan': 269, 'telemetry': 2554, 'testguard': 355, 'tests': 1479, 'tracker': 3247} total 30375
+
+== test files: 77; {'neither': 15, 'spawn': 12, 'both': 24, 'in-process': 26}
+== guard test files: {'in-process': 20, 'both': 15, 'spawn': 1} of 36
+
+== fixtures: {'_crash': 3, '_shapes': 28, 'case:claude:allow': 344, 'case:claude:ask': 364, 'case:claude:deny': 107, 'case:copilot:allow': 337, 'case:copilot:ask': 351, 'case:copilot:deny': 104, 'cases': 1607, 'files': 1638}
+== rule folders: 16
+== _fixture keys: {'_fixture.case': 1607, '_fixture.format': 802, '_fixture.harness': 1635, '_fixture.rule': 1607, '_fixture.source': 1635, '_fixture.config': 61, '_fixture.files': 5}
+
+== environment names cleared (values not read): ['CLAUDE_CODE_CHILD_SESSION', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_EXECPATH', 'CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH', 'CLAUDE_CODE_MESSAGING_SOCKET', 'CLAUDE_CODE_MESSAGING_TOKEN', 'CLAUDE_CODE_SESSION_ATTENDED', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_EFFORT', 'CLAUDE_PID', 'GH_TOKEN', 'GITHUB_PERSONAL_ACCESS_TOKEN']
+
+== the guard's own patterns: 99 compiled at import, 104 after 1607 fixture events (0 unreadable); compiled by other modules meanwhile, not counted: 7
+== rule calls that raised: 0 of 25712 (the pattern count is a floor while this is not 0)
+    not counted | flags 0 | (?s:.*\.json)\Z
+    not counted | flags 0 | (?s:feat)\Z
+    not counted | flags 0 | (?s:feat/x)\Z
+    not counted | flags 0 | (?s:refs/remotes/origin/main)\Z
+    not counted | flags 0 | (?s:step\-2)\Z
+    not counted | flags 0 | [.。．｡]
+    not counted | flags 256 | [^\w@%+=:,./-]
+== patterns that use a feature: {'at:AT_BEGINNING': 48, 'at:AT_BOUNDARY': 7, 'at:AT_END': 49, 'at:AT_END_STRING': 3, 'backref': 1, 'cat:CATEGORY_DIGIT': 11, 'cat:CATEGORY_NOT_SPACE': 16, 'cat:CATEGORY_SPACE': 44, 'cat:CATEGORY_WORD': 7, 'conditional': 1, 'lazy': 3, 'lookahead': 3, 'lookahead_neg': 10, 'lookbehind_neg': 7}
+== patterns per flag: {'MULTILINE': 20, 'DOTALL': 2, 'IGNORECASE': 14}
+== patterns with lookaround, a backreference or a conditional: 17
+    {'lookahead': 1} | flags 0 | (?:^|[;&|(`\n])\s*(?:export\s+|env\s+(?:-\S+\s+)*)?(?:[A-Za-z_]\w*=\S*\s+)*(GH_TOKEN|GITHUB_TOKEN)=(?:\"\"|''|)(?=[\s;&|)]|$)
+    {'lookbehind_neg': 1} | flags 0 | (?<![<>])>{1,2}\s*([^\s;&|]+)
+    {'lookbehind_neg': 1} | flags 0 | (?<![<>])>{1,2}\|?\s*([^\s;&|]+)
+    {'lookahead_neg': 1, 'lookbehind_neg': 1} | flags 0 | (?<![A-Za-z0-9_-])[A-Za-z0-9_-]{76}AZDO[A-Za-z0-9_-]{4}(?![A-Za-z0-9_-])
+    {'lookahead_neg': 1, 'lookbehind_neg': 1} | flags 0 | (?<![A-Za-z0-9_])(?:psql|mysql|mariadb|cqlsh|snowsql|duckdb|cockroach|hbase|clickhouse)(?![A-Za-z0-9_])
+    {'lookahead_neg': 1, 'lookbehind_neg': 1} | flags 0 | (?<![A-Za-z0-9_])case(?![A-Za-z0-9_])
+    {'lookbehind_neg': 1} | flags 8 | (^|[;&|(`]|\$\()\s*([A-Za-z_][A-Za-z0-9_]*=\S*\s+)*((sudo|env|exec|command|time|nohup|doas)\s+([A-Za-z_][A-Za-z0-9_]*=\S*\s+)*)*(/bin/|/usr/bin/)?(rm|
+    {'lookahead_neg': 1} | flags 8 | (^|[;&|(`]|\$\()\s*(sudo\s+)?(az\s+deployment|az\s+(?!repos\s+pr\s+create(\s|$))\S+(\s+\S+)*\s+(delete|create))(\s|$)
+    {'lookahead_neg': 1} | flags 2 | /approve(?![\w-])
+    {'backref': 2, 'conditional': 1} | flags 16 | <<(-)?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\2[^\n]*\n(.*?)(?:\n(?(1)\t*)\3(?:\n|$)|\Z)
+    {'lookahead_neg': 2, 'lookbehind_neg': 1} | flags 0 | \$_(?![A-Za-z0-9_])|\$\{[^}]*(?<![A-Za-z0-9_])_(?![A-Za-z0-9_])
+    {'lookahead_neg': 1} | flags 0 | \b(curl|wget)\b[^|;&\n]{0,2000}\|(?!\|)[\s&]*(?:\S*/)?(?:sudo\s+)?(?:\S*/)?(sh|bash|zsh|dash|ksh)\b
+    {'lookahead_neg': 1} | flags 2 | ^(?!(git\+)?ssh(\+git)?://[^/@:\s]+@)[a-z][a-z0-9+.-]*://[^/@\s]+@
+    {'lookahead_neg': 1} | flags 2 | api\.github\.com\.?(?::\d+)?/+graphql(?![\w.-])
+    {'lookahead': 1} | flags 0 | case\s+\S+\s+in(?=\s|$)
+    {'lookahead': 1} | flags 0 | esac(?=[\s;&|)`]|$)
+    {'lookahead_neg': 1} | flags 2 | refs/heads/main(?![\w./-])
+
+== guard.py: 7183 lines, 299 functions, 4 classes, 16 rules: ['delete-guard', 'secret-write', 'secret-read', 'secret-shell', 'git-guard', 'deploy-ask', 'egress-guard', 'scratch-md', 'protected-branch', 'fan-out', 'guard-config', 'tracker-guard', 'host-install', 'cloud-launch', 'workflow-launch', 'github-tools']
+== version: 0.13.0 | subprocess.run calls: 4 | environment names read: ['CLAUDE_CONFIG_DIR', 'CLAUDE_PROJECT_DIR', 'GH_REPO', 'KZ_BOUNDARY', 'KZ_HOST_INSTALL', 'KZ_PROTECTED_BRANCHES', 'KZ_RULES_OFF', 'KZ_SCRATCH_MD', 'KZ_TELEMETRY_DIR']
+
+== timing conditions: macOS-26.7.3-arm64-arm-64bit | 18 cores | load average before [3.76, 2.12, 1.87] | working directory and telemetry: a temporary folder | the environment names above cleared | the timed calls run as the hooks run them, without -I
+== timing in ms (median, fastest, slowest) over 30 runs; event 01-git-push-origin-feature-x.json (every call answered as expected: exit 0, and the version or nothing on standard output)
+   python3 -c pass          : 23.4 20.4 30.7
+   guard.py version         : 106.3 102.6 115.2
+   guard.py hook pre claude : 122.0 108.3 163.2
+   /bin/sh -c :             : 3.7 2.9 5.6
+== load average after: [3.8, 2.18, 1.89]

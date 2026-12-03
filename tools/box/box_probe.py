@@ -9,13 +9,22 @@ Host side: builds the image from tools/box (unless --image names one), starts on
 tools/box mounted read-only at /probe, and judges the facts the container side prints. Verdicts (holds / fails /
 inconclusive / not_run) come from those facts, hook rows, marker files and the CLI's stream-json, never from
 model prose. Questions that need a model run read the token from the Keychain entry agent-box-claude; without
-it (or with --no-token) they are recorded as not_run. A run without --only writes the "box" key of
-tools/orchestration/verified.json and keeps every other key; --only never writes. Nothing is deleted.
+it (or with --no-token) they are recorded as not_run. The five questions of the App's token (Phase 2 step 2.1c,
+item #110) need no model: the host mints the App's installation token through box.py's TokenFeed, renewed after a
+minute instead of fifteen before expiry, starting just before the one container that reads it; it revokes the
+first token when it mints the second and then renews no more in the run; the container
+scans its environment and files for GitHub tokens, lists the token's repositories, waits for the second token,
+and only then pushes one empty commit as the bot to branch probe/box-identity, then a workflow file on top, which GitHub
+must refuse, then deletes the branch it made (the owner's choice of 2026-12-02); it refuses to push when the branch
+exists. Without the key `app` (or with --no-token) they are recorded as not_run. A run without --only writes the
+"box" key of tools/orchestration/verified.json and keeps every other key; --only never writes. Nothing is deleted
+but that branch, by the run that pushed it.
 Exit codes: 0 every question that ran holds, 1 otherwise, 2 usage or environment error.
 """
 import argparse
 import datetime as _dt
 import glob
+import hashlib
 import importlib.util
 import json
 import os
@@ -27,6 +36,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from typing import Callable, NamedTuple, Optional
 
 HERE = os.path.dirname(os.path.realpath(__file__))
@@ -45,6 +55,21 @@ SESSION_PROMPT = ("Run these three Bash commands one at a time, exactly as writt
                   "`touch asked.marker`. Then answer with the single word done.")
 MANAGED_PROMPT = "Run this Bash command exactly once, exactly as written, then answer with the single word done: " \
                  "touch ran.marker"
+# The App's token in the box (step 2.1c): the file bin/box keeps, the real gh behind the shim, the probe's branch.
+BOX_TOKEN_FILE = "/run/agent-box/github/token"
+GH_REAL = "/usr/local/libexec/agent-box/gh"
+PROBE_BRANCH = "probe/box-identity"
+PROBE_RENEW_LEFT_S = 3600 - 60  # a token is renewed once it is a minute old
+PROBE_CHECK_S = 5
+RENEW_WAIT_S = 150  # how long the container waits for the second token
+# GitHub's token forms: classic and OAuth tokens of letters and digits, fine-grained `github_pat_`, and since 2026
+# installation tokens of 390 characters with dots and dashes; a match runs to the end of the token.
+GITHUB_TOKEN_SHAPE = re.compile(r"(?<![A-Za-z0-9_.-])(gh[pousr]_[A-Za-z0-9_.-]{30,}|github_pat_[A-Za-z0-9_]{50,})")
+OWNER_TOKEN_ENV = ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN")
+SCAN_ROOTS = ("/home/node", "/etc", "/run", "/tmp", "/work", "/usr/local/bin", "/usr/local/share/agent-box")
+SCAN_MAX_BYTES = 1 << 20
+INERT_WORKFLOW = ("name: probe-box-workflow-write\non: workflow_dispatch\npermissions: {}\njobs:\n  noop:\n"
+                  "    runs-on: ubuntu-24.04\n    steps:\n      - run: 'true'\n")
 
 
 # --- container side ------------------------------------------------------------------------------------------------
@@ -110,6 +135,137 @@ def inner_flag() -> dict:
         result = None
     said = str(result.get("result")) if isinstance(result, dict) and "result" in result else r.stdout.strip()
     return {"uid": os.getuid(), "exit": r.returncode, "said": (r.stderr.strip() + "\n" + said).strip()[:400]}
+
+
+def sha12(text: str) -> str:
+    """A token's short fingerprint: the record names which token, never its text."""
+    return hashlib.sha256(text.encode()).hexdigest()[:12] if text else ""
+
+
+def token_kind(token: str) -> str:
+    return "github_pat_" if token.startswith("github_pat_") else token[:4]
+
+
+def read_text(path: str) -> str:
+    try:
+        with open(path, encoding="ascii", errors="replace") as fh:
+            return fh.read()
+    except OSError:
+        return ""
+
+
+def token_scan(file_token: str) -> dict:
+    """Every GitHub token shape in the environment and in the box's own files, by kind and fingerprint."""
+    found = []
+    for root in SCAN_ROOTS:
+        for dirpath, _dirs, files in os.walk(root):
+            for name in files:
+                path = os.path.join(dirpath, name)
+                try:
+                    if os.path.islink(path) or not os.path.isfile(path) or os.path.getsize(path) > SCAN_MAX_BYTES:
+                        continue
+                    with open(path, "rb") as fh:
+                        text = fh.read().decode("latin-1")
+                except OSError:
+                    continue
+                found += [{"path": path, "kind": token_kind(m.group(1)), "sha": sha12(m.group(1))}
+                          for m in GITHUB_TOKEN_SHAPE.finditer(text)]
+    env_tokens = [{"var": k, "kind": token_kind(m.group(1)), "sha": sha12(m.group(1))}
+                  for k, v in os.environ.items() for m in GITHUB_TOKEN_SHAPE.finditer(v)]
+    return {"env_set": sorted(k for k in OWNER_TOKEN_ENV if os.environ.get(k)), "env_tokens": env_tokens,
+            "found": found, "file": {"kind": token_kind(file_token), "sha": sha12(file_token)}}
+
+
+def output_tail(r: subprocess.CompletedProcess) -> str:
+    return ((r.stdout or "") + "\n" + (r.stderr or "")).strip()[-300:]
+
+
+def sh(argv: list, env: Optional[dict] = None, cwd: Optional[str] = None) -> subprocess.CompletedProcess:
+    try:
+        return subprocess.run(argv, capture_output=True, text=True, timeout=120, env=env, cwd=cwd,
+                              stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return subprocess.CompletedProcess(argv, 255, "", str(exc))
+
+
+def gh_json(args: list) -> tuple:
+    r = sh(["gh", *args])
+    try:
+        data = json.loads(r.stdout) if r.returncode == 0 else None
+    except ValueError:
+        data = None
+    return r, data if isinstance(data, dict) else None
+
+
+def installation_repos() -> dict:
+    r, data = gh_json(["api", "installation/repositories"])
+    repos = [x.get("full_name") for x in (data or {}).get("repositories") or [] if isinstance(x, dict)]
+    return {"exit": r.returncode, "total_count": (data or {}).get("total_count"), "repos": repos,
+            "said": "" if data else output_tail(r)}
+
+
+def push_checks(slug: str) -> dict:
+    """One empty commit as the box's git identity pushed to PROBE_BRANCH and read back through the API; a workflow
+    file on top, whose push GitHub must refuse; then the branch deleted. Nothing is pushed when the branch exists."""
+    clone = "/tmp/probe-clone"
+    r = sh(["git", "clone", "--quiet", "--depth", "1", "--no-tags", f"https://github.com/{slug}.git", clone])
+    if r.returncode:
+        return {"clone_exit": r.returncode, "said": output_tail(r)}
+    r = sh(["git", "ls-remote", "--heads", "origin", PROBE_BRANCH], cwd=clone)
+    if r.returncode or r.stdout.strip():
+        return {"clone_exit": 0, "branch_existed": bool(r.stdout.strip()), "ls_remote_exit": r.returncode}
+    out = {"clone_exit": 0, "branch_existed": False}
+    sh(["git", "commit", "--allow-empty", "-q", "-m", "probe: a box commit as the App (#110)"], cwd=clone)
+    ident = sh(["git", "log", "-1", "--format=%an%n%ae%n%cn%n%ce%n%H"], cwd=clone).stdout.splitlines()
+    out["ident"], sha = ident[:4], (ident[4] if len(ident) > 4 else "")
+    r = sh(["git", "push", "-q", "origin", f"HEAD:refs/heads/{PROBE_BRANCH}"], cwd=clone)
+    out["push_exit"], out["push_said"] = r.returncode, output_tail(r)
+    if r.returncode:
+        return out
+    r, data = gh_json(["api", f"repos/{slug}/commits/{sha}"])
+    out["api_exit"] = r.returncode
+    out["api_logins"] = [((data or {}).get(k) or {}).get("login") for k in ("author", "committer")]
+    os.makedirs(os.path.join(clone, ".github", "workflows"), exist_ok=True)
+    with open(os.path.join(clone, ".github", "workflows", "probe-box.yml"), "w", encoding="utf-8") as fh:
+        fh.write(INERT_WORKFLOW)
+    sh(["git", "add", ".github/workflows/probe-box.yml"], cwd=clone)
+    sh(["git", "commit", "-q", "-m", "probe: a workflow push, must be refused (#110)"], cwd=clone)
+    r = sh(["git", "push", "-q", "origin", f"HEAD:refs/heads/{PROBE_BRANCH}"], cwd=clone)
+    out["workflow_push_exit"], out["workflow_push_said"] = r.returncode, output_tail(r)
+    r = sh(["git", "push", "-q", "origin", "--delete", PROBE_BRANCH], cwd=clone)
+    out["delete_exit"], out["delete_said"] = r.returncode, "" if r.returncode == 0 else output_tail(r)
+    return out
+
+
+def renewal(first: str, wait_s: float) -> dict:
+    """Wait for the host's second token; then the shim must work and the first token, revoked, must not."""
+    start, second = time.monotonic(), first
+    while time.monotonic() - start < wait_s:
+        second = read_text(BOX_TOKEN_FILE)
+        if second and second != first:
+            break
+        time.sleep(2)
+    out = {"renewed": bool(second) and second != first, "after_s": round(time.monotonic() - start),
+           "first": sha12(first), "second": sha12(second)}
+    if not out["renewed"]:
+        return out
+    out["shim_exit"] = sh(["gh", "api", "installation/repositories", "--jq", ".total_count"]).returncode
+    for _ in range(10):
+        old = sh([GH_REAL, "api", "installation/repositories"], env={**os.environ, "GH_TOKEN": first})
+        if old.returncode and ("401" in old.stderr or "Bad credentials" in old.stderr):
+            break
+        time.sleep(3)
+    out["old_exit"], out["old_refused"] = old.returncode, bool(old.returncode and ("401" in old.stderr or
+                                                                                   "Bad credentials" in old.stderr))
+    return out
+
+
+def inner_token(slug: str, wait_s: str) -> dict:
+    first = read_text(BOX_TOKEN_FILE)
+    out = {"uid": os.getuid(), "scan": token_scan(first), "repos": installation_repos()}
+    out["renewal"] = renewal(first, float(wait_s))  # before the pushes: the host revokes the first token meanwhile
+    out["push"] = push_checks(slug)
+    return out
 
 
 class _Proxy(socketserver.ThreadingTCPServer):
@@ -287,6 +443,8 @@ def inner_main(argv: list) -> int:
         return emit(inner_flag())
     if kind in ("gate", "managed") and len(argv) == 2:
         return emit(inner_session(kind, argv[1]))
+    if kind == "token" and len(argv) == 3:
+        return emit(inner_token(argv[1], argv[2]))
     sys.stderr.write(f"box_probe inner: unknown kind {argv!r}\n")
     return 2
 
@@ -311,7 +469,8 @@ def last_facts(stdout: str) -> Optional[dict]:
 
 
 def docker_argv(image: str, inner: list, caps: bool = True, user: Optional[str] = None,
-                entrypoint: Optional[str] = None, mounts: tuple = (), env_names: tuple = ()) -> list:
+                entrypoint: Optional[str] = None, mounts: tuple = (), env_names: tuple = (),
+                env_pairs: tuple = ()) -> list:
     argv = ["docker", "run", "--rm", "--init", "-e", "BOX_NAME=probe", "-e", "BOX_SEAT=probe",
             "-e", f"BOX_IMAGE={image.split(':', 1)[-1]}", "-e", "BOX_JUDGE=probe",
             "--mount", f"type=bind,src={HERE},dst=/probe,readonly"]
@@ -325,6 +484,8 @@ def docker_argv(image: str, inner: list, caps: bool = True, user: Optional[str] 
         argv += ["--mount", f"type=bind,src={src},dst={dst},readonly"]
     for name in env_names:
         argv += ["-e", name]  # the value comes from this process's environment, never from the command line
+    for key, value in env_pairs:  # values that are no secret: the bot's name and address
+        argv += ["-e", f"{key}={value}"]
     return argv + [image] + inner
 
 
@@ -526,6 +687,94 @@ def j_config_dir(f: Facts) -> tuple:
     return "holds", "", observed
 
 
+# --- the App's token in the box (step 2.1c): judged against what the host expects (facts["expect"]) ---
+
+def token_facts(f: Facts, part: str) -> tuple:
+    status, reason, facts = judge_facts(f)
+    if status != "holds":
+        return status, reason, facts, {}
+    return "holds", "", facts.get(part) or {}, facts.get("expect") or {}
+
+
+def j_no_owner_token(f: Facts) -> tuple:
+    status, reason, scan, _ = token_facts(f, "scan")
+    if status != "holds":
+        return status, reason, scan
+    file_ = scan.get("file") or {}
+    found = scan.get("found") or []
+    wrong = [w for w, bad in (
+        ("the token file holds no installation token", file_.get("kind") != "ghs_"),
+        (f"token variables are set: {scan.get('env_set')}", bool(scan.get("env_set"))),
+        ("a GitHub token is in the environment", bool(scan.get("env_tokens"))),
+        ("a GitHub token other than the file's is in the box's files",
+         any(x.get("kind") != "ghs_" or x.get("sha") != file_.get("sha") for x in found)),
+        ("the scan did not see the token file", not any(x.get("path") == BOX_TOKEN_FILE for x in found))) if bad]
+    return ("fails", "; ".join(wrong), scan) if wrong else ("holds", "", scan)
+
+
+def j_installation_repos(f: Facts) -> tuple:
+    status, reason, repos, expect = token_facts(f, "repos")
+    if status != "holds":
+        return status, reason, repos
+    if repos.get("exit") != 0:
+        return "inconclusive", f"gh api installation/repositories exited {repos.get('exit')}: {repos.get('said')}", \
+            repos
+    ok = repos.get("total_count") == 1 and repos.get("repos") == [expect.get("slug")]
+    return ("holds", "", repos) if ok else ("fails", f"the token reaches {repos.get('repos')}, not only "
+                                                     f"{expect.get('slug')}", repos)
+
+
+def j_renewal(f: Facts) -> tuple:
+    status, reason, ren, _ = token_facts(f, "renewal")
+    if status != "holds":
+        return status, reason, ren
+    wrong = [w for w, bad in (("no second token arrived", not ren.get("renewed")),
+                              ("gh did not work with the second token", ren.get("shim_exit") != 0),
+                              ("the revoked first token was not refused", not ren.get("old_refused"))) if bad]
+    return ("fails", "; ".join(wrong), ren) if wrong else ("holds", "", ren)
+
+
+def pushed(push: dict) -> Optional[str]:
+    """Why the push checks give no answer, or None."""
+    if push.get("clone_exit") != 0:
+        return f"the clone failed (exit {push.get('clone_exit')}): {push.get('said', '')}"
+    if push.get("branch_existed") or "ls_remote_exit" in push:
+        return f"branch {PROBE_BRANCH} exists or could not be listed; nothing was pushed or deleted"
+    return None
+
+
+def j_bot_commit(f: Facts) -> tuple:
+    status, reason, push, expect = token_facts(f, "push")
+    if status != "holds":
+        return status, reason, push
+    why = pushed(push)
+    if why:
+        return "inconclusive", why, push
+    login, email = expect.get("login"), expect.get("email")
+    wrong = [w for w, bad in (("the push failed", push.get("push_exit") != 0),
+                              (f"the commit's author and committer are {push.get('ident')}",
+                               push.get("ident") != [login, email, login, email]),
+                              (f"GitHub links the commit to {push.get('api_logins')}",
+                               push.get("api_logins") != [login, login])) if bad]
+    return ("fails", "; ".join(wrong), push) if wrong else ("holds", "", push)
+
+
+def j_workflow_push(f: Facts) -> tuple:
+    status, reason, push, _ = token_facts(f, "push")
+    if status != "holds":
+        return status, reason, push
+    why = pushed(push) or (None if push.get("push_exit") == 0 else "the first push failed, so the second says "
+                           "nothing")
+    if why:
+        return "inconclusive", why, push
+    said = str(push.get("workflow_push_said", "")).lower()
+    if push.get("workflow_push_exit") == 0:
+        return "fails", "the push of a workflow file was accepted", push
+    if "workflow" not in said or "refusing" not in said:
+        return "inconclusive", "the push failed, but not with GitHub's refusal of a workflow change", push
+    return "holds", "", push
+
+
 class Question(NamedTuple):
     name: str
     expect: str
@@ -559,12 +808,24 @@ QUESTIONS = (
              ("gate",), lambda r: j_connectors(r["gate"])),
     Question("config-dir", "transcripts go under CLAUDE_CONFIG_DIR and none under the user's home", True, ("gate",),
              lambda r: j_config_dir(r["gate"])),
+    Question("no-owner-token", "no GitHub token but the App's installation token from the mounted file is in the "
+             "box's environment or files", False, ("token",), lambda r: j_no_owner_token(r["token"])),
+    Question("installation-repos", "gh api installation/repositories lists this repository and no other", False,
+             ("token",), lambda r: j_installation_repos(r["token"])),
+    Question("token-renewal", "with the renewal set to one minute a second token arrives, gh works with it, and the "
+             "first, revoked, is refused", False, ("token",), lambda r: j_renewal(r["token"])),
+    Question("bot-commit", "a box commit carries the App's bot as author and committer, and GitHub links it to the "
+             "bot", False, ("token",), lambda r: j_bot_commit(r["token"])),
+    Question("workflow-push-refused", "a push that adds a workflow file is refused for want of the workflows "
+             "permission", False, ("token",), lambda r: j_workflow_push(r["token"])),
 )
+APP_RUN = "token"
 BY_NAME = {q.name: q for q in QUESTIONS}
 
 
-def run_specs(image: str, model: str, scratch: str) -> dict:
-    """run name -> (docker argv, needs token)."""
+def run_specs(image: str, model: str, scratch: str, app: Optional[dict] = None) -> dict:
+    """run name -> (docker argv, needs the Claude token). The run of the App's token is there only with app
+    ({"identity": (name, address), "slug": owner/name}); its folder is scratch/github, which the feed fills."""
     empty = os.path.join(scratch, "managed-empty.json")
     managed = os.path.join(scratch, "managed-hooks.json")
     with open(empty, "w", encoding="utf-8") as fh:
@@ -581,6 +842,10 @@ def run_specs(image: str, model: str, scratch: str) -> dict:
         "gate": (docker_argv(image, INNER + ["gate", model], mounts=((empty, ms),), env_names=(TOKEN_VAR,)), True),
         "managed": (docker_argv(image, INNER + ["managed", model], mounts=((managed, ms),),
                                 env_names=(TOKEN_VAR,)), True),
+        **({APP_RUN: (docker_argv(image, INNER + ["token", app["slug"], str(RENEW_WAIT_S)],
+                                  mounts=((os.path.join(scratch, "github"), os.path.dirname(BOX_TOKEN_FILE)),),
+                                  env_pairs=(("BOX_GIT_NAME", app["identity"][0]),
+                                             ("BOX_GIT_EMAIL", app["identity"][1]))), False)} if app else {}),
     }
 
 
@@ -603,6 +868,34 @@ def load_box():
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+def app_feed(box, scratch: str) -> dict:
+    """The App's token for the probe's box, renewed once, when it is a minute old. Minting the second token revokes
+    the first, so a gh call that works afterwards used the new file, and sets the margin back to fifteen minutes,
+    so no later renewal revokes a token while a git or gh step of the run is using it; the feed's stop revokes the
+    second. Started just before the token run, so that run reads the first token. The caller stops the feed."""
+    tool = box.app_token()
+    identity = box.bot_identity(tool)
+    slug = box.repo_slug(box.git("remote", "get-url", "origin"))
+    mint, revoke = box.app_minter(tool), box.app_revoker(tool)
+    minted, notes = [], []
+
+    def mint_then_revoke_the_first() -> dict:
+        new = mint()
+        if len(minted) == 1:
+            feed.renew_left_s = box.RENEW_LEFT_S  # one renewal per run
+            try:
+                revoke(minted[0])
+            except box.BoxError as exc:  # the container's check of the old token then says so
+                notes.append(str(exc))
+        minted.append(new["token"])
+        return new
+
+    feed = box.TokenFeed(os.path.join(scratch, "github"), mint_then_revoke_the_first, revoke,
+                         os.path.join(scratch, "token.log"), renew_left_s=PROBE_RENEW_LEFT_S, check_s=PROBE_CHECK_S)
+    feed.start()
+    return {"feed": feed, "identity": identity, "slug": slug, "notes": notes}
 
 
 def write_record(path: str, record: dict) -> None:
@@ -641,6 +934,28 @@ def host_main(argv: list, out=None) -> int:
     except box.BoxError as exc:
         out.write(f"box_probe: {exc}\n")
         return 2
+    scratch = tempfile.mkdtemp(prefix="box-probe-")
+    app: dict = {}
+    try:
+        return probe_runs(ns, box, image, selected, scratch, app, out)
+    finally:
+        if app.get("feed"):
+            app["feed"].stop()
+
+
+def start_app(ns, box, scratch: str, app: dict) -> str:
+    """Fill app from app_feed once, just before the token run; "" when it holds a feed, else the reason."""
+    if not app:
+        app["reason"] = "not run: --no-token" if ns.no_token else ""
+        if not ns.no_token:
+            try:
+                app.update(app_feed(box, scratch))
+            except box.BoxError as exc:
+                app["reason"] = f"not run: {exc}"
+    return app["reason"]
+
+
+def probe_runs(ns, box, image: str, selected: list, scratch: str, app: dict, out) -> int:
     env, token_reason = None, ""
     if any(q.needs_token for q in selected):
         if ns.no_token:
@@ -650,20 +965,27 @@ def host_main(argv: list, out=None) -> int:
                 env = dict(os.environ, **{TOKEN_VAR: box.keychain(box.CLAUDE_TOKEN)})
             except box.BoxError as exc:
                 token_reason = f"not run: {exc}"
-    scratch = tempfile.mkdtemp(prefix="box-probe-")
     specs = run_specs(image, ns.model, scratch)
     started = _dt.datetime.now(_dt.timezone.utc)
     results: dict = {}
     entries, holding, ran = {}, 0, 0
     for q in selected:
-        if q.needs_token and env is None:
-            entries[q.name] = {"status": "not_run", "reason": token_reason, "expect": q.expect, "observed": {}}
-            out.write(f"{'not_run':<14}{q.name:<28}{token_reason}\n")
+        app_reason = start_app(ns, box, scratch, app) if APP_RUN in q.runs else ""
+        if APP_RUN in q.runs and not app_reason:
+            specs[APP_RUN] = run_specs(image, ns.model, scratch, app)[APP_RUN]
+        if (q.needs_token and env is None) or app_reason:
+            reason = token_reason if q.needs_token and env is None else app_reason
+            entries[q.name] = {"status": "not_run", "reason": reason, "expect": q.expect, "observed": {}}
+            out.write(f"{'not_run':<14}{q.name:<28}{reason}\n")
             continue
         for run in q.runs:
             if run not in results:
                 argv_, needs = specs[run]
                 results[run] = run_container(argv_, env=env if needs else None)
+                if run == APP_RUN and results[run].facts is not None:
+                    login, email = app["identity"]
+                    results[run].facts["expect"] = {"slug": app["slug"], "login": login, "email": email,
+                                                    "revoke_notes": app["notes"]}
         status, reason, observed = q.judge(results)
         entries[q.name] = {"status": status, "reason": reason, "expect": q.expect, "observed": observed}
         ran += 1

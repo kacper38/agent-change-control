@@ -245,12 +245,12 @@
   },
   "box": {
     "schema": "box-probe/1",
-    "date": "2026-11-26",
+    "date": "2026-12-02",
     "cli_version": "2.1.323",
     "runtime": "Docker Engine - Community 29.8.2 linux/arm64 (context orbstack)",
-    "image": "agent-box:a8380c51f8658103c8b011c8a78cb8aba0329d0d",
+    "image": "agent-box:c255c5336d068a57cd229fae38e84555a856cd4a",
     "model": "haiku",
-    "cost_usd": 0.0036,
+    "cost_usd": 0.0015,
     "questions": {
       "permission-flag-non-root": {
         "status": "holds",
@@ -322,7 +322,7 @@
             "is_error": false,
             "num_turns": 4,
             "subtype": "success",
-            "total_cost_usd": 0.00239475
+            "total_cost_usd": 0.00105776
           },
           "permission_mode": "bypassPermissions",
           "uid": 1000
@@ -391,6 +391,105 @@
         "observed": {
           "in_config_dir": 1,
           "in_home": 0
+        }
+      },
+      "no-owner-token": {
+        "status": "holds",
+        "reason": "",
+        "expect": "no GitHub token but the App's installation token from the mounted file is in the box's environment or files",
+        "observed": {
+          "env_set": [],
+          "env_tokens": [],
+          "file": {
+            "kind": "ghs_",
+            "sha": "275821fd851f"
+          },
+          "found": [
+            {
+              "kind": "ghs_",
+              "path": "/run/agent-box/github/token",
+              "sha": "275821fd851f"
+            }
+          ]
+        }
+      },
+      "installation-repos": {
+        "status": "holds",
+        "reason": "",
+        "expect": "gh api installation/repositories lists this repository and no other",
+        "observed": {
+          "exit": 0,
+          "repos": [
+            "kacper38/agent-change-control"
+          ],
+          "said": "",
+          "total_count": 1
+        }
+      },
+      "token-renewal": {
+        "status": "holds",
+        "reason": "",
+        "expect": "with the renewal set to one minute a second token arrives, gh works with it, and the first, revoked, is refused",
+        "observed": {
+          "after_s": 60,
+          "first": "275821fd851f",
+          "old_exit": 1,
+          "old_refused": true,
+          "renewed": true,
+          "second": "a25372ce5c9e",
+          "shim_exit": 0
+        }
+      },
+      "bot-commit": {
+        "status": "holds",
+        "reason": "",
+        "expect": "a box commit carries the App's bot as author and committer, and GitHub links it to the bot",
+        "observed": {
+          "api_exit": 0,
+          "api_logins": [
+            "agent-control-kacper[bot]",
+            "agent-control-kacper[bot]"
+          ],
+          "branch_existed": false,
+          "clone_exit": 0,
+          "delete_exit": 0,
+          "delete_said": "",
+          "ident": [
+            "agent-control-kacper[bot]",
+            "362810067+agent-control-kacper[bot]@users.noreply.github.com",
+            "agent-control-kacper[bot]",
+            "362810067+agent-control-kacper[bot]@users.noreply.github.com"
+          ],
+          "push_exit": 0,
+          "push_said": "remote: \nremote: Create a pull request for 'probe/box-identity' on GitHub by visiting:        \nremote:      https://github.com/kacper38/agent-change-control/pull/new/probe/box-identity        \nremote:",
+          "workflow_push_exit": 1,
+          "workflow_push_said": "m/kacper38/agent-change-control.git\n ! [remote rejected] HEAD -> probe/box-identity (refusing to allow a GitHub App to create or update workflow `.github/workflows/probe-box.yml` without `workflows` permission)\nerror: failed to push some refs to 'https://github.com/kacper38/agent-change-control.git'"
+        }
+      },
+      "workflow-push-refused": {
+        "status": "holds",
+        "reason": "",
+        "expect": "a push that adds a workflow file is refused for want of the workflows permission",
+        "observed": {
+          "api_exit": 0,
+          "api_logins": [
+            "agent-control-kacper[bot]",
+            "agent-control-kacper[bot]"
+          ],
+          "branch_existed": false,
+          "clone_exit": 0,
+          "delete_exit": 0,
+          "delete_said": "",
+          "ident": [
+            "agent-control-kacper[bot]",
+            "362810067+agent-control-kacper[bot]@users.noreply.github.com",
+            "agent-control-kacper[bot]",
+            "362810067+agent-control-kacper[bot]@users.noreply.github.com"
+          ],
+          "push_exit": 0,
+          "push_said": "remote: \nremote: Create a pull request for 'probe/box-identity' on GitHub by visiting:        \nremote:      https://github.com/kacper38/agent-change-control/pull/new/probe/box-identity        \nremote:",
+          "workflow_push_exit": 1,
+          "workflow_push_said": "m/kacper38/agent-change-control.git\n ! [remote rejected] HEAD -> probe/box-identity (refusing to allow a GitHub App to create or update workflow `.github/workflows/probe-box.yml` without `workflows` permission)\nerror: failed to push some refs to 'https://github.com/kacper38/agent-change-control.git'"
         }
       }
     }

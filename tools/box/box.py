@@ -11,34 +11,55 @@ in the container runtime that is already there. Everything a box keeps lives und
 owner's own Claude home): claude-home/ (CLAUDE_CONFIG_DIR for every box, transcripts kept 90 days), judge/<SHA>/
 (a read-only copy of main, taken at each start, whose hooks are the only ones that run), boxes/NAME/clone/ (the
 box's own clone of the repository, made inside the box over HTTPS) and boxes/NAME/results/. The container gets
-none of the owner's home, no Docker socket and only these mounts. Tokens come only from the Keychain entries
-agent-box-claude and agent-box-github (plan section 7): never printed, never on a command line, never in the image
-or the repository; a missing, expired or revoked token stops the start with the entry's name, and nothing falls
-back to the owner's own gh login. A clone whose committed policy (.claude/guard.json at HEAD) does not say
+none of the owner's home, no Docker socket and only these mounts. The Claude token comes from the Keychain entry
+agent-box-claude (plan section 7) and reaches the container by variable name only. GitHub access is the App's
+installation token (Phase 2 step 2.1c, item #110): the wrapper mints one for each box with
+tools/identity/app_token.py, so the App's key stays in the host's Keychain and never enters the box; it writes the
+token to boxes/NAME/github/token, which the box mounts read-only as a folder at /run/agent-box/github, and replaces
+it by one rename when less than 15 minutes are left, for as long as the wrapper lives. At a clean exit it revokes
+the token and removes the file; after a crash the token ends at its expiry, within the hour. Inside, a root-owned
+gh shim reads that file at each call, git's credential helper goes through the shim, and the firewall's one
+request reads the same file. GH_TOKEN and GITHUB_TOKEN of the host never reach the container. No token is printed,
+put on a command line, or kept in the image or the repository; a missing token stops the start with the reason,
+and nothing falls back to the owner's own gh login. The box commits as the App's bot, whose name and address come
+from the key `app` of .claude/guard.json. A clone whose committed policy (.claude/guard.json at HEAD) does not say
 boundary own starts no box. Inside, the judge's guard runs its profile `box` (guard 0.11.0): it logs or denies
 and never asks, so the wrapper no longer sets KZ_RULES_OFF (plan section 5, row 1, ended by step 1.0b).
 Exit codes: 0 done, 1 refused or failed (the message names what to fix), 2 usage.
 """
 import argparse
+import calendar
 import datetime as _dt
 import hashlib
+import importlib.util
 import json
 import os
+import pathlib
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
-import urllib.error
-import urllib.request
+import threading
+import time
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 PINS = os.path.join(HERE, "pins.env")
 IMAGE = "agent-box"
 CLAUDE_TOKEN = "agent-box-claude"
-GITHUB_TOKEN = "agent-box-github"
-TOKEN_ENV = {CLAUDE_TOKEN: "CLAUDE_CODE_OAUTH_TOKEN", GITHUB_TOKEN: "GH_TOKEN"}
+TOKEN_ENV = {CLAUDE_TOKEN: "CLAUDE_CODE_OAUTH_TOKEN"}
+HOST_GITHUB_ENV = ("GH_TOKEN", "GITHUB_TOKEN")  # the host's own GitHub tokens: never in docker's environment
+APP_TOKEN = os.path.join(os.path.dirname(HERE), "identity", "app_token.py")
+TOKEN_MOUNT = "/run/agent-box/github"  # the folder the box sees; the file in it is TOKEN_FILE
+TOKEN_FILE = "token"
+# GitHub's installation tokens: `ghs_` and 390 characters with dots and dashes (read 2026-12-02, no longer the
+# 40 of letters and digits); the check keeps out what could break a header or a line: whitespace, newlines, `:`.
+PLAIN_TOKEN = re.compile(r"[A-Za-z0-9_.-]{1,4096}")
+RENEW_LEFT_S = 900  # plan step 2.1c: a new token when less than 15 minutes are left
+CHECK_S = 30  # how often the wrapper looks; after the Mac slept, a new token comes within this
+RETRY_S = 60  # after a failed renewal, the next attempt
+STOP_WAIT_S = 90  # longer than one mint can take (Keychain 20 s, signing 10 s, two calls of 15 s)
 MODEL = "claude-opus-5-5"  # plan section 6, decision 13: the wrapper pins the model; a brief cannot change it
 TRANSCRIPT_DAYS = 90  # decision 10
 PROJECT_DIR_FORM = '"${CLAUDE_PROJECT_DIR:-.}"'
@@ -128,29 +149,171 @@ def repo_slug(url: str) -> str:
     return m.group(1)
 
 
-def check_github(token: str, slug: str, opener=urllib.request.urlopen) -> None:
-    """The GitHub token must open this repository; it is sent in a header, never in a URL or on a command line, and
-    in one urllib does not carry across a redirect, so it reaches no host but api.github.com."""
-    req = urllib.request.Request(f"https://api.github.com/repos/{slug}",
-                                 headers={"Accept": "application/vnd.github+json", "User-Agent": "agent-box"})
-    req.add_unredirected_header("Authorization", f"Bearer {token}")
-    try:
-        with opener(req, timeout=20) as resp:
-            if resp.status == 200:
-                return
-            raise BoxError(f"the token in {GITHUB_TOKEN} got HTTP {resp.status} for {slug}")
-    except urllib.error.HTTPError as exc:
-        what = {401: "is expired or revoked", 403: "is refused", 404: "cannot see the repository"}
-        raise BoxError(f"the token in {GITHUB_TOKEN} {what.get(exc.code, f'got HTTP {exc.code}')} ({slug}); "
-                       f"make a new one as plan section 7 says") from exc
-    except OSError as exc:
-        raise BoxError(f"cannot check the token in {GITHUB_TOKEN}: {exc}") from exc
-
-
-def token_env(slug: str) -> dict:
-    env = {TOKEN_ENV[service]: keychain(service) for service in (CLAUDE_TOKEN, GITHUB_TOKEN)}
-    check_github(env["GH_TOKEN"], slug)
+def token_env() -> dict:
+    """docker's environment: the host's, without the host's GitHub tokens, with the Claude token from the Keychain
+    (docker_argv passes it into the container by name)."""
+    env = {k: v for k, v in os.environ.items() if k not in HOST_GITHUB_ENV}
+    env.update({TOKEN_ENV[service]: keychain(service) for service in TOKEN_ENV})
     return env
+
+
+# --- the App's token for the box (Phase 2 step 2.1c, item #110) ---------------------------------------------------
+
+def app_token():
+    """tools/identity/app_token.py (step 2.1a), the one place that reads the App's key and signs with it."""
+    spec = importlib.util.spec_from_file_location("box_app_token", APP_TOKEN)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def bot_identity(mod) -> tuple:
+    """(name, address) of the App's bot, from the key `app` of this checkout's .claude/guard.json."""
+    try:
+        return mod.bot_identity(mod.app_config(pathlib.Path(REPO)))
+    except mod.TokenError as exc:
+        raise BoxError(f"no App for the box to act as: {exc}") from None
+
+
+def app_minter(mod):
+    """A function that mints a new installation token for this repository: {"token", "expires_at", ...}."""
+    def mint() -> dict:
+        try:
+            return mod.mint(pathlib.Path(REPO))
+        except mod.TokenError as exc:  # its message holds no key or token byte (app_token.py)
+            raise BoxError(f"no token from the App: {exc}") from None
+    return mint
+
+
+def app_revoker(mod):
+    """A function that revokes an installation token with itself (DELETE /installation/token)."""
+    def revoke(token: str) -> None:
+        try:
+            mod.api("DELETE", "/installation/token", token, ok=(204,))
+        except mod.TokenError as exc:
+            raise BoxError(f"GitHub did not revoke the token: {exc}") from None
+    return revoke
+
+
+def utc(epoch: float) -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(epoch))
+
+
+def write_token(path: str, token: str) -> None:
+    """Write through a new file of mode 0600 and one rename, so a reader in the box sees the old token or the new
+    one, never a half-written file."""
+    fd, tmp = tempfile.mkstemp(prefix=f".{TOKEN_FILE}.", dir=os.path.dirname(path))
+    try:
+        with os.fdopen(fd, "w", encoding="ascii") as fh:
+            fh.write(token)
+        os.replace(tmp, path)
+    except OSError:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def error_text(exc: Exception) -> str:
+    """A BoxError's text, which the kit writes without token text; of any other error only its type."""
+    return str(exc) if isinstance(exc, BoxError) else type(exc).__name__
+
+
+class TokenFeed:
+    """The App's installation token for one box, in FOLDER/token: minted at start, replaced by one rename when less
+    than renew_left_s are left, looked at every check_s for as long as the wrapper lives. stop() revokes the token
+    and removes the file; a mint that ends after stop() revokes its token instead of writing it. No message and no
+    line of the log holds a token. The file is the host user's, 0600 in a 0700 folder: the box's user (uid 1000)
+    reads it because OrbStack, like Docker Desktop, shows a bind-mounted file as owned by whoever reads it (checked
+    2026-12-02). A runtime that keeps host uids, as Docker on a Linux host whose user is not uid 1000, leaves the
+    shim without a token: it fails closed with 401, and the probe's token questions fail."""
+
+    def __init__(self, folder: str, mint, revoke, log: str, renew_left_s: float = RENEW_LEFT_S,
+                 check_s: float = CHECK_S, now=time.time):
+        self.folder, self.path, self.log_path = folder, os.path.join(folder, TOKEN_FILE), log
+        self._mint, self._revoke = mint, revoke
+        self.renew_left_s, self.check_s, self.now = renew_left_s, check_s, now
+        self.token, self.expires = None, 0.0
+        self._stop = threading.Event()
+        self._lock = threading.Lock()  # between a renewal's write and stop(): no token is written after stop()
+        self._closed = False
+        self._thread = None
+
+    def log(self, message: str) -> None:
+        try:
+            with open(self.log_path, "a", encoding="utf-8") as fh:
+                fh.write(f"{utc(time.time())} {message}\n")
+        except OSError:
+            pass  # the log is a convenience; the token file is what the box reads
+
+    def start(self) -> None:
+        """The first token, written before the box starts; a failure stops the start."""
+        os.makedirs(self.folder, mode=0o700, exist_ok=True)
+        os.chmod(self.folder, 0o700)
+        self.renew()
+        self.log(f"minted, expires {utc(self.expires)}")
+        self._thread = threading.Thread(target=self._loop, name="box-token", daemon=True)
+        self._thread.start()
+
+    def renew(self) -> None:
+        minted = self._mint()
+        token = minted.get("token") if isinstance(minted, dict) else None
+        if not (isinstance(token, str) and PLAIN_TOKEN.fullmatch(token)):
+            raise BoxError("GitHub answered with a token that is not plain; its text is not shown")
+        try:
+            expires = float(calendar.timegm(time.strptime(str(minted.get("expires_at")), "%Y-%m-%dT%H:%M:%SZ")))
+        except ValueError:
+            raise BoxError(f"GitHub answered with an expiry that is not a time: {minted.get('expires_at')!r}") \
+                from None
+        with self._lock:
+            if not self._closed:
+                write_token(self.path, token)
+                self.token, self.expires = token, expires
+                return
+        self.revoke_quietly(token, "a token minted after the stop")
+
+    def revoke_quietly(self, token: str, what: str) -> None:
+        """Revoke and log; a failure is logged, never raised: the caller is on its way out."""
+        try:
+            self._revoke(token)
+            self.log(f"{what}: revoked")
+        except Exception as exc:  # any failure: the token then ends at its expiry, within the hour
+            self.log(f"{what}: not revoked, it ends at its expiry: {error_text(exc)}")
+
+    def _loop(self) -> None:
+        retry_at = 0.0
+        while not self._stop.wait(self.check_s):
+            now = self.now()
+            if self.expires - now >= self.renew_left_s or now < retry_at:
+                continue
+            try:
+                self.renew()
+            except Exception as exc:  # the thread must not die: a dead one would end the box's access unseen
+                retry_at = self.now() + RETRY_S
+                self.log(f"renewal failed, next try in {RETRY_S} s: {error_text(exc)}")
+            else:
+                self.log(f"renewed, expires {utc(self.expires)}")
+
+    def stop(self) -> None:
+        """A clean exit: no more renewals, the token revoked, the file removed. After a crash none of this happens
+        and the token ends at its expiry, within the hour."""
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(timeout=STOP_WAIT_S)
+        with self._lock:
+            self._closed = True
+            token, self.token = self.token, None
+        try:
+            if token:
+                self.revoke_quietly(token, "the token at exit")
+        finally:
+            try:
+                os.unlink(self.path)
+            except FileNotFoundError:
+                pass
+            except OSError as exc:
+                self.log(f"the token file was not removed: {exc}")
 
 
 def committed_boundary(repo: str, rev: str = "HEAD") -> str:
@@ -278,17 +441,25 @@ def mounts(root: str, name: str, judge: str, managed: str) -> list:
     return [(os.path.join(box, "clone"), "/work", False),
             (os.path.join(root, "claude-home"), "/box-home", False),
             (judge, "/judge", True),
-            (managed, "/etc/claude-code/managed-settings.json", True)]
+            (managed, "/etc/claude-code/managed-settings.json", True),
+            (token_folder(root, name), TOKEN_MOUNT, True)]
+
+
+def token_folder(root: str, name: str) -> str:
+    """The host folder that holds box name's GitHub token; the box mounts the folder, so a rename shows inside."""
+    return os.path.join(root, "boxes", name, "github")
 
 
 def docker_argv(image: str, name: str, seat: str, judge_sha: str, mount_list: list, command: list,
-                tty: bool = False) -> list:
+                identity: tuple, tty: bool = False) -> list:
+    """identity is (name, address) of the App's bot; the entrypoint makes it the box's git identity."""
     argv = ["docker", "run", "--rm", "--init", "--name", f"agent-box-{name}", "--hostname", f"box-{name}",
             "--cap-add", "NET_ADMIN", "--cap-add", "NET_RAW", "--security-opt", "no-new-privileges"]
     argv += ["-it"] if tty else ["-i"]
     for key, value in (("BOX_NAME", name), ("BOX_SEAT", seat), ("BOX_IMAGE", image.split(":", 1)[1]),
                        ("BOX_JUDGE", judge_sha), ("BOX_HOST_HOME", os.path.expanduser("~")),
-                       ("CLAUDE_CONFIG_DIR", "/box-home"), ("KZ_TELEMETRY_DIR", "/box-home/telemetry")):
+                       ("CLAUDE_CONFIG_DIR", "/box-home"), ("KZ_TELEMETRY_DIR", "/box-home/telemetry"),
+                       ("BOX_GIT_NAME", identity[0]), ("BOX_GIT_EMAIL", identity[1])):
         argv += ["-e", f"{key}={value}"]
     for var in TOKEN_ENV.values():
         argv += ["-e", var]  # by name: the value comes from the docker process's environment
@@ -326,7 +497,8 @@ def set_hooks_path(image: str, clone: str, name: str) -> None:
 
 
 def prepare(name: str, seat: str) -> tuple:
-    """Gate, folders, judge, managed settings, image and tokens for box name; (image, judge SHA, mounts, env)."""
+    """Gate, folders, judge, managed settings, image, tokens and the App's identity for box name; (image, judge SHA,
+    mounts, env, identity, feed). The feed renews the box's GitHub token until its stop(), which the caller owes."""
     if not NAME.fullmatch(name):
         raise BoxError(f"not a box name: {name!r} (lower-case letters, digits and dashes, at most 40)")
     if not NAME.fullmatch(seat):
@@ -334,7 +506,9 @@ def prepare(name: str, seat: str) -> tuple:
     probe_gate(read_pins())
     root = box_root()
     slug = repo_slug(git("remote", "get-url", "origin"))
-    env = dict(os.environ, **token_env(slug))
+    identity_tool = app_token()
+    identity = bot_identity(identity_tool)
+    env = token_env()
     image = clean_image()
     judge_sha, judge = take_judge(root)
     box = os.path.join(root, "boxes", name)
@@ -346,18 +520,27 @@ def prepare(name: str, seat: str) -> tuple:
     os.replace(managed + ".tmp", managed)
     mount_list = mounts(root, name, judge, managed)
     check_mounts(mount_list)
-    clone = os.path.join(box, "clone")
-    if not os.path.isdir(os.path.join(clone, ".git")):
-        if os.listdir(clone):
-            raise BoxError(f"{clone} is not empty and not a clone; look at it, nothing is deleted")
-        r = subprocess.run(docker_argv(image, name, seat, judge_sha, mount_list,
-                                       ["git", "clone", "--quiet", f"https://github.com/{slug}.git", "/work"]),
-                           env=env, stdin=subprocess.DEVNULL)
-        if r.returncode != 0:
-            raise BoxError(f"the clone inside the box failed (exit {r.returncode}); check the token in {GITHUB_TOKEN}")
-    own_or_refuse(clone_facts(image, clone)["boundary"], f"the clone of box {name}")
-    set_hooks_path(image, clone, name)
-    return image, judge_sha, mount_list, env
+    feed = TokenFeed(token_folder(root, name), app_minter(identity_tool), app_revoker(identity_tool),
+                     os.path.join(box, "token.log"))
+    feed.start()
+    try:
+        clone = os.path.join(box, "clone")
+        if not os.path.isdir(os.path.join(clone, ".git")):
+            if os.listdir(clone):
+                raise BoxError(f"{clone} is not empty and not a clone; look at it, nothing is deleted")
+            r = subprocess.run(docker_argv(image, name, seat, judge_sha, mount_list,
+                                           ["git", "clone", "--quiet", f"https://github.com/{slug}.git", "/work"],
+                                           identity),
+                               env=env, stdin=subprocess.DEVNULL)
+            if r.returncode != 0:
+                raise BoxError(f"the clone inside the box failed (exit {r.returncode}); the log of the App's token "
+                               f"is {feed.log_path}")
+        own_or_refuse(clone_facts(image, clone)["boundary"], f"the clone of box {name}")
+        set_hooks_path(image, clone, name)
+    except BaseException:
+        feed.stop()
+        raise
+    return image, judge_sha, mount_list, env, identity, feed
 
 
 # The CLI's JSON goes to the container's stdout, which the host captures into a folder no container sees.
@@ -378,11 +561,20 @@ def run(name: str, seat: str, brief=None, out=None) -> int:
         raise BoxError("a terminal session needs a terminal; without one, give --brief FILE")
     if brief is not None and not os.path.isfile(brief):
         raise BoxError(f"no brief at {brief}")
-    image, judge_sha, mount_list, env = prepare(name, seat)
+    image, judge_sha, mount_list, env, identity, feed = prepare(name, seat)
+    try:
+        return session(name, seat, brief, out, image, judge_sha, mount_list, env, identity)
+    finally:
+        feed.stop()
+
+
+def session(name: str, seat: str, brief, out, image: str, judge_sha: str, mount_list: list, env: dict,
+            identity: tuple) -> int:
+    """The container of run(), while the feed keeps its token fresh."""
     clone = mount_list[0][0]
     if brief is None:
         argv = docker_argv(image, name, seat, judge_sha, mount_list,
-                           ["claude", "--dangerously-skip-permissions", "--model", MODEL], tty=True)
+                           ["claude", "--dangerously-skip-permissions", "--model", MODEL], identity, tty=True)
         return subprocess.run(argv, env=env).returncode
     started = _dt.datetime.now(_dt.timezone.utc)
     results = os.path.join(box_root(), "boxes", name, "results", started.strftime("%Y%m%dT%H%M%SZ"))
@@ -393,7 +585,7 @@ def run(name: str, seat: str, brief=None, out=None) -> int:
     with open(brief_copy, "wb") as fh:
         fh.write(brief_bytes)
     before = clone_facts(image, clone)
-    argv = docker_argv(image, name, seat, judge_sha, mount_list, HEADLESS)  # the brief goes in on stdin
+    argv = docker_argv(image, name, seat, judge_sha, mount_list, HEADLESS, identity)  # the brief goes in on stdin
     with open(brief_copy, "rb") as stdin, open(os.path.join(results, "out.json"), "wb") as stdout, \
             open(os.path.join(results, "stderr.txt"), "wb") as stderr:
         code = subprocess.run(argv, env=env, stdin=stdin, stdout=stdout, stderr=stderr).returncode

@@ -1,5 +1,5 @@
-## kit: 3e3a79d7aeeaa612d826212460c6c8737b22a01f (docs: the kit's Phase 2 parts and the rules kept from the build)
-## date: 2026-12-03T14:58:24Z
+## kit: f39098914df634246faa353465fd383b80c87bd3 (docs: the shipped ruleset names ci, and the inherited app note)
+## date: 2026-12-03T15:27:08Z
 
 ## 1. ci.yml 'installer is idempotent' (target folder without git)
 bash -n: ok

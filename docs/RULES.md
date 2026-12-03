@@ -14,7 +14,8 @@ Enforcers, each checked to exist by `tools/tests/test_rules_table.py`:
 - `hook:PATH`: a script a hook of `.claude/settings.json` runs
 - `check:NAME`: a status check the committed ruleset file `.github/rulesets/main.json` requires and a workflow on
   `main` posts on a pull request's head (the check run of a job a pull request starts, or the commit status of the
-  script a workflow runs, named by its `CONTEXT`); the forge refuses the merge until it is green (step 2.7)
+  script that a workflow run for a pull request runs, by `pull_request`, `workflow_run` or `issue_comment`, named by
+  its `CONTEXT`); the forge refuses the merge until it is green (step 2.7)
 - `judgment`: nothing runs
 
 The second column quotes `AGENTS.md` word for word; the test fails when the quote is no longer in the item the id
@@ -88,20 +89,22 @@ Cloud work rests on these as well as on the guard's `cloud-launch`, which stops 
 
 Three relaxations of the build stay as rules of this repository, by the owner's word at delivery (Phase 2 plan,
 section 7, act 17), given in the session on 2026-12-03 and recorded in `DECISIONS.md` (item #112). They have no end;
-a change to one is a `DECISIONS.md` line. The test fails when one of the three has no row, or another id has one.
+a change to one is a `DECISIONS.md` line. The test fails when one of the three has no row, another id has one, or a
+named enforcer does not exist.
 
-| id | rule | source | since |
-|---|---|---|---|
-| P5-2 | A host session starts a box (`bin/box run NAME --brief FILE`); the box's Claude token (Keychain entry `agent-box-claude`) stays. | Phase 1 plan, section 5, row 2; the owner's "Keep the box (Recommended)" | 2026-12-03 |
-| P5-4 | `owner done --accept-all`: one confirmation accepts every criterion of the items listed. | Phase 1 plan, section 5, row 4; the owner's "Keep as a rule (Recommended)" | 2026-12-03 |
-| P5-6 | A seat per box: one item in progress per login and seat. | Phase 1 plan, section 5, row 6; the owner's "Keep the box (Recommended)" | 2026-12-03 |
+| id | rule | enforcer | source | since |
+|---|---|---|---|---|
+| P5-2 | A host session starts a box (`bin/box run NAME --brief FILE`); the box's Claude token (Keychain entry `agent-box-claude`) stays. | judgment | Phase 1 plan, section 5, row 2; the owner's "Keep the box (Recommended)" | 2026-12-03 |
+| P5-4 | `owner done --accept-all`: one confirmation accepts every criterion of the items listed. | `test:tools/tracker/tests/test_phase_verbs.py::test_accept_all_prints_asks_once_ticks_and_records`, judgment | Phase 1 plan, section 5, row 4; the owner's "Keep as a rule (Recommended)" | 2026-12-03 |
+| P5-6 | A seat per box: one item in progress per login and seat. | `test:tools/tracker/tests/test_phase_verbs.py::test_the_limit_counts_per_login_and_seat` | Phase 1 plan, section 5, row 6; the owner's "Keep the box (Recommended)" | 2026-12-03 |
 
 ## Relaxations
 
-None is in force. The relaxations of the build (Phase 1 plan, section 5; the standing word S-1 and the delegated
-owner verbs S-2; the two local switches L-fleet and L-rules-off) ended at delivery (Phase 2 plan, section 11), and
-their rows left this file with item #112. Their last table is in this file at commit `7af25c2`; `DECISIONS.md`
-records each end, the two switches' with the owner's answer to act 14. The owner's `owner done` line for Phase 2's
-items (act 16) is the last use of P5-3. A relaxation added later gets a table here with the columns id, relaxation,
+No row. The relaxations of the build (Phase 1 plan, section 5; the standing word S-1 and the delegated owner verbs
+S-2; the two local switches L-fleet and L-rules-off) end at delivery (Phase 2 plan, section 11), and their rows left
+this file with item #112. Their last table is in this file at commit `7af25c2`; `DECISIONS.md` records each end, the
+two switches' with the owner's answer to act 14. One use follows this file's change, as plan section 5, item 3 says:
+the owner's `owner done` line for Phase 2's items (act 16) is the last use of P5-3, which ends with it. A relaxation
+added later gets a table here with the columns id, relaxation,
 source, ends (a date) and state (`in force`, or `ended` and its end), and the test fails once a row in force is past
 its end.

@@ -95,7 +95,7 @@ def guard_rules(root: pathlib.Path) -> set:
 
 def workflows(root: pathlib.Path) -> list:
     """Each workflow as its events (the keys under `on:`), its jobs (id -> the job's own `name:`, else the id) and the
-    scripts its steps run (`python3 tools/...py`)."""
+    scripts its steps run (`python3 tools/...py`, outside a YAML comment)."""
     out = []
     for wf in sorted((root / ".github/workflows").glob("*.yml")):
         block, keys, job = None, {"on": set(), "jobs": {}}, None
@@ -114,7 +114,8 @@ def workflows(root: pathlib.Path) -> list:
                 named = re.match(r"    name:\s*(\S.*?)\s*$", line)
                 if named and block == "jobs" and job:
                     keys["jobs"][job] = named.group(1).strip("'\"")
-        scripts = set(re.findall(r"\bpython3?\s+(tools/\S+\.py)\b", text))
+        code = "\n".join(re.sub(r"(^|\s)#.*", "", line) for line in text.splitlines())
+        scripts = set(re.findall(r"\bpython3?\s+(tools/\S+\.py)\b", code))
         out.append((keys["on"], keys["jobs"], scripts))
     return out
 
@@ -143,11 +144,14 @@ def script_context(path: pathlib.Path) -> str:
     return ""
 
 
+PR_EVENTS = {"pull_request", "workflow_run", "issue_comment"}  # the events that run a workflow for a pull request
+
+
 def posted_contexts(root: pathlib.Path) -> set:
     """What a workflow posts on a pull request's head: the check run of a job a pull request starts (named by the
-    job's `name:`), and the commit status of a script any workflow runs (its `CONTEXT`)."""
+    job's `name:`), and the commit status of a script that a workflow run for a pull request runs (its `CONTEXT`)."""
     checks = {name for on, jobs, _ in workflows(root) if "pull_request" in on for name in jobs.values()}
-    statuses = {script_context(root / s) for _, _, scripts in workflows(root) for s in scripts}
+    statuses = {script_context(root / s) for on, _, scripts in workflows(root) if on & PR_EVENTS for s in scripts}
     return checks | (statuses - {""})
 
 
@@ -273,15 +277,16 @@ def relaxation_problems(rules_md: str, today: datetime.date) -> list:
                             f"got {state!r}")
     kept = set()
     for row in table(rules_md, "Kept from the build"):
-        if len(row) != 4:
-            problems.append(f"kept table: a row needs 4 cells, got {row}")
+        if len(row) != 5:
+            problems.append(f"kept table: a row needs 5 cells, got {row}")
             continue
-        rid, _rule, _source, since = row
+        rid, _rule, cell, _source, since = row
         if rid in kept:
             problems.append(f"{rid}: two rows")
         kept.add(rid)
         if rid not in KEPT_IDS:
             problems.append(f"{rid}: not kept by the owner's word at delivery ({', '.join(sorted(KEPT_IDS))} are)")
+        problems += enforcer_problems(rid, cell, ROOT)
         try:
             if datetime.date.fromisoformat(since) > today:
                 problems.append(f"{rid}: kept since {since}, after today")
@@ -396,8 +401,8 @@ def test_a_missing_row_fails(rid):
     ("NN-8", "| NN-1 | Plan first. | judgment | |", "NN-1: two rows"),
     ("NN-8", "| XX-1 | x | judgment | |", "XX-1: id prefix names no section"),
     ("D12-5", "| D12-5 | its `allow_remote_sessions` policy is off | judgment | |", "D12-5: two rows"),
-    ("P5-6", "| P5-2 | x | y | 2026-12-03 |", "P5-2: two rows"),
-    ("P5-6", "| P5-3 | x | y | 2026-12-03 |", "P5-3: not kept"),
+    ("P5-6", "| P5-2 | x | judgment | y | 2026-12-03 |", "P5-2: two rows"),
+    ("P5-6", "| P5-3 | x | judgment | y | 2026-12-03 |", "P5-3: not kept"),
     ("R-3", "| R-1 | x | y | 2026-11-21 | ended 2026-11-21 |", "R-1: two rows"),
     ("R-3", "| L-fleet | x | y | 2026-12-31 | in force |", "L-fleet: a relaxation of the build"),
     ("R-3", "| S-1 | x | y | 2026-12-03 | ended 2026-12-03 |", "S-1: a relaxation of the build"),
@@ -415,6 +420,7 @@ def test_a_stray_or_doubled_row_fails(after, extra, why):
     ("R-2", "| 2026-12-31 |", "| 31.12.2026 |", TODAY),
     ("P5-4", "| 2026-12-03 |", "| 2026-12-04 |", TODAY),  # kept since a day after today
     ("P5-4", "| 2026-12-03 |", "| 3.12.2026 |", TODAY),
+    ("P5-2", "| judgment |", "| `guard:no-such-rule` |", TODAY),  # a kept rule's enforcer exists (review 1)
 ])
 def test_a_bad_state_or_end_fails(rid, old, new, today):
     md = with_relaxations(read("docs/RULES.md"))
@@ -456,7 +462,7 @@ def test_a_check_counts_only_when_the_ruleset_requires_it_and_a_workflow_posts_i
     (tmp_path / ".github/workflows").mkdir(parents=True)
     (tmp_path / ".github/rulesets").mkdir()
     (tmp_path / "tools").mkdir()
-    required = ["gate", "build-check", "unposted", "pushed"]
+    required = ["gate", "build-check", "unposted", "pushed", "pushed-status", "commented"]
     (tmp_path / ".github/rulesets/main.json").write_text(json.dumps({"rules": [
         {"type": "pull_request"},
         {"type": "required_status_checks", "parameters": {"required_status_checks": [
@@ -468,11 +474,20 @@ def test_a_check_counts_only_when_the_ruleset_requires_it_and_a_workflow_posts_i
     (tmp_path / ".github/workflows/gate.yml").write_text(
         "on:\n  workflow_run:\njobs:\n  post:\n    steps:\n      - run: python3 tools/gate.py --post\n")
     (tmp_path / "tools/gate.py").write_text('import sys\nCONTEXT = "gate"\n')
+    (tmp_path / ".github/workflows/nightly.yml").write_text(  # a status script run on push only (review 1)
+        "on:\n  push:\n  schedule:\njobs:\n  n:\n    steps:\n      - run: python3 tools/pushed.py\n")
+    (tmp_path / "tools/pushed.py").write_text('CONTEXT = "pushed-status"\n')
+    (tmp_path / ".github/workflows/old.yml").write_text(  # a commented-out step (review 1)
+        "on:\n  pull_request:\njobs:\n  o:\n    steps:\n      # - run: python3 tools/old.py\n"
+        "      - run: echo x  # python3 tools/old.py\n")
+    (tmp_path / "tools/old.py").write_text('CONTEXT = "commented"\n')
     (tmp_path / "tools/other.py").write_text('def f():\n    CONTEXT = "unposted"\n')  # not module level
     assert enforcer_problem("check", "gate", tmp_path) == ""
     assert enforcer_problem("check", "build-check", tmp_path) == ""
     assert "no workflow" in enforcer_problem("check", "unposted", tmp_path)  # a step's name, a nested CONTEXT
     assert "no workflow" in enforcer_problem("check", "pushed", tmp_path)  # a job no pull request starts
     assert "requires" in enforcer_problem("check", "build", tmp_path)  # posted under its name, not its id
+    assert "no workflow" in enforcer_problem("check", "pushed-status", tmp_path)  # no pull request runs it
+    assert "no workflow" in enforcer_problem("check", "commented", tmp_path)  # only in comments
     (tmp_path / ".github/rulesets/main.json").unlink()
     assert "requires" in enforcer_problem("check", "gate", tmp_path)

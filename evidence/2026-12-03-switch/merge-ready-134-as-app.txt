@@ -1,0 +1,10 @@
+time (UTC): 2026-12-03T09:38:21Z
+code: assert_run.py at 3567bae (feat/switch, local); origin/main at da3c53e; run as the App
+command: python3 tools/orchestration/assert_run.py merge-ready 134 --repo .claude/worktrees/switch
+output:
+FAIL: the local tip 3567baeaf50d47110ed486b057a677936c44fe47 of feat/switch is not the head 0af0ef046cf9baa8b1e722703cb771c01d0b89ba
+FAIL: the newest receipt 0af0ef046cf9baa8b1e722703cb771c01d0b89ba.json has the verdict 'BLOCKER'
+FAIL: check 'agent-approval-check' (StatusContext) is 'PENDING', not green
+ruleset: rules only; bypass_actors and the default workflow token were not compared (an admin's view: `assert_run.py ruleset` under the owner's login)
+assert_run merge-ready: FAIL (3 problems)
+exit=1

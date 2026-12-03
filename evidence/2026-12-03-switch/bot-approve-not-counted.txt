@@ -1,0 +1,10 @@
+read (UTC): 2026-12-03T10:06:51Z, as the App
+run by: the owner, in his own terminal, with the App's token (his choice in the session's dialog: "I run it in my terminal (Recommended)"); the session's own run was refused by the harness's auto-mode classifier
+command: GH_TOKEN="$(python3 tools/identity/app_token.py token)" sh evidence/2026-12-03-switch/bot-approve-probe.sh 134 0af0ef046cf9baa8b1e722703cb771c01d0b89ba
+
+GET repos/kacper38/agent-change-control/issues/134/comments (the probe's comment):
+{"author":"agent-control-kacper[bot]","author_type":"Bot","body":"/approve 0af0ef046cf9baa8b1e722703cb771c01d0b89ba","created_at":"2026-12-03T10:06:24Z","id":7374743031}
+
+GET repos/kacper38/agent-change-control/commits/0af0ef046cf9baa8b1e722703cb771c01d0b89ba/statuses (agent-approval-check, newest first):
+{"created_at":"2026-12-03T10:06:37Z","creator":"github-actions[bot]","description":"waiting for /approve 0af0ef046cf9baa8b1e722703cb771c01d0b89ba by a writer; agent work: opened by agent-control-kacper[bot]","state":"pending","updated_at":"2026-12-03T10:06:37Z"}
+{"created_at":"2026-12-03T09:04:23Z","creator":"github-actions[bot]","description":"waiting for /approve 0af0ef046cf9baa8b1e722703cb771c01d0b89ba by a writer; agent work: opened by agent-control-kacper[bot]","state":"pending","updated_at":"2026-12-03T09:04:23Z"}

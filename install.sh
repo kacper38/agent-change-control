@@ -128,8 +128,16 @@ install_into() {
       init)
         if [[ -e "$target/$dst" ]]; then
           skipped=$((skipped + 1))
-          [[ "$src" == ".claude/guard.json" ]] && \
+          if [[ "$src" == ".claude/guard.json" ]]; then
             echo "  note: .claude/guard.json exists; boundary left as it is (check it: client is the default for new targets)"
+            # an install before item #112 copied the kit's own `app` line; with the helper now in the kit its hook
+            # would act as the kit's App there (item #112, review 1). The file stays untouched; the note names it.
+            local kit_app; kit_app="$(grep -E "$app_line" "$HERE/$src" || true)"
+            if [[ -n "$kit_app" ]] && grep -qxF -- "$kit_app" "$target/$dst"; then
+              echo "  note: .claude/guard.json names the kit's own GitHub App (its \"app\" line); remove that line" \
+                "unless this repository installed that App: the identity helper's hook acts as the App it names"
+            fi
+          fi
         else
           mkdir -p "$target/$(dirname "$dst")"
           if [[ "$src" == "CLAUDE.md" ]]; then printf '@AGENTS.md\n' > "$target/CLAUDE.md"

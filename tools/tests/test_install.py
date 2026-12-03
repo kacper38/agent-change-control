@@ -488,6 +488,26 @@ def test_init_stops_before_any_copy_unless_app_can_be_dropped_safely(tmp_path, t
     assert sorted(p.name for p in t.iterdir()) == [".git"]
 
 
+OWN_APP_LINE = '  "app": {"id": 9, "login": "own[bot]", "user_id": 8},\n'
+
+
+@pytest.mark.parametrize("theirs, noted", [(None, True), (OWN_APP_LINE, False)], ids=["kits-app", "own-app"])
+def test_an_existing_guard_json_with_the_kits_app_gets_a_note_and_stays(tmp_path, theirs, noted):
+    """An install before item #112 copied the kit's `app` line; the upgrade names it and changes nothing (review 1)."""
+    kit = kit_copy(tmp_path, app_guard())
+    theirs = theirs or next(ln for ln in app_guard().splitlines(keepends=True) if '"app"' in ln)
+    t = target_repo(tmp_path, None)
+    (t / ".claude").mkdir()
+    before = '{\n  "boundary": "client",\n' + theirs + '  "workflows": []\n}\n'
+    (t / ".claude/guard.json").write_text(before)
+
+    r = into_from(kit, t)
+
+    assert r.returncode == 0, r.stderr
+    assert (t / ".claude/guard.json").read_text() == before
+    assert ("names the kit's own GitHub App" in r.stdout) is noted, r.stdout
+
+
 def test_boundary_own_is_written_when_asked(tmp_path):
     t = target_repo(tmp_path, None)
     r = into(t, "--boundary", "own")
@@ -532,9 +552,18 @@ def test_the_identity_helper_and_the_two_checks_land_in_the_target(tmp_path, ori
     assert not (t / "tools/identity/probe.py").exists(), "the probe reads the kit's own repository only"
     hooks = json.loads((t / ".claude/settings.json").read_text())["hooks"]
     commands = [h["command"] for group in hooks.values() for entry in group for h in entry["hooks"]]
-    ran = {c.split('"${CLAUDE_PROJECT_DIR:-.}"/', 1)[1].split()[0] for c in commands if "CLAUDE_PROJECT_DIR" in c}
+    prefix = 'python3 "${CLAUDE_PROJECT_DIR:-.}"/'
+    assert commands and [c for c in commands if not c.startswith(prefix)] == [], "every hook runs a script of the kit"
+    ran = {c[len(prefix):].split()[0] for c in commands}
     assert "tools/identity/app_token.py" in ran
     assert [p for p in ran if not (t / p).is_file()] == [], "every hook of the kit's settings runs a file it ships"
+    if origin == GITHUB_ORIGIN:  # the kit's ruleset carries nothing of the kit's own forge (review 1 of #112)
+        ruleset = json.loads((t / ".github/rulesets/main.json").read_text())
+        assert not {"id", "source", "source_type", "node_id", "_links", "created_at", "updated_at"} & set(ruleset)
+        assert ruleset["bypass_actors"] == []
+        checks = [c for r in ruleset["rules"] if r["type"] == "required_status_checks"
+                  for c in r["parameters"]["required_status_checks"]]
+        assert checks and {c.get("integration_id") for c in checks} == {15368}, "GitHub Actions, one app everywhere"
     workflow = (ROOT / ".github/workflows/agent-approval-check.yml").read_text()
     for rel in ("tools/guard/decision_line.py", "tools/guard/approval_check.py"):
         assert f"python3 {rel}" in workflow, rel

@@ -13,6 +13,9 @@ init    .claude/settings.json
 init    .claude/guard.json
 managed .github/hooks/guard.json
 managed tools/guard/guard.py
+managed tools/guard/decision_line.py
+managed tools/guard/approval_check.py
+managed tools/identity/app_token.py
 managed tools/tracker/tracker.py
 managed tools/tracker/ado.py
 managed tools/tracker/label_lint.py
@@ -36,6 +39,8 @@ managed tools/testguard/testguard.py
 managed tools/testguard/ado_pr_context.py
 managed tools/scan/latest_tag.py
 managed .github/workflows/label-lint.yml                                         @github
+managed .github/workflows/agent-approval-check.yml                               @github
+init    .github/rulesets/main.json                                               @github
 init    .github/ISSUE_TEMPLATE/task.yml                                          @github
 init    .github/ISSUE_TEMPLATE/bug.yml                                           @github
 init    .github/ISSUE_TEMPLATE/config.yml                                        @github

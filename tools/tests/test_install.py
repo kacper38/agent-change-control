@@ -130,7 +130,8 @@ def test_manifest_entries_outside_claude_dir_are_skipped(tmp_path: pathlib.Path)
 ADO_ORIGIN = "https://org@dev.azure.com/org/project/_git/repo"
 GITHUB_ORIGIN = "https://github.com/owner/repo.git"
 GITHUB_ONLY = [".github/workflows/label-lint.yml", ".github/ISSUE_TEMPLATE/task.yml",
-               ".github/ISSUE_TEMPLATE/bug.yml", ".github/ISSUE_TEMPLATE/config.yml"]
+               ".github/ISSUE_TEMPLATE/bug.yml", ".github/ISSUE_TEMPLATE/config.yml",
+               ".github/workflows/agent-approval-check.yml", ".github/rulesets/main.json"]
 ADO_ONLY = {"azure-pipelines.yml": "ci/azure-pipelines.yml",
             "azure-pipelines-label-lint.yml": "ci/azure-pipelines-label-lint.yml"}
 
@@ -178,7 +179,7 @@ def test_ado_target_gets_the_pipelines_not_the_workflows_and_a_second_run_change
 
     assert r.returncode == 0, r.stderr
     assert_ado_files(t)
-    assert "forge: ado (detected: Azure DevOps origin); entries for the other forge skipped: 4" in r.stdout
+    assert "forge: ado (detected: Azure DevOps origin); entries for the other forge skipped: 6" in r.stdout
     r = into(t)
     assert r.returncode == 0, r.stderr
     assert "changes: 0 " in r.stdout, r.stdout
@@ -255,10 +256,10 @@ def test_a_new_target_gets_boundary_client_and_a_second_run_changes_nothing(tmp_
     assert r.returncode == 0, r.stderr
     assert boundary_of(t) == "client"
     assert "  boundary: client (new file)" in r.stdout
-    # items #103, #107 and #111: the kit's own `owner_verbs`, `identity` and `approval` lines, if it has them, are the
-    # only lines a new target does not get
+    # items #103, #107, #111 and #112: the kit's own `owner_verbs`, `identity`, `approval` and `app` lines, if it has
+    # them, are the only lines a new target does not get
     kit = [ln for ln in (ROOT / ".claude/guard.json").read_text().splitlines()
-           if '"owner_verbs"' not in ln and '"identity"' not in ln and '"approval"' not in ln]
+           if not any(f'"{k}"' in ln for k in ("owner_verbs", "identity", "approval", "app"))]
     got = (t / ".claude/guard.json").read_text().splitlines()
     changed = [(a, b) for a, b in zip(kit, got) if a != b]
     assert [a for a, _ in changed][0] == '  "boundary": "own",' and len(kit) == len(got)
@@ -330,7 +331,7 @@ def test_a_new_target_never_inherits_the_kits_owner_verbs(tmp_path, boundary):
     mine = json.loads((kit / ".claude/guard.json").read_text())
     got = json.loads((t / ".claude/guard.json").read_text())
     assert mine["owner_verbs"] == "delegated" and "owner_verbs" not in got
-    drop = ("owner_verbs", "identity", "approval")  # #107, #111: nor the kit's identity or its approval
+    drop = ("owner_verbs", "identity", "approval", "app")  # #107, #111, #112: nor identity, approval or the App
     assert got == {**{k: v for k, v in mine.items() if k not in drop}, "boundary": boundary, "workflows": []}
 
 
@@ -358,7 +359,7 @@ def test_a_new_target_never_inherits_the_kits_identity(tmp_path, boundary):
     mine = json.loads((kit / ".claude/guard.json").read_text())
     got = json.loads((t / ".claude/guard.json").read_text())
     assert mine["identity"]["logins"] and "identity" not in got
-    drop = ("identity", "owner_verbs", "approval")
+    drop = ("identity", "owner_verbs", "approval", "app")
     assert got == {**{k: v for k, v in mine.items() if k not in drop}, "boundary": boundary, "workflows": []}
 
 
@@ -420,7 +421,7 @@ def test_a_new_target_never_inherits_the_kits_approval(tmp_path, boundary):
     mine = json.loads((kit / ".claude/guard.json").read_text())
     got = json.loads((t / ".claude/guard.json").read_text())
     assert mine["approval"] == "required" and "approval" not in got
-    drop = ("approval", "owner_verbs", "identity")
+    drop = ("approval", "owner_verbs", "identity", "app")
     assert got == {**{k: v for k, v in mine.items() if k not in drop}, "boundary": boundary, "workflows": []}
 
 
@@ -439,6 +440,72 @@ def test_init_stops_before_any_copy_unless_approval_can_be_dropped_safely(tmp_pa
     assert r.returncode == 1, r.stdout + r.stderr
     assert 'expected "approval": "<word>", (with the comma) on exactly one line of its own' in r.stderr
     assert sorted(p.name for p in t.iterdir()) == [".git"]
+
+
+APP_LINE = '  "app": {"id": 1, "login": "agent-x[bot]", "user_id": 2},\n'
+
+
+def app_guard() -> str:
+    """The kit's own guard.json with an `app` line, as the kit owner commits it (item #108)."""
+    lines = (ROOT / ".claude/guard.json").read_text().splitlines(keepends=True)
+    if not any('"app"' in ln for ln in lines):
+        at = next(i for i, ln in enumerate(lines) if '"boundary"' in ln) + 1
+        lines.insert(at, APP_LINE)
+    return "".join(lines)
+
+
+@pytest.mark.parametrize("boundary", ["client", "own"])
+def test_a_new_target_never_inherits_the_kits_app(tmp_path, boundary):
+    """With the kit's `app` the helper's SessionStart hook would aim gh at an App the target never installed (#112)."""
+    kit = kit_copy(tmp_path, app_guard())
+    t = target_repo(tmp_path, None)
+
+    r = into_from(kit, t, "--boundary", boundary)
+
+    assert r.returncode == 0, r.stderr
+    mine = json.loads((kit / ".claude/guard.json").read_text())
+    got = json.loads((t / ".claude/guard.json").read_text())
+    assert mine["app"]["login"].endswith("[bot]") and "app" not in got
+    drop = ("app", "approval", "owner_verbs", "identity")
+    assert got == {**{k: v for k, v in mine.items() if k not in drop}, "boundary": boundary, "workflows": []}
+
+
+@pytest.mark.parametrize("tail", [
+    '  "telemetry_dir": "x",\n  "app": {"id": 1}\n}\n',
+    '  "app": {\n    "id": 1},\n  "telemetry_dir": "x"\n}\n',
+    '  "app": {"id": 1},\n  "app": {"id": 2},\n  "telemetry_dir": "x"\n}\n',
+    '  "telemetry_dir": "x", "app": {"id": 1},\n  "scratch_md_mode": "ask"\n}\n',
+    '  "app": {"id": 1}, "x": {"y": 1},\n  "telemetry_dir": "x"\n}\n',
+], ids=["last-without-comma", "two-lines", "twice", "shares-a-line", "first-shares-a-line"])
+def test_init_stops_before_any_copy_unless_app_can_be_dropped_safely(tmp_path, tail):
+    kit = kit_copy(tmp_path, '{\n  "boundary": "own",\n  "workflows": [],\n' + tail)
+    t = target_repo(tmp_path, None)
+
+    r = into_from(kit, t)
+
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert 'expected "app": {...}, (with the comma) on exactly one line of its own' in r.stderr
+    assert sorted(p.name for p in t.iterdir()) == [".git"]
+
+
+OWN_APP_LINE = '  "app": {"id": 9, "login": "own[bot]", "user_id": 8},\n'
+
+
+@pytest.mark.parametrize("theirs, noted", [(None, True), (OWN_APP_LINE, False)], ids=["kits-app", "own-app"])
+def test_an_existing_guard_json_with_the_kits_app_gets_a_note_and_stays(tmp_path, theirs, noted):
+    """An install before item #112 copied the kit's `app` line; the upgrade names it and changes nothing (review 1)."""
+    kit = kit_copy(tmp_path, app_guard())
+    theirs = theirs or next(ln for ln in app_guard().splitlines(keepends=True) if '"app"' in ln)
+    t = target_repo(tmp_path, None)
+    (t / ".claude").mkdir()
+    before = '{\n  "boundary": "client",\n' + theirs + '  "workflows": []\n}\n'
+    (t / ".claude/guard.json").write_text(before)
+
+    r = into_from(kit, t)
+
+    assert r.returncode == 0, r.stderr
+    assert (t / ".claude/guard.json").read_text() == before
+    assert ("names the kit's own GitHub App" in r.stdout) is noted, r.stdout
 
 
 def test_boundary_own_is_written_when_asked(tmp_path):
@@ -470,3 +537,33 @@ def test_the_skill_and_the_orchestration_tools_land_in_the_target(tmp_path):
         assert got == (ROOT / "skills/orchestrate" / name).read_bytes(), name
     for name in ("assert_run.py", "brief_lint.py"):
         assert (t / "tools/orchestration" / name).read_bytes() == (ROOT / "tools/orchestration" / name).read_bytes()
+
+
+PHASE_2_TOOLS = ("tools/identity/app_token.py", "tools/guard/decision_line.py", "tools/guard/approval_check.py")
+
+
+@pytest.mark.parametrize("origin", [GITHUB_ORIGIN, ADO_ORIGIN])
+def test_the_identity_helper_and_the_two_checks_land_in_the_target(tmp_path, origin):
+    """Item #112: the helper the kit's SessionStart hook runs, and the scripts the approval workflow runs."""
+    t = target_repo(tmp_path, origin)
+    assert into(t).returncode == 0
+    for rel in PHASE_2_TOOLS:
+        assert (t / rel).read_bytes() == (ROOT / rel).read_bytes(), rel
+    assert not (t / "tools/identity/probe.py").exists(), "the probe reads the kit's own repository only"
+    hooks = json.loads((t / ".claude/settings.json").read_text())["hooks"]
+    commands = [h["command"] for group in hooks.values() for entry in group for h in entry["hooks"]]
+    prefix = 'python3 "${CLAUDE_PROJECT_DIR:-.}"/'
+    assert commands and [c for c in commands if not c.startswith(prefix)] == [], "every hook runs a script of the kit"
+    ran = {c[len(prefix):].split()[0] for c in commands}
+    assert "tools/identity/app_token.py" in ran
+    assert [p for p in ran if not (t / p).is_file()] == [], "every hook of the kit's settings runs a file it ships"
+    if origin == GITHUB_ORIGIN:  # the kit's ruleset carries nothing of the kit's own forge (review 1 of #112)
+        ruleset = json.loads((t / ".github/rulesets/main.json").read_text())
+        assert not {"id", "source", "source_type", "node_id", "_links", "created_at", "updated_at"} & set(ruleset)
+        assert ruleset["bypass_actors"] == []
+        checks = [c for r in ruleset["rules"] if r["type"] == "required_status_checks"
+                  for c in r["parameters"]["required_status_checks"]]
+        assert checks and {c.get("integration_id") for c in checks} == {15368}, "GitHub Actions, one app everywhere"
+    workflow = (ROOT / ".github/workflows/agent-approval-check.yml").read_text()
+    for rel in ("tools/guard/decision_line.py", "tools/guard/approval_check.py"):
+        assert f"python3 {rel}" in workflow, rel

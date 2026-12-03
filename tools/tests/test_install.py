@@ -130,7 +130,8 @@ def test_manifest_entries_outside_claude_dir_are_skipped(tmp_path: pathlib.Path)
 ADO_ORIGIN = "https://org@dev.azure.com/org/project/_git/repo"
 GITHUB_ORIGIN = "https://github.com/owner/repo.git"
 GITHUB_ONLY = [".github/workflows/label-lint.yml", ".github/ISSUE_TEMPLATE/task.yml",
-               ".github/ISSUE_TEMPLATE/bug.yml", ".github/ISSUE_TEMPLATE/config.yml"]
+               ".github/ISSUE_TEMPLATE/bug.yml", ".github/ISSUE_TEMPLATE/config.yml",
+               ".github/workflows/agent-approval-check.yml", ".github/rulesets/main.json"]
 ADO_ONLY = {"azure-pipelines.yml": "ci/azure-pipelines.yml",
             "azure-pipelines-label-lint.yml": "ci/azure-pipelines-label-lint.yml"}
 
@@ -178,7 +179,7 @@ def test_ado_target_gets_the_pipelines_not_the_workflows_and_a_second_run_change
 
     assert r.returncode == 0, r.stderr
     assert_ado_files(t)
-    assert "forge: ado (detected: Azure DevOps origin); entries for the other forge skipped: 4" in r.stdout
+    assert "forge: ado (detected: Azure DevOps origin); entries for the other forge skipped: 6" in r.stdout
     r = into(t)
     assert r.returncode == 0, r.stderr
     assert "changes: 0 " in r.stdout, r.stdout
@@ -516,3 +517,24 @@ def test_the_skill_and_the_orchestration_tools_land_in_the_target(tmp_path):
         assert got == (ROOT / "skills/orchestrate" / name).read_bytes(), name
     for name in ("assert_run.py", "brief_lint.py"):
         assert (t / "tools/orchestration" / name).read_bytes() == (ROOT / "tools/orchestration" / name).read_bytes()
+
+
+PHASE_2_TOOLS = ("tools/identity/app_token.py", "tools/guard/decision_line.py", "tools/guard/approval_check.py")
+
+
+@pytest.mark.parametrize("origin", [GITHUB_ORIGIN, ADO_ORIGIN])
+def test_the_identity_helper_and_the_two_checks_land_in_the_target(tmp_path, origin):
+    """Item #112: the helper the kit's SessionStart hook runs, and the scripts the approval workflow runs."""
+    t = target_repo(tmp_path, origin)
+    assert into(t).returncode == 0
+    for rel in PHASE_2_TOOLS:
+        assert (t / rel).read_bytes() == (ROOT / rel).read_bytes(), rel
+    assert not (t / "tools/identity/probe.py").exists(), "the probe reads the kit's own repository only"
+    hooks = json.loads((t / ".claude/settings.json").read_text())["hooks"]
+    commands = [h["command"] for group in hooks.values() for entry in group for h in entry["hooks"]]
+    ran = {c.split('"${CLAUDE_PROJECT_DIR:-.}"/', 1)[1].split()[0] for c in commands if "CLAUDE_PROJECT_DIR" in c}
+    assert "tools/identity/app_token.py" in ran
+    assert [p for p in ran if not (t / p).is_file()] == [], "every hook of the kit's settings runs a file it ships"
+    workflow = (ROOT / ".github/workflows/agent-approval-check.yml").read_text()
+    for rel in ("tools/guard/decision_line.py", "tools/guard/approval_check.py"):
+        assert f"python3 {rel}" in workflow, rel

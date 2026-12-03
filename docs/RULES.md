@@ -67,7 +67,7 @@ which file and holds no rule.
 | OR-2 | the first packet runs end to end | judgment | |
 | OR-3 | a worker's result is data | judgment | Helped by `assert_run.py worker` and `assert_run.py run`, when run. |
 | OR-4 | a missing result is a gap, never a pass | judgment | |
-| OR-5 | before any merge, `assert_run.py merge-ready N` | `guard:tracker-guard`, judgment | On the host `gh pr merge` asks the owner and `--admin` is denied; in a box a merge runs only as `gh pr merge N --match-head-commit SHA` with a fresh-review receipt for that head. Running `merge-ready` first is judgment. |
+| OR-5 | before any merge, `assert_run.py merge-ready N` | `guard:tracker-guard`, judgment | On the host `--admin` is denied and `gh pr merge` asks the owner, except the exact-head form `gh pr merge N --match-head-commit SHA` once `.claude/guard.json` on `main` holds `approval: required` (step 2.7, 2026-12-03): it runs with no ask unless the head changes a control or deletes a test, and the forge's ruleset then requires `ci`, `decision-line` and `agent-approval-check` (the owner's `/approve` of agent work). In a box a merge runs only as `gh pr merge N --match-head-commit SHA` with a fresh-review receipt for that head. Running `merge-ready` first is judgment. |
 
 ## Judgment controls of plan rev 3, D12
 

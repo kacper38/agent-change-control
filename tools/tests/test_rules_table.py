@@ -288,7 +288,12 @@ def test_an_end_after_delivery_fails():
     assert any("after 2026-12-31" in p for p in relaxation_problems(md, datetime.date(2026, 11, 23)))
 
 
-def all_problems(md: str, today: datetime.date = datetime.date(2026, 11, 23)) -> list:
+# A day on which every row of the real table holds: the newest end of a row that ended (S-1 and S-2, step 2.7, #111)
+# and before the end of every row in force. The rows below read the real table on this day.
+TODAY = datetime.date(2026, 12, 3)
+
+
+def all_problems(md: str, today: datetime.date = TODAY) -> list:
     return real_rule_problems(rules_md=md) + relaxation_problems(md, today)
 
 
@@ -317,10 +322,10 @@ def test_a_stray_or_doubled_row_fails(after, extra, why):
 
 
 @pytest.mark.parametrize("rid, old, new, today", [
-    ("P5-2", "| in force |", "| paused |", datetime.date(2026, 11, 23)),
-    ("P5-1", "| ended 2026-11-21 |", "| ended 2026-11-20 |", datetime.date(2026, 11, 23)),  # not its end
-    ("P5-1", "| ended 2026-11-21 |", "| ended 2026-11-21 |", datetime.date(2026, 11, 20)),  # ended in the future
-    ("P5-2", "| 2026-12-31 |", "| 31.12.2026 |", datetime.date(2026, 11, 23)),
+    ("P5-2", "| in force |", "| paused |", TODAY),
+    ("P5-1", "| ended 2026-11-21 |", "| ended 2026-11-20 |", TODAY),  # not its end
+    ("P5-1", "| 2026-11-21 | ended 2026-11-21 |", "| 2026-12-04 | ended 2026-12-04 |", TODAY),  # ended in the future
+    ("P5-2", "| 2026-12-31 |", "| 31.12.2026 |", TODAY),
 ])
 def test_a_bad_state_or_end_fails(rid, old, new, today):
     md = read("docs/RULES.md")

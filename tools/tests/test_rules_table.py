@@ -90,22 +90,62 @@ def guard_rules(root: pathlib.Path) -> set:
     return set()
 
 
-def ci_jobs(root: pathlib.Path) -> set:
-    """Jobs of the workflows that a pull request starts (`pull_request` under `on:`)."""
-    jobs = set()
+def workflows(root: pathlib.Path) -> list:
+    """Each workflow as its events (the keys under `on:`), its jobs (id -> the job's own `name:`, else the id) and the
+    scripts its steps run (`python3 tools/...py`)."""
+    out = []
     for wf in sorted((root / ".github/workflows").glob("*.yml")):
-        block, keys = None, {"on": set(), "jobs": set()}
-        for line in wf.read_text(encoding="utf-8").splitlines():
+        block, keys, job = None, {"on": set(), "jobs": {}}, None
+        text = wf.read_text(encoding="utf-8")
+        for line in text.splitlines():
             top = re.match(r"([A-Za-z]+):", line)
             if top:
                 block = top.group(1) if top.group(1) in keys else None
             elif block:
                 m = re.match(r"  ([A-Za-z0-9_-]+):", line)
-                if m:
-                    keys[block].add(m.group(1))
-        if "pull_request" in keys["on"]:
-            jobs |= keys["jobs"]
-    return jobs
+                if m and block == "on":
+                    keys["on"].add(m.group(1))
+                elif m:
+                    job = m.group(1)
+                    keys["jobs"][job] = job
+                named = re.match(r"    name:\s*(\S.*?)\s*$", line)
+                if named and block == "jobs" and job:
+                    keys["jobs"][job] = named.group(1).strip("'\"")
+        scripts = set(re.findall(r"\bpython3?\s+(tools/\S+\.py)\b", text))
+        out.append((keys["on"], keys["jobs"], scripts))
+    return out
+
+
+def ci_jobs(root: pathlib.Path) -> set:
+    """Jobs of the workflows that a pull request starts (`pull_request` under `on:`)."""
+    return {job for on, jobs, _ in workflows(root) if "pull_request" in on for job in jobs}
+
+
+def ruleset_contexts(root: pathlib.Path) -> set:
+    """The status checks `.github/rulesets/main.json`, the committed ruleset, requires."""
+    path = root / ".github/rulesets/main.json"
+    rules = json.loads(path.read_text(encoding="utf-8")).get("rules", []) if path.is_file() else []
+    return {c.get("context") for r in rules if r.get("type") == "required_status_checks"
+            for c in r.get("parameters", {}).get("required_status_checks", [])}
+
+
+def script_context(path: pathlib.Path) -> str:
+    """A script's module-level `CONTEXT = "..."`: the name of the commit status it posts."""
+    if not path.is_file():
+        return ""
+    for node in ast.parse(path.read_text(encoding="utf-8")).body:
+        if (isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "CONTEXT" for t in node.targets)
+                and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str)):
+            return node.value.value
+    return ""
+
+
+def posted_contexts(root: pathlib.Path) -> set:
+    """What a workflow posts on a pull request's head: the check run of a job a pull request starts (named by the
+    job's `name:`), and the commit status of a script any workflow runs (its `CONTEXT`)."""
+    checks = {name for on, jobs, _ in workflows(root) if "pull_request" in on for name in jobs.values()}
+    statuses = {script_context(root / s) for _, _, scripts in workflows(root) for s in scripts}
+    return checks | (statuses - {""})
 
 
 def hook_commands(root: pathlib.Path) -> list:
@@ -139,7 +179,12 @@ def enforcer_problem(kind: str, ref: str, root: pathlib.Path) -> str:
                 tests += [] if any(m.name == "__init__" for m in methods) else methods
         ok = name.startswith("test_") and any(n.name == name for n in tests)
         return "" if ok else f"`test:{ref}`: no test function {name!r} that pytest collects in {path}"
-    return f"`{kind}:{ref}`: unknown enforcer kind (guard, ci, hook, test)"
+    if kind == "check":
+        if ref not in ruleset_contexts(root):
+            return f"`check:{ref}` is no status check that .github/rulesets/main.json requires"
+        ok = ref in posted_contexts(root)
+        return "" if ok else f"`check:{ref}`: no workflow in .github/workflows/ posts it on a pull request's head"
+    return f"`{kind}:{ref}`: unknown enforcer kind (guard, ci, hook, test, check)"
 
 
 def enforcer_problems(rid: str, cell: str, root: pathlib.Path, judgment_only: bool = False) -> list:
@@ -250,7 +295,8 @@ def test_every_non_negotiable_is_counted():
 @pytest.mark.parametrize("token", ["`guard:no-such-rule`", "`ci:no-such-job`", "`ci:lint`", "`hook:tools/no_such.py`",
                                    "`hook:py`", "`hook:tools/scan`",
                                    "`test:tools/tests/test_agents.py::test_no_such_test`",
-                                   "`test:tools/no/such_test.py::test_x`", "`lint:ruff`", "nothing"])
+                                   "`test:tools/no/such_test.py::test_x`", "`lint:ruff`", "nothing",
+                                   "`check:no-such-context`", "`check:test`", "`check:commit-msg`"])
 def test_a_missing_enforcer_fails(token):
     md = read("docs/RULES.md")
     row = next(line for line in md.splitlines() if line.startswith("| NN-6.9 |"))
@@ -359,3 +405,31 @@ def test_an_enforcer_counts_only_where_it_runs(tmp_path):
     for name in ("test_inner", "test_h", "test_i"):  # nested; a class pytest skips; a class with __init__
         assert "pytest collects" in enforcer_problem("test", f"tools/tests/test_x.py::{name}", tmp_path), name
     assert "no test file" in enforcer_problem("test", "tools/tests/helpers.py::test_y", tmp_path)
+
+
+def test_a_check_counts_only_when_the_ruleset_requires_it_and_a_workflow_posts_it(tmp_path):
+    """`check:NAME` (item #112): required by the committed ruleset file, and posted by a job a pull request starts
+    (named by its `name:`) or by the script a workflow runs (its `CONTEXT`)."""
+    (tmp_path / ".github/workflows").mkdir(parents=True)
+    (tmp_path / ".github/rulesets").mkdir()
+    (tmp_path / "tools").mkdir()
+    required = ["gate", "build-check", "unposted", "pushed"]
+    (tmp_path / ".github/rulesets/main.json").write_text(json.dumps({"rules": [
+        {"type": "pull_request"},
+        {"type": "required_status_checks", "parameters": {"required_status_checks": [
+            {"context": c, "integration_id": 15368} for c in required]}}]}))
+    (tmp_path / ".github/workflows/pr.yml").write_text(
+        "on:\n  pull_request:\njobs:\n  build:\n    name: build-check\n    steps:\n      - name: unposted\n"
+        "        run: python3 tools/other.py\n")
+    (tmp_path / ".github/workflows/push.yml").write_text("on:\n  push:\njobs:\n  pushed:\n    runs-on: x\n")
+    (tmp_path / ".github/workflows/gate.yml").write_text(
+        "on:\n  workflow_run:\njobs:\n  post:\n    steps:\n      - run: python3 tools/gate.py --post\n")
+    (tmp_path / "tools/gate.py").write_text('import sys\nCONTEXT = "gate"\n')
+    (tmp_path / "tools/other.py").write_text('def f():\n    CONTEXT = "unposted"\n')  # not module level
+    assert enforcer_problem("check", "gate", tmp_path) == ""
+    assert enforcer_problem("check", "build-check", tmp_path) == ""
+    assert "no workflow" in enforcer_problem("check", "unposted", tmp_path)  # a step's name, a nested CONTEXT
+    assert "no workflow" in enforcer_problem("check", "pushed", tmp_path)  # a job no pull request starts
+    assert "requires" in enforcer_problem("check", "build", tmp_path)  # posted under its name, not its id
+    (tmp_path / ".github/rulesets/main.json").unlink()
+    assert "requires" in enforcer_problem("check", "gate", tmp_path)

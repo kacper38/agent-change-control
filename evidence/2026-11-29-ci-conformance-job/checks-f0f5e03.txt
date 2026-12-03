@@ -1,0 +1,26 @@
+checks.sh sha256 5f2df5c8967d41e3223fc502db5a70715f89ba89842d808071d141d9251f9ff9
+head f0f5e03bd6ebed80c34ce226acd37251a777751b (test(ci): read the ways a pytest job can be skipped or let fail)
+clean: yes
+uname Darwin arm64
+
+== ruff (Python 3.13)
+ruff 0.17.3
+All checks passed!
+
+== actionlint
+1.7.12
+no finding
+
+== Python 3.9: 3.9.6 pytest 8.4.2
+collected, one full run:           10167 tests collected in 6.78s
+collected, test (--ignore=tools/guard/tests/conformance): 10133 tests collected in 1.87s
+collected, conformance (tools/guard/tests/conformance):   34 tests collected in 0.02s
+run, test job's call:        10123 passed, 10 skipped in 315.14s (0:05:15)
+run, conformance job's call: 34 passed in 198.31s (0:03:18)
+
+== Python 3.13: 3.13.13 pytest 9.2.0
+collected, one full run:           10167 tests collected in 1.36s
+collected, test (--ignore=tools/guard/tests/conformance): 10133 tests collected in 1.37s
+collected, conformance (tools/guard/tests/conformance):   34 tests collected in 0.02s
+run, test job's call:        10123 passed, 10 skipped in 220.03s (0:03:40)
+run, conformance job's call: 34 passed in 91.94s (0:01:31)

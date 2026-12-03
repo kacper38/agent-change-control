@@ -1,0 +1,39 @@
+The owner's three answers on the plan for item #118 (a CI job of its own for the conformance tests), 2026-11-29
+
+What this is: the dialog the session put to the owner after it showed him the step plan for item #118, copied word
+for word from the session's transcript by owner-dialog-export.py, which lies beside this file (the questions, the
+options with their descriptions, and the answer line the harness returned). The transcript stays on the owner's
+machine and is not in this repository; its file name and the two rows are named at the end, so the owner can run the
+script on it again. Times are UTC, as the transcript records them.
+
+What this is not: the owner's own hand. He chose an option in the session's dialog; this file is the session's copy of
+what the harness recorded. A line of his own on the pull request would stand above it.
+
+Asked: 2026-11-29T20:14:35.816Z
+
+Question 1 (shown under the label "Plan #118"):
+#118 plan: split the CI tests so the 34 conformance tests run in their own job, `conformance (python 3.9|3.13)`, needed by `ci`; the `test` jobs run with `--ignore=tools/guard/tests/conformance`; docs/RULES.md, docs/SYSTEM.md and one DECISIONS.md line follow; your merge at the end. Go ahead?
+
+  Option "Build it as planned": Claim #118, build on branch ci/conformance-job in a worktree, local checks and a fresh-review before any push.
+  Option "Change the plan": Say what to change in the notes; nothing gets built until then.
+
+Question 2 (shown under the label "Split test"):
+#118: should I add one new test, tools/tests/test_workflows.py, that fails when the `test` job skips a folder that no other job needed by `ci` runs? The item's scope limit says no change to what is tested; this adds a check of the workflow file and changes no product test.
+
+  Option "Add the test (Recommended)": Keeps 'no test is dropped' checked after this PR, not only in this PR's evidence. About 20 lines; step 3.2b extends the same file.
+  Option "Evidence only": Show once that the counts add up (10,116 + 34 = 10,150) in this PR's evidence and DECISIONS.md, with no new test.
+
+Question 3 (shown under the label "Push"):
+#118 changes .github/workflows/ci.yml. Pushing that branch runs the changed workflow with the repo's secrets, which is why my notes say the push is yours. Who pushes this branch? It takes two pushes: the build, then the commit that records the three CI timings.
+
+  Option "You push this branch": I push ci/conformance-job and open a draft PR after the local fresh-review. Only for this branch; the merge stays yours.
+  Option "I push it myself": I print the push and PR lines each time and wait for you to run them.
+
+Answered: 2026-11-29T20:15:06.093Z
+
+The answer line as the harness returned it:
+Your questions have been answered: "#118 plan: split the CI tests so the 34 conformance tests run in their own job, `conformance (python 3.9|3.13)`, needed by `ci`; the `test` jobs run with `--ignore=tools/guard/tests/conformance`; docs/RULES.md, docs/SYSTEM.md and one DECISIONS.md line follow; your merge at the end. Go ahead?"="Build it as planned", "#118: should I add one new test, tools/tests/test_workflows.py, that fails when the `test` job skips a folder that no other job needed by `ci` runs? The item's scope limit says no change to what is tested; this adds a check of the workflow file and changes no product test."="Add the test (Recommended)", "#118 changes .github/workflows/ci.yml. Pushing that branch runs the changed workflow with the repo's secrets, which is why my notes say the push is yours. Who pushes this branch? It takes two pushes: the build, then the commit that records the three CI timings."="You push this branch". You can now continue with these answers in mind.
+
+Copied from: c4339422-100a-40c3-b3f8-ab2e1acfcbc9.jsonl (the file is named by the session's id)
+  row of the question: uuid 4004f29a-04fc-470a-9d1f-354fc5b4d05d, sha256 of its line without the newline 2d00cf62fc0d88764fbf4fd73e770e561641c6fc6fe35f64483d093f09509f63
+  row of the answer: uuid dcfd9ede-6e36-408f-b7c0-a239e127b322, sha256 of its line without the newline d7819230d4ead5c354a92fe177a9e1219bdabedc153e8c19466177810d38559c

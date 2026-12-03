@@ -1,0 +1,12 @@
+The owner's word on pull request #124 (item #118), 2026-11-30
+
+What this is: a message the owner typed in the session that built item #118, after its report that the pull request
+was ready, copied word for word from the session's transcript by owner-word-export.py, which lies beside this file.
+The transcript stays on the owner's machine and is not in this repository; its file name and the row are named at the
+end, so the owner can run the script on it again. The time is UTC, as the transcript records it.
+
+Typed: 2026-11-30T14:32:45.519Z
+Text: fix reviews and then merge
+
+Copied from: c4339422-100a-40c3-b3f8-ab2e1acfcbc9.jsonl, row 1179, sha256 of the row 75ecdd584afee27d7041779ee63c3945aeef628531f2adf7919512b4d0ff42ef
+owner-word-export.py sha256 b405d08707c5ca9c73178abbf4f7dcef13c372b1bd2c1932209517bd8124da50

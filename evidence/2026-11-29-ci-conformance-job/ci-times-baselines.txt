@@ -1,0 +1,15 @@
+ci-times.py sha256 7444ea7c31131986d1f1b40ebd7272a73c9417705af7e8c61986dbe697210e99
+run 46074727630 of ci, head 3f16c1a75555e6b5c6698bc6200289b18208de24, event pull_request, branch docs/plan-phase-3
+
+attempt 1
+  ci                         success  job 0m05s
+  test (python 3.13)         success  job 2m53s, pytest step 2m31s
+  test (python 3.9)          success  job 4m19s, pytest step 3m56s
+
+ci-times.py sha256 7444ea7c31131986d1f1b40ebd7272a73c9417705af7e8c61986dbe697210e99
+run 46303503703 of ci, head f21468511b6c8f6b4936172f30ec90b32733fb35, event push, branch main
+
+attempt 1
+  ci                         success  job 0m02s
+  test (python 3.13)         success  job 5m30s, pytest step 5m07s
+  test (python 3.9)          success  job 11m51s, pytest step 11m25s

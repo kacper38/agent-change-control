@@ -1,0 +1,44 @@
+The owner's acceptance of the 25 vendored crates of pull request #120, 2026-12-03
+
+What this is: the two questions a session put to the owner under the label "25 crates" in its dialogs of
+2026-12-03, and his answer to each, copied word for word from the session's transcript by owner-crates-export.py,
+which lies beside this file. Each dialog held three more questions on other matters; they are left out, and so is
+the answer line the harness returned, which names all four answers of a dialog: the answer below is the one the
+harness recorded for this question (its structured answers), and the script checks that the answer line holds the
+same pair. The transcript stays on the owner's machine and is not in this repository; its file name and the rows are
+named at the end, so the owner can run the script on it again. Times are UTC, as the transcript records them.
+
+What this is not: the owner's own hand. He chose an option in the session's dialog; this file is the session's copy of
+what the harness recorded. His /approve of the pull request that commits this file stands above it.
+
+Asked: 2026-12-03T16:49:31.602Z
+
+Question (shown under the label "25 crates"):
+PR #120 put 25 vendored Rust crates on main at 19:04 UTC on 2026-11-29. That was 76 minutes before your rule that you accept every download yourself. They are the 3 direct crates regex 1.13.2, serde_json 1.0.154 and sha2 0.11.2, plus what those pull in. All are MIT, Apache-2.0 or Unlicense (one also Unicode-3.0), and they are pinned by a checksum list. The list is in DECISIONS.md, around line 778. Do you accept them?
+
+  Option "Accept all 25": I record your acceptance in DECISIONS.md, with the time and your words, in the next PR (the G0 PR) for your /approve.
+  Option "Show me the list first": I show the 25 crates with their versions, licences and sizes here, then ask again.
+  Option "Not yet": It stays open, and your acceptance is still not claimed anywhere.
+
+Answered: 2026-12-03T16:50:01.113Z
+
+His answer: "Show me the list first"
+
+Asked: 2026-12-03T16:51:00.846Z
+
+Question (shown under the label "25 crates"):
+These are the 25 vendored Rust crates from PR #120, listed above: regex, serde_json and sha2 plus 22 that they pull in, all MIT, Apache-2.0 or Unlicense, 18.9 MB. Six are never compiled. Four run a build script, which you already accepted on 2026-11-29. Do you accept all 25 as they are on main?
+
+  Option "Accept all 25": I record your acceptance (time, your words, commit bbbb0ac, the checksum list) in DECISIONS.md in the next PR, which is the G0 PR, for your /approve.
+  Option "Not yet": It stays open, and your acceptance is not claimed anywhere.
+
+Answered: 2026-12-03T16:53:24.541Z
+
+His answer: "Accept all 25"
+
+Copied from: 0ac735bd-1804-43e2-b88c-f1136f412596.jsonl (the file is named by the session's id)
+  row of the question: uuid a9ca6c13-3067-4e6d-a920-3915a63f1286, sha256 of its line without the newline 25732c8a3e961ad21117a33ca27d71800f7eef456817bd6db927ab09bef8528e
+  row of the answer: uuid 7aa3ecf2-fe3c-4bd7-aff1-59911df4de24, sha256 of its line without the newline c3ba83de4d09ecd270ae0c7632c4f6b0e3d2ab1f1175d8a3c447332291f4f9e9
+  row of the question: uuid d6fce468-da28-47a7-b49e-f183ddceefcb, sha256 of its line without the newline 855c037c4bf6ccbc4598580f312984b2effc187a4e4bb9d34128fe572bb3f151
+  row of the answer: uuid 1346ae48-87a6-42ed-bf32-233b8f002259, sha256 of its line without the newline e92fa36d842fe1a5b4479a35220d33d1186a16377a6fd3339562342e452e818d
+owner-crates-export.py sha256 d4050cb6abaceb4159fdecec5131e481a20974872ea8e1e8de67fa1272dbe639

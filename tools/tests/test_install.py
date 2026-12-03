@@ -255,10 +255,10 @@ def test_a_new_target_gets_boundary_client_and_a_second_run_changes_nothing(tmp_
     assert r.returncode == 0, r.stderr
     assert boundary_of(t) == "client"
     assert "  boundary: client (new file)" in r.stdout
-    # items #103, #107 and #111: the kit's own `owner_verbs`, `identity` and `approval` lines, if it has them, are the
-    # only lines a new target does not get
+    # items #103, #107, #111 and #112: the kit's own `owner_verbs`, `identity`, `approval` and `app` lines, if it has
+    # them, are the only lines a new target does not get
     kit = [ln for ln in (ROOT / ".claude/guard.json").read_text().splitlines()
-           if '"owner_verbs"' not in ln and '"identity"' not in ln and '"approval"' not in ln]
+           if not any(f'"{k}"' in ln for k in ("owner_verbs", "identity", "approval", "app"))]
     got = (t / ".claude/guard.json").read_text().splitlines()
     changed = [(a, b) for a, b in zip(kit, got) if a != b]
     assert [a for a, _ in changed][0] == '  "boundary": "own",' and len(kit) == len(got)
@@ -330,7 +330,7 @@ def test_a_new_target_never_inherits_the_kits_owner_verbs(tmp_path, boundary):
     mine = json.loads((kit / ".claude/guard.json").read_text())
     got = json.loads((t / ".claude/guard.json").read_text())
     assert mine["owner_verbs"] == "delegated" and "owner_verbs" not in got
-    drop = ("owner_verbs", "identity", "approval")  # #107, #111: nor the kit's identity or its approval
+    drop = ("owner_verbs", "identity", "approval", "app")  # #107, #111, #112: nor identity, approval or the App
     assert got == {**{k: v for k, v in mine.items() if k not in drop}, "boundary": boundary, "workflows": []}
 
 
@@ -358,7 +358,7 @@ def test_a_new_target_never_inherits_the_kits_identity(tmp_path, boundary):
     mine = json.loads((kit / ".claude/guard.json").read_text())
     got = json.loads((t / ".claude/guard.json").read_text())
     assert mine["identity"]["logins"] and "identity" not in got
-    drop = ("identity", "owner_verbs", "approval")
+    drop = ("identity", "owner_verbs", "approval", "app")
     assert got == {**{k: v for k, v in mine.items() if k not in drop}, "boundary": boundary, "workflows": []}
 
 
@@ -420,7 +420,7 @@ def test_a_new_target_never_inherits_the_kits_approval(tmp_path, boundary):
     mine = json.loads((kit / ".claude/guard.json").read_text())
     got = json.loads((t / ".claude/guard.json").read_text())
     assert mine["approval"] == "required" and "approval" not in got
-    drop = ("approval", "owner_verbs", "identity")
+    drop = ("approval", "owner_verbs", "identity", "app")
     assert got == {**{k: v for k, v in mine.items() if k not in drop}, "boundary": boundary, "workflows": []}
 
 
@@ -438,6 +438,52 @@ def test_init_stops_before_any_copy_unless_approval_can_be_dropped_safely(tmp_pa
 
     assert r.returncode == 1, r.stdout + r.stderr
     assert 'expected "approval": "<word>", (with the comma) on exactly one line of its own' in r.stderr
+    assert sorted(p.name for p in t.iterdir()) == [".git"]
+
+
+APP_LINE = '  "app": {"id": 1, "login": "agent-x[bot]", "user_id": 2},\n'
+
+
+def app_guard() -> str:
+    """The kit's own guard.json with an `app` line, as the kit owner commits it (item #108)."""
+    lines = (ROOT / ".claude/guard.json").read_text().splitlines(keepends=True)
+    if not any('"app"' in ln for ln in lines):
+        at = next(i for i, ln in enumerate(lines) if '"boundary"' in ln) + 1
+        lines.insert(at, APP_LINE)
+    return "".join(lines)
+
+
+@pytest.mark.parametrize("boundary", ["client", "own"])
+def test_a_new_target_never_inherits_the_kits_app(tmp_path, boundary):
+    """With the kit's `app` the helper's SessionStart hook would aim gh at an App the target never installed (#112)."""
+    kit = kit_copy(tmp_path, app_guard())
+    t = target_repo(tmp_path, None)
+
+    r = into_from(kit, t, "--boundary", boundary)
+
+    assert r.returncode == 0, r.stderr
+    mine = json.loads((kit / ".claude/guard.json").read_text())
+    got = json.loads((t / ".claude/guard.json").read_text())
+    assert mine["app"]["login"].endswith("[bot]") and "app" not in got
+    drop = ("app", "approval", "owner_verbs", "identity")
+    assert got == {**{k: v for k, v in mine.items() if k not in drop}, "boundary": boundary, "workflows": []}
+
+
+@pytest.mark.parametrize("tail", [
+    '  "telemetry_dir": "x",\n  "app": {"id": 1}\n}\n',
+    '  "app": {\n    "id": 1},\n  "telemetry_dir": "x"\n}\n',
+    '  "app": {"id": 1},\n  "app": {"id": 2},\n  "telemetry_dir": "x"\n}\n',
+    '  "telemetry_dir": "x", "app": {"id": 1},\n  "scratch_md_mode": "ask"\n}\n',
+    '  "app": {"id": 1}, "x": {"y": 1},\n  "telemetry_dir": "x"\n}\n',
+], ids=["last-without-comma", "two-lines", "twice", "shares-a-line", "first-shares-a-line"])
+def test_init_stops_before_any_copy_unless_app_can_be_dropped_safely(tmp_path, tail):
+    kit = kit_copy(tmp_path, '{\n  "boundary": "own",\n  "workflows": [],\n' + tail)
+    t = target_repo(tmp_path, None)
+
+    r = into_from(kit, t)
+
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert 'expected "app": {...}, (with the comma) on exactly one line of its own' in r.stderr
     assert sorted(p.name for p in t.iterdir()) == [".git"]
 
 

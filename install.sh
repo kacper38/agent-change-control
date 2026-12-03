@@ -42,12 +42,14 @@ install_into() {
   # the kit's list binds the kit's own reviewed files, which no task repo reviewed (item #69). No `owner_verbs` either:
   # the kit owner's delegation of the owner verbs is never a new target's (item #103). No `identity`: the kit owner's
   # agent logins and addresses are never a new target's, whose checks say "not configured" until it names its own
-  # (item #107). Checked before any copy.
+  # (item #107). No `approval`: the kit's switch says its own forge requires the owner's /approve; a new target's does
+  # not until its own ruleset is applied, so the host's merge keeps its ask there (item #111). Checked before any copy.
   local own_line='^[[:space:]]*"boundary": "own",?[[:space:]]*$' boundary_note="left as is (existing file)"
   local wf_line='^[[:space:]]*"workflows": \[.*\],?[[:space:]]*$'
   local verbs_line='^[[:space:]]*"owner_verbs": "[[:alnum:]_-]+",[[:space:]]*$'  # with the comma: dropping it is safe
   # one line, with the comma, no brace inside (so no other key shares the line): dropping it is safe
   local ident_line='^[[:space:]]*"identity": \{[^{}]*\},[[:space:]]*$'
+  local appr_line='^[[:space:]]*"approval": "[[:alnum:]_-]+",[[:space:]]*$'  # with the comma: dropping it is safe
   if [[ ! -e "$target/.claude/guard.json" ]]; then
     [[ "$(grep -cE "$own_line" "$HERE/.claude/guard.json" || true)" == 1 ]] || {
       echo "install.sh: expected exactly one \"boundary\": \"own\" line in $HERE/.claude/guard.json" >&2; exit 1; }
@@ -62,6 +64,10 @@ install_into() {
     [[ "$ident" == 0 || ( "$ident" == 1 && "$(grep -cE "$ident_line" "$HERE/.claude/guard.json" || true)" == 1 ) ]] || {
       echo "install.sh: expected \"identity\": {...}, (with the comma) on exactly one line of its own in" \
         "$HERE/.claude/guard.json, or no \"identity\"" >&2; exit 1; }
+    local appr; appr="$(grep -c '"approval"' "$HERE/.claude/guard.json" || true)"
+    [[ "$appr" == 0 || ( "$appr" == 1 && "$(grep -cE "$appr_line" "$HERE/.claude/guard.json" || true)" == 1 ) ]] || {
+      echo "install.sh: expected \"approval\": \"<word>\", (with the comma) on exactly one line of its own in" \
+        "$HERE/.claude/guard.json, or no \"approval\"" >&2; exit 1; }
     boundary_note="$boundary (new file)"
   fi
   if [[ -z "$forge" ]]; then
@@ -123,7 +129,7 @@ install_into() {
           elif [[ "$src" == ".claude/guard.json" ]]; then
             sed -E -e "s/^([[:space:]]*\"boundary\": )\"own\"(,?[[:space:]]*)\$/\\1\"$boundary\"\\2/" \
               -e "s/^([[:space:]]*\"workflows\": )\\[.*\\](,?[[:space:]]*)\$/\\1[]\\2/" \
-              -e "/$verbs_line/d" -e "/$ident_line/d" "$HERE/$src" > "$target/$dst"
+              -e "/$verbs_line/d" -e "/$ident_line/d" -e "/$appr_line/d" "$HERE/$src" > "$target/$dst"
           else cp "$HERE/$src" "$target/$dst"; fi
           inited=$((inited + 1))
         fi ;;

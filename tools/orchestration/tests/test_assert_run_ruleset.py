@@ -79,7 +79,7 @@ def _rule(rs, kind):
     return next(r for r in rs["rules"] if r["type"] == kind)
 
 
-@pytest.mark.parametrize("change, word", [
+DIFFERENCES = [
     (lambda rs: rs.update(bypass_actors=[{"actor_id": 1, "actor_type": "RepositoryRole"}]), "bypass_actors"),
     (lambda rs: rs.update(enforcement="evaluate"), "enforcement"),
     (lambda rs: rs["conditions"]["ref_name"].update(include=["refs/heads/other"]), "conditions"),
@@ -89,7 +89,10 @@ def _rule(rs, kind):
      "agent-approval-check"),
     (lambda rs: rs["rules"].remove(_rule(rs, "deletion")), "deletion"),
     (lambda rs: rs["rules"].append({"type": "update"}), "update"),
-])
+]
+
+
+@pytest.mark.parametrize("change, word", DIFFERENCES)
 def test_each_difference_fails_and_is_named(ar, change, word):
     got = check(ar, _with(change))
     assert got and all(p.startswith("FAIL") for p in got) and any(word in p for p in got), got
@@ -159,3 +162,58 @@ def test_main_fails_on_a_difference(ar, monkeypatch):
     out = io.StringIO()
     assert ar.main(["ruleset", "--file", str(FILE)], out=out) == 1
     assert "enforcement" in out.getvalue()
+
+
+# --- rules only: what merge-ready reads as the App (step 2.7) --------------------------------------------------------
+
+def app_view(**over):
+    """The live ruleset as the App's installation token reads it: bypass_actors is null (an admin's part)."""
+    return live(bypass_actors=None, **over)
+
+
+def test_rules_only_passes_on_the_apps_view(ar):
+    assert ar.check_ruleset(wanted(), LISTING, app_view(), None, full=False) == []
+
+
+def test_the_full_check_fails_on_the_apps_view(ar):
+    got = ar.check_ruleset(wanted(), LISTING, app_view(), None)
+    assert any("bypass_actors" in p for p in got) and any(p.startswith("GAP") for p in got), got
+
+
+@pytest.mark.parametrize("change, word", [d for d in DIFFERENCES if d[1] != "bypass_actors"])
+def test_rules_only_still_fails_on_each_rule_difference(ar, change, word):
+    rs = _with(change)
+    rs["bypass_actors"] = None
+    got = ar.check_ruleset(wanted(), LISTING, rs, None, full=False)
+    assert got and all(p.startswith("FAIL") for p in got) and any(word in p for p in got), got
+
+
+def test_rules_only_leaves_out_the_admin_parts_by_design(ar):
+    """The named limit: a bypass actor or a write-able workflow token is seen only by the full check."""
+    rs = live(bypass_actors=[{"actor_id": 1, "actor_type": "RepositoryRole"}])
+    bad = {"default_workflow_permissions": "write", "can_approve_pull_request_reviews": True}
+    assert ar.check_ruleset(wanted(), LISTING, rs, bad, full=False) == []
+
+
+@pytest.mark.parametrize("which", ["listing", "live"])
+def test_rules_only_still_reports_a_gap(ar, which):
+    args = {"listing": LISTING, "live": app_view()}
+    args[which] = None
+    got = ar.check_ruleset(wanted(), args["listing"], args["live"], None, full=False)
+    assert got and all(p.startswith("GAP") for p in got), got
+
+
+def test_read_ruleset_rules_only_never_reads_the_token(ar, monkeypatch):
+    seen = []
+
+    def gh_api(path, repo):
+        seen.append(path)
+        if path.endswith("/rulesets"):
+            return LISTING
+        if path.endswith("/rulesets/26124070"):
+            return app_view()
+        raise AssertionError(path)
+
+    monkeypatch.setattr(ar, "gh_api", gh_api)
+    assert ar.read_ruleset(wanted(), str(ROOT), full=False) == []
+    assert seen == ["repos/{owner}/{repo}/rulesets", "repos/{owner}/{repo}/rulesets/26124070"]

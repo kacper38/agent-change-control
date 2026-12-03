@@ -96,6 +96,8 @@ still does not see are listed with that version below.
 
 The owner can hand both acts to a session (tracker 0.3.0, GitHub only). One
 committed line does it, `"owner_verbs": "delegated"` in `.claude/guard.json`.
+In this repository that line left the file at step 2.7 on 2026-12-03 (item
+#111), so here the owner runs both acts himself again.
 It counts only as it stands on the default branch of the forge, never in a
 working tree, and only where that file says `"boundary": "own"`. A session
 then runs `tracker delegate ready N [N ...] --word "…"` and
@@ -234,8 +236,9 @@ On the server and in CI:
   `identity` neither job posts a status. A pull request into another branch
   gets none either. `.github/rulesets/main.json` is the ruleset that
   requires both statuses and `ci`, pinned to GitHub Actions. The owner
-  applies it at step 2.7, and `assert_run.py ruleset` compares the live
-  ruleset with it. Until then the forge requires `ci` only.
+  applied it on 2026-12-03 at step 2.7 (item #111); `assert_run.py ruleset`,
+  run under his login, compares the live ruleset with it, and `merge-ready`
+  compares its rules before each merge.
 - Azure DevOps: `azure-pipelines.yml` runs the same gates on `main` and, through
   a build-validation branch policy, on every PR, and leases every run that is
   not a PR build so the logs of `main` outlive retention;
@@ -345,11 +348,13 @@ variables (`KZ_TRACKER_REPO`, `KZ_TRACKER_AREA`, `KZ_TRACKER_ADO_MODE`,
   and so does `-c remote.*` or `url.*.insteadOf` for one call. `guard-config`
   also covers `tools/egress/`, `tools/box/`, `tools/identity/` and
   `.github/rulesets/`. On the host, once `.claude/guard.json` on
-  `refs/remotes/origin/main` holds `"approval": "required"` (step 2.7 writes
-  it), the exact-head merge `gh pr merge N --match-head-commit SHA` runs with
-  no ask and leaves a `logged` line in the decision log; the guard reads
-  that file with local git calls in the project folder the harness names
-  (`CLAUDE_PROJECT_DIR`), only for that form and a call in the project's own
+  `refs/remotes/origin/main` holds `"approval": "required"` (written at step
+  2.7, item #111; `install.sh` never copies it into a new target, whose forge
+  does not require the owner's approval yet), the exact-head merge
+  `gh pr merge N --match-head-commit SHA` runs with no ask and leaves a
+  `logged` line in the decision log; the guard reads that file with local
+  git calls in the project folder the harness names (`CLAUDE_PROJECT_DIR`),
+  only for that form and a call in the project's own
   clone (a linked worktree counts, a nested clone does not) whose one remote
   is `origin`, with no gh default set elsewhere and no `GH_REPO`; any failure
   keeps the ask. So does a head that changes a path `guard-config` guards or
@@ -636,14 +641,20 @@ or gap, 2 usage):
 - `tools/orchestration/assert_run.py merge-ready N [--repo DIR]`: pull request
   N is open, its head is the tip at origin and locally, its checks are green,
   the newest fresh-review receipt for the head says APPROVE or COMMENT (open
-  findings of a COMMENT are not checked: answer each before the merge) and it
-  adds a `DECISIONS.md` line;
-  prints `gh pr merge N --merge --match-head-commit <sha>`, never merges.
+  findings of a COMMENT are not checked: answer each before the merge), it
+  adds a `DECISIONS.md` line, and (from step 2.7) the live ruleset equals
+  `.github/rulesets/main.json` in its name, target, enforcement, conditions
+  and rules; prints `gh pr merge N --merge --match-head-commit <sha>`, never
+  merges. A session runs it as the App, whose token reads the ruleset's
+  `bypass_actors` as null and may not read the default workflow token, so
+  `merge-ready` leaves both out and says so in one line; `ruleset` (below),
+  run under the owner's login, reads them.
 - `tools/orchestration/assert_run.py ruleset [--file PATH] [--repo DIR]`
   (item #107): the live ruleset named as in the file (default
   `.github/rulesets/main.json`) equals it rule by rule, and the default
-  workflow token is `read` and cannot approve. Before step 2.7 applies the
-  file it fails by design.
+  workflow token is `read` and cannot approve. The owner applied the file on
+  2026-12-03 (step 2.7); run as the App it fails on `bypass_actors` and the
+  workflow token, which only an admin reads, so it is his to run.
 - `tools/orchestration/brief_lint.py FILE...`: a brief has every field of
   `brief-template.md` once, none empty, a command as done evidence and a
   number as size limit.

@@ -3,27 +3,36 @@
 
   python3 evidence/2026-11-27-phase-3-plan/facts.py <checkout> > facts-<date>.txt
 
-Standard library only. It writes nothing into the checkout: the guard's telemetry and Claude folder are pointed at
-a temporary folder, and the working directory is that folder. It prints, for the checkout given:
+Standard library only. It writes nothing into the checkout: no bytecode, the guard's telemetry and Claude folder
+are pointed at a temporary folder, and the working directory is that folder. Every environment name that starts
+with KZ_, CLAUDE_, GH_ or GITHUB_ is cleared first, for the guard loaded here and for every program it times; the
+names cleared are printed, their values never. It prints, for the checkout given:
+  0. its own sha256, the head, the last commit of each folder the figures read and whether that folder is clean;
   1. Python lines per tool, tests apart;
   2. which test files start the command line and which load a module in-process (a text search, not a parse);
   3. the fixture corpus by harness and verdict;
   4. every pattern the guard compiles, at import and while each rule judges each fixture event, and what each
-     pattern uses that the Rust `regex` crate lacks or reads differently;
-  5. the hook's time against interpreter start (medians of 30 runs; these depend on the machine).
-Gate G0 of the plan runs it again after Phase 2 and compares.
+     pattern uses that the Rust `regex` crate lacks or reads differently; each exception a rule raises on a
+     fixture event is counted by rule and type, since a rule that stops early may leave patterns uncompiled;
+  5. the hook's time against interpreter start (medians of 30 runs), with the machine and its load; it stops
+     when a timed program does not give its expected answer.
+Gate G0 of the plan runs it again after Phase 2 and compares (2026-12-03).
 """
 import ast
 import collections
+import hashlib
 import importlib.util
 import json
 import os
 import pathlib
+import platform
 import re
 import subprocess
 import sys
 import tempfile
 import time
+
+sys.dont_write_bytecode = True  # the guard is loaded from the checkout: no __pycache__ there
 
 try:  # Python 3.11 and later
     import re._parser as sre_parse
@@ -34,11 +43,19 @@ W = pathlib.Path(sys.argv[1]).resolve()
 G = W / "tools" / "guard"
 FIX = G / "tests" / "fixtures"
 
-print("python", sys.version.split()[0])
-print("head", subprocess.run(["git", "-C", str(W), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip())
-print("guard.py last changed in", subprocess.run(
-    ["git", "-C", str(W), "log", "-1", "--format=%H", "--", "tools/guard/guard.py"],
-    capture_output=True, text=True).stdout.strip())
+
+def git(*args):
+    return subprocess.run(["git", "-C", str(W), *args], capture_output=True, text=True, check=True).stdout.strip()
+
+
+print("python", sys.version.split()[0], sys.executable.replace(os.path.expanduser("~"), "~", 1))
+print("facts.py sha256", hashlib.sha256(pathlib.Path(__file__).read_bytes()).hexdigest())
+print("head", git("rev-parse", "HEAD"))
+print("guard.py last changed in", git("log", "-1", "--format=%H", "--", "tools/guard/guard.py"))
+for folder in ("tools", "tools/guard"):
+    dirty = git("status", "--porcelain", "--untracked-files=all", "--", folder)
+    print(f"folder {folder}: last commit {git('log', '-1', '--format=%H', '--', folder)},",
+          "clean" if not dirty else f"NOT CLEAN, {len(dirty.splitlines())} paths")
 
 
 def lines(path):
@@ -131,16 +148,19 @@ def _recording(pattern, flags):
 
 re._compile = _recording
 tmp = tempfile.mkdtemp(prefix="facts-")
+cleared = sorted(name for name in os.environ if name.startswith(("KZ_", "CLAUDE_", "GH_", "GITHUB_")))
+for name in cleared:
+    del os.environ[name]
+print("\n== environment names cleared (values not read):", cleared)
 os.environ["KZ_TELEMETRY_DIR"] = os.path.join(tmp, "telemetry")
 os.environ["CLAUDE_CONFIG_DIR"] = os.path.join(tmp, "claude-config")
-for name in ("KZ_RULES_OFF", "KZ_BOUNDARY", "CLAUDE_CODE_REMOTE", "CLAUDE_PROJECT_DIR"):
-    os.environ.pop(name, None)
 os.chdir(tmp)
 spec = importlib.util.spec_from_file_location("guard", G / "guard.py")
 guard = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(guard)
 at_import = len(seen)
 ran = unreadable = 0
+raised = collections.Counter()  # (rule, exception type) -> fixture events on which the rule stopped
 for rule_dir in sorted(d for d in FIX.iterdir() if d.is_dir() and not d.name.startswith("_")):
     for p in sorted(rule_dir.rglob("*.json")):
         try:
@@ -150,15 +170,19 @@ for rule_dir in sorted(d for d in FIX.iterdir() if d.is_dir() and not d.name.sta
         except Exception:  # counted and printed: an event this script cannot build
             unreadable += 1
             continue
-        for rule in guard.RULES.values():  # every rule on every event reaches more patterns than the rule named
+        for name, rule in guard.RULES.items():  # every rule on every event reaches more patterns than the rule named
             try:
                 rule(ev, cfg)
-            except Exception:  # a rule that needs a real tree: its patterns are compiled before it fails
-                pass
+            except Exception as exc:  # counted and printed: a pattern after the point it stopped may be missed
+                raised[(name, type(exc).__name__)] += 1
         ran += 1
 re._compile = _compile
 print(f"\n== the guard's own patterns: {at_import} compiled at import, {len(seen)} after {ran} fixture events",
       f"({unreadable} unreadable); compiled by other modules meanwhile, not counted: {len(others)}")
+print(f"== rule calls that raised: {sum(raised.values())} of {ran * len(guard.RULES)}",
+      "(the pattern count is a floor while this is not 0)")
+for (name, kind), count in sorted(raised.items()):
+    print(f"    {name}: {kind} on {count} events")
 for pattern, flags in sorted(others):
     print("    not counted | flags", flags, "|", pattern[:110].replace("\n", "\\n"))
 
@@ -234,19 +258,29 @@ case = sorted((FIX / "git-guard" / "claude" / "allow").glob("*.json"))[0]
 event = case.read_bytes()
 
 
-def bench(argv, stdin, runs=30):
+def bench(argv, stdin, expected, runs=30):
+    """Median, fastest and slowest of `runs` calls; stops when a call's (exit, stdout) is not `expected`."""
     times = []
     for _ in range(runs):
         start = time.perf_counter()
-        subprocess.run(argv, input=stdin, capture_output=True)
+        r = subprocess.run(argv, input=stdin, capture_output=True)
         times.append((time.perf_counter() - start) * 1000)
+        if (r.returncode, r.stdout) != expected:
+            sys.exit(f"facts.py: {argv[1:]} answered {(r.returncode, r.stdout[:200])}, expected {expected}")
     times.sort()
     return f"{times[len(times) // 2]:.1f} {times[0]:.1f} {times[-1]:.1f}"
 
 
 py = sys.executable
-print("\n== timing in ms (median, fastest, slowest) over 30 runs; event", case.name)
-print("   python3 -c pass          :", bench([py, "-c", "pass"], b""))
-print("   guard.py version         :", bench([py, str(G / "guard.py"), "version"], b""))
-print("   guard.py hook pre claude :", bench([py, str(G / "guard.py"), "hook", "pre", "--wrapper", "claude"], event))
-print("   /bin/sh -c :             :", bench(["/bin/sh", "-c", ":"], b""))
+print("\n== timing conditions:", platform.platform(), "|", os.cpu_count(), "cores | load average before",
+      [round(x, 2) for x in os.getloadavg()], "| working directory and telemetry: a temporary folder |",
+      "the environment names above cleared | the timed calls run as the hooks run them, without -I")
+print("== timing in ms (median, fastest, slowest) over 30 runs; event", case.name,
+      "(every call answered as expected: exit 0, and the version or nothing on standard output)")
+print("   python3 -c pass          :", bench([py, "-c", "pass"], b"", (0, b"")))
+print("   guard.py version         :", bench([py, str(G / "guard.py"), "version"], b"",
+                                            (0, guard.VERSION.encode() + b"\n")))
+print("   guard.py hook pre claude :", bench([py, str(G / "guard.py"), "hook", "pre", "--wrapper", "claude"], event,
+                                            (0, b"")))
+print("   /bin/sh -c :             :", bench(["/bin/sh", "-c", ":"], b"", (0, b"")))
+print("== load average after:", [round(x, 2) for x in os.getloadavg()])

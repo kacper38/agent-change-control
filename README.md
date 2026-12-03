@@ -178,7 +178,14 @@ its own: a new `.claude/guard.json` never carries the kit's `app`,
 `identity`, `approval` or `owner_verbs`, so the helper's `SessionStart` hook
 does nothing and `gh` stays as it is, both checks post no status and say
 "not configured" in the job's log, and the ruleset file binds nothing until
-the target's owner applies it to the forge. Upgrade note:
+the target's owner applies it to the forge. The file requires `ci`, the
+kit's own CI job, which the kit does not ship: before applying it, put the
+target's own required check in place of `ci` and name the target's agents
+under `identity`, or every merge stays blocked (it fails closed). Upgrade
+note: an install between items #108 and #112 copied the kit's own `app`
+line into the target's `.claude/guard.json`; the installer never edits that
+file, so it prints a note when the line is there, and the target's owner
+removes the line unless the repository installed that App. Upgrade note:
 `.claude/settings.json` is the target's own after its first install, so a
 target installed before item #108 adds the hook by hand, as one more entry
 of the `hooks` list under `SessionStart`:

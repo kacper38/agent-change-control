@@ -1,0 +1,10 @@
+FAILED tools/guard/tests/test_guard_0130.py::test_the_shell_row[R1-new-436-own]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_shell_row[R1-new-436-client]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_shell_row[R1-new-437-own]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_shell_row[R1-new-437-client]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_shell_row[R1-new-438-own]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_shell_row[R1-new-438-client]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_shell_row_in_a_box[R1-new-436]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_shell_row_in_a_box[R1-new-437]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_shell_row_in_a_box[R1-new-438]
+9 failed, 1311 passed, 246 deselected in 17.67s

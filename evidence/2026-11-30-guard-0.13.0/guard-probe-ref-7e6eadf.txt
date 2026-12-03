@@ -1,0 +1,54 @@
+'git -c remote.origin.fetch=+refs/heads/feat/forge:refs/remotes/origin/main fetch origin'
+   0.12.3: silent
+   0.13.0: ask: git-guard: `git -c remote.origin.fetch` changes where the remote-tracking refs the guard reads come from. Conf
+'git -c remote.origin.url=/tmp/forged fetch origin'
+   0.12.3: silent
+   0.13.0: ask: git-guard: `git -c remote.origin.url` changes where the remote-tracking refs the guard reads come from. Confir
+'git -c remote.origin.fetch=+refs/heads/feat/forge:refs/remotes/origin/main pull'
+   0.12.3: silent
+   0.13.0: ask: git-guard: `git -c remote.origin.fetch` changes where the remote-tracking refs the guard reads come from. Conf
+'git fetch origin --refmap=+refs/heads/feat/forge:refs/remotes/origin/main feat/forge'
+   0.12.3: silent
+   0.13.0: deny: git-guard: `git fetch +refs/heads/feat/forge:refs/remotes/origin/main` rewrites the remote-tracking refs the g
+'git symbolic-ref refs/remotes/origin/main refs/heads/feat/forge'
+   0.12.3: deny: git-guard: `git symbolic-ref` rewrites the remote-tracking refs the guard reads (refs/remotes/); a session nev
+   0.13.0: deny: git-guard: `git symbolic-ref` rewrites the remote-tracking refs the guard reads (refs/remotes/); a session nev
+'git push . HEAD:refs/remotes/origin/main'
+   0.12.3: deny: git-guard: `git push` into a remote-tracking ref rewrites the remote-tracking refs the guard reads (refs/remot
+   0.13.0: deny: git-guard: `git push` into a remote-tracking ref rewrites the remote-tracking refs the guard reads (refs/remot
+'git push . feat/forge:main'
+   0.12.3: deny: git-guard: `git push` into a local repository with a short or deleted destination rewrites the remote-tracking
+   0.13.0: deny: git-guard: `git push` into a local repository with a short or deleted destination rewrites the remote-tracking
+'git remote set-url origin /tmp/forged'
+   0.12.3: ask: git-guard: `git remote set-url` changes where the remote-tracking refs the guard reads come from. Confirm the 
+   0.13.0: ask: git-guard: `git remote set-url` changes where the remote-tracking refs the guard reads come from. Confirm the 
+'git remote add forged /tmp/forged'
+   0.12.3: ask: git-guard: `git remote add` of a repository on this machine changes where the remote-tracking refs the guard r
+   0.13.0: ask: git-guard: `git remote add` of a repository on this machine changes where the remote-tracking refs the guard r
+'git config remote.origin.fetch +refs/heads/x:refs/remotes/origin/main'
+   0.12.3: ask: git-guard: `git config` of a remote's url or fetch refspec changes where the remote-tracking refs the guard re
+   0.13.0: ask: git-guard: `git config` of a remote's url or fetch refspec changes where the remote-tracking refs the guard re
+'git clone /tmp/forged /tmp/w'
+   0.12.3: silent
+   0.13.0: silent
+'git clone https://github.com/o/r.git sub'
+   0.12.3: silent
+   0.13.0: silent
+'printf x > .git/refs/remotes/origin/main'
+   0.12.3: silent
+   0.13.0: deny: Secret boundary (AGENTS.md rule 6): .git/refs/remotes/origin/main is a ref file of the clone (packed-refs or b
+"printf 'update refs/remotes/origin/main 0123\\n' | git update-ref --stdin"
+   0.12.3: deny: git-guard: `git update-ref --stdin` with refs/remotes/ on the line rewrites the remote-tracking refs the guard
+   0.13.0: deny: git-guard: `git update-ref --stdin` with refs/remotes/ on the line rewrites the remote-tracking refs the guard
+'git remote update'
+   0.12.3: silent
+   0.13.0: silent
+'git fetch --all'
+   0.12.3: silent
+   0.13.0: silent
+"echo '/approve 0123456789abcdef0123456789abcdef01234567' | gh pr comment 76 -F -"
+   0.12.3: silent
+   0.13.0: deny: tracker-guard: `gh pr comment` takes its body from standard input on a line that names `/approve`; an approval
+"gh pr comment 76 --body-file - <<< '/approve 0123456789abcdef0123456789abcdef01234567'"
+   0.12.3: silent
+   0.13.0: deny: tracker-guard: `gh pr comment` takes its body from standard input on a line that names `/approve`; an approval

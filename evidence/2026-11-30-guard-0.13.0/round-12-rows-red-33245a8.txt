@@ -1,0 +1,18 @@
+rows of round 12 (working tree after 2885385) on tools/guard/guard.py of 33245a8 (the code at dc5e2f7), merge rows
+FAILED tools/guard/tests/test_guard_0130.py::test_the_merge_row[M8-kept-52]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_merge_row[M8-kept-53]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_merge_row[M8-kept-54]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_merge_row[M8-kept-55]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_merge_row[M8-kept-56]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_merge_row[M8-kept-57]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_merge_row[M8-kept-58]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_merge_row[M8-kept-59]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_merge_row[M8-kept-60]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_merge_row[M8-kept-61]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_merge_row[M8-kept-62]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_merge_row[M8-kept-63]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_merge_row[M8-kept-64]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_merge_row[M8-kept-65]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_merge_row[M8-kept-71]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_merge_row[M8-kept-74]
+16 failed, 63 passed, 1742 deselected in 6.99s

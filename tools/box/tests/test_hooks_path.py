@@ -4,6 +4,19 @@ import subprocess
 import pytest
 
 
+class _Feed:
+    """The token feed of step 2.1c, faked: no token is minted here."""
+
+    def __init__(self, *args, **kwargs):
+        self.path, self.log_path = "token", "token.log"
+
+    def start(self):
+        pass
+
+    def stop(self):
+        pass
+
+
 def fake_prepare(box, monkeypatch, tmp_path, code=0):
     """Every step of prepare faked but the hooksPath step; returns the argv lists given to subprocess.run."""
     (tmp_path / "boxes" / "b1" / "clone" / ".git").mkdir(parents=True)
@@ -11,7 +24,10 @@ def fake_prepare(box, monkeypatch, tmp_path, code=0):
     judge.mkdir()
     for name, value in (("read_pins", lambda: {}), ("probe_gate", lambda pins: None),
                         ("box_root", lambda: str(tmp_path)), ("git", lambda *a, **k: "https://github.com/o/r.git"),
-                        ("token_env", lambda slug: {}), ("clean_image", lambda: "agent-box:abc"),
+                        ("token_env", lambda: {}), ("clean_image", lambda: "agent-box:abc"),
+                        ("app_token", lambda: None), ("bot_identity", lambda mod: ("a[bot]", "1+a[bot]@x")),
+                        ("app_minter", lambda mod: None), ("app_revoker", lambda mod: None),
+                        ("TokenFeed", _Feed),
                         ("take_judge", lambda root: ("d" * 40, str(judge))), ("managed_settings", lambda j: {}),
                         ("check_mounts", lambda m: None), ("clone_facts", lambda i, c: {"boundary": "own"})):
         monkeypatch.setattr(box, name, value)

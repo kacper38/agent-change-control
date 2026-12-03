@@ -1,0 +1,28 @@
+no-comment-branch: 3 failed, 114 passed, 1624 deselected in 1.80s
+   rows red: A2-new-474
+no-heredoc-test: 3 failed, 114 passed, 1624 deselected in 1.81s
+   rows red: A2-new-475
+no-tilde: 6 failed, 111 passed, 1624 deselected in 1.82s
+   rows red: A2-new-470 A2-new-471
+no-paren: 3 failed, 114 passed, 1624 deselected in 1.78s
+   rows red: A2-new-473
+no-equals-start: 3 failed, 114 passed, 1624 deselected in 1.83s
+   rows red: A2-new-472
+no-equals-line: 3 failed, 114 passed, 1624 deselected in 1.79s
+   rows red: A2-new-472
+no-short-groups: 27 failed, 90 passed, 1624 deselected in 1.90s
+   rows red: A1-new-460 A1-new-463 A2-new-477 A2-new-478 A3-new-480 A3-new-482 A3-new-491 A3-new-493 A4-new-495
+no-short-equals: 18 failed, 99 passed, 1624 deselected in 1.86s
+   rows red: A2-new-468 A2-new-476 A2-new-494 A3-new-481 A3-new-492 A5-kept-485
+review-unread-silent: 9 failed, 108 passed, 1624 deselected in 1.84s
+   rows red: A1-new-465 A1-new-466 A1-new-467
+api-review-unread-silent: 3 failed, 114 passed, 1624 deselected in 1.84s
+   rows red: A3-new-484
+words-body-only: 51 failed, 66 passed, 1624 deselected in 1.97s
+   rows red: A1-new-463 A1-new-464 A1-new-465 A1-new-466 A1-new-467 A2-new-451 A2-new-452 A2-new-469 A2-new-470 A2-new-471 A2-new-472 A2-new-473 A2-new-474 A2-new-475 A2-new-479 A3-new-483 A3-new-484
+path-finder-old: 9 failed, 108 passed, 1624 deselected in 1.84s
+   rows red: A2-new-478 A3-new-482 A3-new-493
+graphql-old: 9 failed, 108 passed, 1624 deselected in 1.83s
+   rows red: A3-new-491 A3-new-493 A4-new-495
+review-false-ignored: 3 failed, 114 passed, 1624 deselected in 1.81s
+   rows red: A5-kept-496

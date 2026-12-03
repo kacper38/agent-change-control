@@ -1,0 +1,21 @@
+FAILED tools/guard/tests/test_guard_0130.py::test_the_shell_row[C1-new-415-own]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_shell_row[C1-new-415-client]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_shell_row[C1-new-416-own]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_shell_row[C1-new-416-client]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_shell_row[C1-new-417-own]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_shell_row[C1-new-417-client]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_shell_row[T5-kept-420-own]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_shell_row[T5-kept-420-client]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_shell_row[T5-kept-421-own]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_shell_row[T5-kept-421-client]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_shell_row[T5-kept-422-own]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_shell_row[T5-kept-422-client]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_shell_row_in_a_box[C1-new-415]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_shell_row_in_a_box[C1-new-416]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_shell_row_in_a_box[C1-new-417]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_shell_row_in_a_box[T5-kept-420]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_shell_row_in_a_box[T5-kept-421]
+FAILED tools/guard/tests/test_guard_0130.py::test_the_shell_row_in_a_box[T5-kept-422]
+FAILED tools/guard/tests/test_guard_0100.py::test_shell_row[G2-185] - Asserti...
+FAILED tools/guard/tests/test_guard_0120.py::test_every_0110_answer_holds - A...
+20 failed, 2199 passed in 53.95s

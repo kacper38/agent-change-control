@@ -52,7 +52,8 @@ RUN apt-get update -qq \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=tools /opt/python /opt/python
 COPY --from=tools /opt/venv /opt/venv
-COPY --from=tools /usr/local/bin/gh /usr/local/bin/gh
+# The real gh lives off the PATH; /usr/local/bin/gh is the shim that gives it the box's token (step 2.1c).
+COPY --from=tools /usr/local/bin/gh /usr/local/libexec/agent-box/gh
 COPY --from=tools /usr/local/lib/node_modules/@anthropic-ai /usr/local/lib/node_modules/@anthropic-ai
 # Shims, not symlinks: a venv's python found through a symlink elsewhere does not see its pyvenv.cfg.
 RUN ln -s ../lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe /usr/local/bin/claude \
@@ -62,6 +63,7 @@ RUN ln -s ../lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe /usr/loca
  && ln -s /opt/venv/py313/bin/ruff /usr/local/bin/ruff \
  && install -d -m 0755 -o root -g root /etc/agent-box /etc/claude-code /usr/local/share/agent-box
 COPY --chown=root:root --chmod=0755 entrypoint.sh /usr/local/sbin/box-entrypoint
+COPY --chown=root:root --chmod=0755 gh-shim.sh /usr/local/bin/gh
 COPY --chown=root:root --chmod=0644 firewall.py marker.py doctor.py allowlist pins.env /usr/local/share/agent-box/
 COPY --chown=root:root --chmod=0644 managed-settings.json /etc/claude-code/managed-settings.json
 COPY --chown=root:root --chmod=0644 gitconfig /etc/gitconfig

@@ -1,0 +1,54 @@
+{
+  "base": "aa28bb5",
+  "base_sha": "aa28bb5bfdec36e84fb9a6835030287f400f8c21",
+  "base_tree": "4f971f2ea862b6a986a3ba6de927d3ed9df90cb5",
+  "cost_usd": 0.832337,
+  "diff_command": "env -u GIT_CONFIG_PARAMETERS -u GIT_CONFIG_COUNT -u GIT_DIFF_OPTS GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null git diff --full-index --no-ext-diff --no-color --no-textconv --diff-algorithm=myers --src-prefix=a/ --dst-prefix=b/ --unified=3 --find-renames --no-relative --indent-heuristic --inter-hunk-context=0 --submodule=short --ignore-submodules=none -O/dev/null -l1000 aa28bb5bfdec36e84fb9a6835030287f400f8c21...e1d038efcb8dd206d7c32215f33c7671c7fae57f",
+  "diff_sha256": "aff389f7f58c74b628a55610a78760ad311c9af770ef98a7cf2d12749a3b75e7",
+  "duration_ms": 164864,
+  "findings": [
+    {
+      "file": "evidence/2026-11-30-guard-0.13.0/review-receipts/8a16d0ae2d8cf3ecf58a0a4164c9767dcc7aa3de.json",
+      "line": 69,
+      "severity": "MAJOR",
+      "summary": "All four receipts carry `\"ts\": \"2026-11-30T14:40:07Z\"`: 8a16d0a:69, 44b51d4:69, 55d3375:57 and b958193:75. Their runs took 250 to 463 s each and reviewed four successive heads. The review texts for rounds 1-3 also fail with 'pull request 126 has head b9581934\u2026' (review-1-rows-8a16d0a.txt:11, review-2-code-44b51d4.txt:11, review-3-round-3-55d3375.txt:9), so those reviews ran after b958193 existed. That means one of two things: these receipts were re-stamped or re-generated (a receipt named `<sha>.json` overwrites the earlier one), or the per-round reviews, including the BLOCKER on 44b51d4, ran as one batch after the code they judge. In both cases they are not contemporaneous gate records of each round (ALCOA+). The diff does not say which. State in the PR or SUMMARY.md how and when these receipts were produced, and whether the rounds answered these runs or earlier ones."
+    },
+    {
+      "file": "evidence/2026-11-30-guard-0.13.0/replay.py",
+      "line": 126,
+      "severity": "MINOR",
+      "summary": "`\"show\": 40, \"width\": 140, \"text\": True, \"log\": None}`: by default the replay prints command text and branch names from every transcript under ~/.claude/projects. The docstring says these include 'some of them from other repositories' (line 17), which can mean client repositories. The safe mode (`--no-text`) is opt-in, so one forgotten flag puts that text into an output that may be kept as evidence. Make no-text the default and add an explicit `--text` for local inspection."
+    },
+    {
+      "file": "evidence/2026-11-30-guard-0.13.0/replay.py",
+      "line": 103,
+      "severity": "MINOR",
+      "summary": "`decision = guard.RULES[name](event, cfg)` judges each rule in isolation. It uses today's state of the recorded folder (line 188), and the docstring says 'weaker: \u2026 Must be none' (line 13). The one intended move toward silence is the host merge turning ask into `logged`, which the 44b51d4 receipt (line 14) describes. That move depends on `.claude/guard.json` on refs/remotes/origin/main, and no replayed folder holds that state. A 'weaker: 0' from this script therefore cannot vouch for that path. State this limit in the docstring or the evidence so that the total is not read as covering the merge."
+    },
+    {
+      "file": "evidence/2026-11-30-guard-0.13.0/worker-result-2-round-4-86be162.json",
+      "line": 51,
+      "severity": "MINOR",
+      "summary": "The round-4 checks run `<scratch>/m2/probe-ref.py`, `probe-review.py` and `probe-review2.py` (lines 51, 55, 59) and record only their exit codes. This diff commits neither the scripts nor their output, so the round-4 probe claims cannot be reproduced or inspected. Review 4 raised the same gap for replay.py (review-4-docs-b958193.txt:10). Commit the probes and their outputs, or map them to files already in the folder, with hashes."
+    },
+    {
+      "file": "evidence/2026-11-30-guard-0.13.0/worker-result-2-round-4-86be162.json",
+      "line": 69,
+      "severity": "MINOR",
+      "summary": "New residuals are named only in this worker result: 'round 4, not in the brief: `git config http.sslKey|sslCert|cookieFile` \u2026 stays silent; scp-form remotes \u2026 are no URL to the userinfo check; `git checkout --orphan main` and abbreviated long options of `git branch` are not read as creation'. `checkout --orphan main` creates a protected local branch, the same class as review 2's MINOR at guard.py:3283. This diff adds no DECISIONS.md line for these deferred gaps, which AGENTS.md rule 7 requires. Record them there, or deny them."
+    }
+  ],
+  "head_tree": "4e134b9fe5946ec776634914f2ece39b2f37964c",
+  "merge_base": "aa28bb5bfdec36e84fb9a6835030287f400f8c21",
+  "model_requested": "opus",
+  "models": [
+    "claude-opus-5-5"
+  ],
+  "prompt_file": "../../../../../../../..<main checkout>/tools/review/prompt.md",
+  "prompt_sha256": "48413c0a0473e3b59b709eb6d6a24032783ee4a18b7022f309b79e6032d07a59",
+  "sha": "e1d038efcb8dd206d7c32215f33c7671c7fae57f",
+  "summary": "This diff adds evidence files only: four review texts and their receipts, the list of rows that failed on b958193, the round-4 worker result and replay.py. It removes or loosens no test, and it contains no secrets or client identifiers. Machine paths are redacted. The gaps are in traceability. All four receipts carry the same timestamp, and reviews 1-3 ran while PR 126 was already at b958193. The diff therefore does not show whether these reviews gated each round or were run, or re-stamped, afterwards. The round-4 probes and new named gaps appear only in the worker result. replay.py prints raw command text by default, and its 'weaker: must be none' total cannot vouch for the one intended move toward silence.",
+  "ts": "2026-11-30T17:14:05Z",
+  "verdict": "COMMENT",
+  "verdict_as_answered": "COMMENT"
+}

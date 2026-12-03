@@ -21,6 +21,7 @@ import bisect
 import collections
 import copy
 import datetime as _dt
+import fnmatch
 import functools
 import hashlib
 import json
@@ -37,7 +38,7 @@ import time
 from collections.abc import Mapping
 from typing import Callable, Optional
 
-VERSION = "0.12.3"
+VERSION = "0.13.0"
 
 # ----------------------------------------------------------------------------
 # Harness normalization
@@ -1058,9 +1059,51 @@ TFVARS_MSG = (
 )
 
 
+# 0.13.0 (item #109): the clone's git configuration holds its identity and credential helper, which only the App's
+# tool writes; a session reads it but never writes it (`git config` itself is git-guard's)
+CLONE_CONFIG_MSG = ("Secret boundary (AGENTS.md rule 6): {path} is the clone's git configuration, which holds its "
+                    "identity and credential helper; a session never writes it. The identity is set by `python3 "
+                    "tools/identity/app_token.py setup`.")
+
+
+CLONE_REF_MSG = ("Secret boundary (AGENTS.md rule 6): {path} is a ref file of the clone (packed-refs or below refs/), "
+                 "or a file that tells git where the clone's refs live (commondir, gitdir, a .git file); only git "
+                 "writes it, and main and origin/main, which the guard reads, live there.")  # rounds 4 and 6
+GLOBAL_CONFIG_MSG = ("Secret boundary (AGENTS.md rule 6): {path} is the global git configuration, which holds the "
+                     "identity and credential helper of every clone; a session never writes it.")  # round 4
+_GLOBAL_CONFIG_RE = re.compile(  # round 6: the file name in any case (the owner's file system ignores case)
+    r"^\$\{?(HOME\}?/(?i:\.gitconfig|\.config/git/config)|XDG_CONFIG_HOME\}?/(?i:git/config))$")
+
+
+def _clone_file_msg(raw: str, full: Optional[str]) -> Optional[str]:
+    """The reason for a git file a session never writes (the global config, the clone's config, a ref file)."""
+    home = [os.path.expanduser(f"~/{n}").lower() for n in (".gitconfig", ".config/git/config")]
+    if _GLOBAL_CONFIG_RE.match(raw) or (full or "").lower() in home:
+        return GLOBAL_CONFIG_MSG
+    if clone_config_file(full):
+        return CLONE_CONFIG_MSG
+    parts = (full or "").replace("\\", "/").lower().split("/")
+    refs = parts[len(parts) - parts[::-1].index(".git") :] if ".git" in parts[:-1] else []
+    if parts[-1] == ".git" or refs[-1:] in (["commondir"], ["gitdir"]):  # round 6: where git finds the refs
+        return CLONE_REF_MSG
+    return CLONE_REF_MSG if refs == ["packed-refs"] or (refs[:1] == ["refs"] and len(refs) > 1) else None
+
+
+def clone_config_file(path: Optional[str]) -> bool:
+    """A git configuration file of a clone: `.git/config`, or a `config.worktree` below `.git`; as written and in
+    lower case (the owner's file system ignores case)."""
+    if not path:
+        return False
+    parts = path.replace("\\", "/").lower().split("/")
+    return (parts[-2:] == [".git", "config"]) or (parts[-1] == "config.worktree" and ".git" in parts[:-1])
+
+
 def rule_secret_write(ev: Event, cfg: dict) -> Optional[Decision]:
     if ev.event != "PreToolUse" or ev.kind not in ("write", "edit"):
         return None
+    msg = _clone_file_msg(ev.path or "", ev.abspath())
+    if msg:
+        return "deny", msg.format(path=ev.path)
     cls = secret_class(ev.abspath())
     if cls == "secret":
         return "deny", SECRET_WRITE_MSG.format(path=ev.path)
@@ -1151,7 +1194,7 @@ def _secret_seg(seg: list[str], cwd: str, writes: list[str], reads: list[str]) -
         if sub in ("add", "stage"):
             targets = [t for t in rest if not t.startswith("-") and t != "--"]
     for t in targets:
-        if secret_class(_expand(t, cwd)) == "secret":
+        if secret_class(_expand(t, cwd)) == "secret" or _clone_file_msg(t, _expand(t, cwd)):
             writes.append(t)
     reads.extend(_secret_reads(seg, cwd, targets))
 
@@ -1334,8 +1377,13 @@ def _secret_reader_seg(seg: list[str], cwd: str, writes: list[str], reads: list[
 
 
 def _secret_verdict(writes: list[str], reads: list[str], cwd: str = "/") -> Optional[Decision]:
-    if writes:
-        return "deny", SECRET_WRITE_MSG.format(path=", ".join(dict.fromkeys(writes)))
+    kinds = {p: _clone_file_msg(p, _expand(p, cwd)) for p in writes}
+    config = [p for p in writes if kinds[p]]
+    if writes and len(config) < len(writes):
+        return "deny", SECRET_WRITE_MSG.format(path=", ".join(dict.fromkeys(p for p in writes if p not in config)))
+    if config:
+        msg = kinds[config[0]] or ""
+        return "deny", msg.format(path=", ".join(dict.fromkeys(p for p in config if kinds[p] == msg)))
     login = [p for p in reads if github_login_file(_expand(p, cwd))]
     if login:
         return "deny", GITHUB_LOGIN_MSG.format(rule="secret-shell", what=f"a read of {', '.join(dict.fromkeys(login))}")
@@ -1958,7 +2006,63 @@ def _take_quiet(quiet: "collections.Counter", seg) -> bool:
     return False
 
 
+# 0.13.0 (item #109, plan row 2.1b): the session works only with the GitHub token it was started with, and the
+# App's key stays in the Keychain for the App's tool. Read after the checks of 0.12.3, whose denies keep their reasons.
+TOKEN_MSG = ("secret-shell: {what} replaces the session's GitHub token, or the config gh reads its login from, with "
+             "another; a session works only with the token it was started with.")
+GH_AUTH_MSG = ("secret-shell: `gh auth {verb}` changes the GitHub login stored beside the session's token, so gh or "
+               "git could act as another identity; a session never does.")
+APP_KEY_MSG = ("secret-shell: {what} reaches the App's private key in the Keychain (the `agent-app-key` entry); only "
+               "`tools/identity/app_token.py` reads it, a session never does.")
+_TOKEN_VARS = frozenset({"GH_TOKEN", "GITHUB_TOKEN", "GH_CONFIG_DIR"})
+_SETTERS = frozenset("export declare typeset readonly local env".split())
+_GH_AUTH_CHANGES = ("login", "logout", "switch", "refresh", "setup-git")
+
+
+def session_login_what(command: str) -> Optional[str]:
+    """The reason when the line sets the session's token (GH_TOKEN, GITHUB_TOKEN, GH_CONFIG_DIR with a value, in front
+    of any command, exported or assigned), gives gh another HOME or XDG_CONFIG_HOME, changes gh's stored login, or
+    reaches the App's key; else None. A line the reader cannot read is the reader's ask (reader_pass)."""
+    try:
+        rows = [(list(toks), list(env)) for toks, env in zip(nested_commands(command), nested_envs(command))]
+    except Exception:  # CommandNotRead or a crash: the checks of 0.12.3 read the same line and ask
+        return None
+    homes = [t for toks, _ in rows for i in command_word_indexes(toks) if tool_name(toks[i]) in _SETTERS
+             for t in toks[i + 1 :] if t.partition("=")[0] in _HOME_VARS]
+    for toks, inherited in rows:
+        words = sorted(command_word_indexes(toks))
+        sets = inherited + [t for t in toks[: words[0] if words else len(toks)] if _ASSIGN_RE.match(t)]
+        for i in words:
+            head, args = tool_name(toks[i]), drop_redirections(toks[i + 1 :])
+            if head in _SETTERS:
+                sets += [t for t in args if _ASSIGN_RE.match(t)]
+            if head == "gh":
+                home = next((t for t in inherited + toks[:i] + homes if t.partition("=")[0] in _HOME_VARS), None)
+                if home:
+                    return TOKEN_MSG.format(what=f"`{home.partition('=')[0]}` set for `gh`")
+                verb = next((v for v in _GH_AUTH_CHANGES if _leading(args, ("auth", v))), None)
+                if verb and "--help" not in args:
+                    return GH_AUTH_MSG.format(verb=verb)
+            if head == "security" and _leading(args, ("export",)):
+                return APP_KEY_MSG.format(what="`security export`")
+            if head == "security" and any("agent-app-key" in t.lower() for t in args):
+                return APP_KEY_MSG.format(what=f"`security {next((t for t in args if t[:1] != '-'), '')}`")
+        token = next((t for t in sets if t.partition("=")[0] in _TOKEN_VARS and t.partition("=")[2]), None)
+        if token:
+            return TOKEN_MSG.format(what=f"`{token.partition('=')[0]}` set to a value")
+    return None
+
+
 def rule_secret_shell(ev: Event, cfg: dict) -> Optional[Decision]:
+    d = _secret_shell(ev, cfg)
+    if (d and d[0] == "deny") or ev.event != "PreToolUse" or ev.kind != "shell" or not ev.command:
+        return d
+    what = session_login_what(ev.command)
+    return ("deny", what) if what else d
+
+
+def _secret_shell(ev: Event, cfg: dict) -> Optional[Decision]:
+    """secret-shell as of 0.12.3: secret files, stored secrets and the owner's stored login."""
     if ev.event != "PreToolUse" or ev.kind != "shell" or not ev.command:
         return None
     writes: list[str] = []
@@ -1967,7 +2071,7 @@ def rule_secret_shell(ev: Event, cfg: dict) -> Optional[Decision]:
     # addendum: the targets on the line as the shell joins it (`echo x > \⏎.env` writes .env); only here
     for target in _REDIRECT_RE.findall(command.replace("\\\n", "")):
         target = target.strip("\"'`,;)")
-        if secret_class(_expand(target, ev.cwd)) == "secret":
+        if secret_class(_expand(target, ev.cwd)) == "secret" or _clone_file_msg(target, _expand(target, ev.cwd)):
             writes.append(target)
     if _EMPTY_TOKEN_RE.search(command):
         return "deny", GITHUB_LOGIN_MSG.format(rule="secret-shell", what="an empty GH_TOKEN (gh and git fall back to "
@@ -2132,6 +2236,141 @@ def _git_config_writes_hooks_path(rest: list[str]) -> bool:
     return bool(values) and values[0] != _KIT_HOOKS
 
 
+# 0.13.0 (item #109, plan row 2.1b): a session commits and pushes only as the clone's identity, which the App's tool
+# writes. Another identity for one call (`-c user.*=`, `--author`, GIT_AUTHOR_* or GIT_COMMITTER_*), or a change of
+# the clone's identity, signing or credential helper, is denied; plumbing that takes author and committer from its
+# input asks. The porcelain that keeps another person's authorship (cherry-pick, rebase, am, commit -C) writes the
+# clone's identity as committer and stays silent (plan section 2, row 2.2).
+IDENTITY_MSG = ("git-guard: {what} sets another identity than the clone's for a commit or a push; a session commits "
+                "and pushes only as the identity `python3 tools/identity/app_token.py setup` writes.")
+CLONE_IDENTITY_MSG = ("git-guard: {what} changes the clone's identity, signing or credential helper (an include can "
+                      "change any of them); only `python3 tools/identity/app_token.py setup` writes them, a session "
+                      "never does.")
+PLUMBING_MSG = ("git-guard: {what}: plumbing that takes the commit's author and committer from its input can write "
+                "another identity than the clone's. Confirm the command.")
+_IDENTITY_KEY_RE = re.compile(r"^(user|author|committer)\.(name|email)$", re.IGNORECASE)
+# round 3: core.askPass, core.sshCommand and http.[<url>.]extraHeader give git another credential, as
+# credential.* and GIT_ASKPASS do
+# round 4: http's cookie file and client certificate too, for one call and stored
+_SOURCE_KEY_RE = re.compile(r"^(credential\..+|core\.askpass|core\.sshcommand"
+                            r"|http\.(.+\.)?(extraheader|cookiefile|sslcert|sslkey))$", re.IGNORECASE)
+_CLONE_KEY_RE = re.compile(r"^(user\..+|author\..+|committer\..+|commit\.gpgsign|credential\..+|include\.path"
+                           r"|includeif\..+\.path|core\.askpass|core\.sshcommand"
+                           r"|http\.(.+\.)?(extraheader|cookiefile|sslcert|sslkey))$", re.IGNORECASE)
+# round 4: for one call an include is another source; a section dropped or renamed is compared by its part before
+# the first dot
+_CALL_SOURCE_KEY_RE = re.compile(r"^(include\.path|includeif\..+\.path)$", re.IGNORECASE)
+_CLONE_SECTIONS = frozenset({"user", "author", "committer", "credential", "include", "includeif", "core", "http"})
+_SSH_VARS = ("SSH_AUTH_SOCK", "SSH_ASKPASS")  # the ssh agent or askpass of the call: another credential
+# a URL with user information; over ssh a login name alone (`ssh://git@host`) is no credential, a password is
+_USERINFO_URL_RE = re.compile(r"^(?!(git\+)?ssh(\+git)?://[^/@:\s]+@)[a-z][a-z0-9+.-]*://[^/@\s]+@", re.IGNORECASE)
+_IDENTITY_SUBS = frozenset("commit merge revert tag cherry-pick rebase am pull push stash notes".split())
+_IDENTITY_VARS = frozenset({"GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL"})
+# the session's token on git's side: where git takes its credentials and configuration from, for any git call
+GIT_SOURCE_MSG = ("git-guard: {what} gives git another configuration or credential source than the clone's, so it "
+                  "can run under another identity or token than the session's; a session never does.")
+_GIT_SOURCE_VARS = frozenset({"GIT_ASKPASS", "GIT_CONFIG_COUNT", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM",
+                              "GIT_CONFIG_PARAMETERS", "GIT_SSH_COMMAND", "GIT_SSH"})
+_HOME_VARS = ("HOME", "XDG_CONFIG_HOME")  # another home is another global config and another gh login
+
+
+def _git_source_var(name: str, exported: bool = False) -> bool:
+    """A variable that changes git's configuration or credential source; HOME and XDG_CONFIG_HOME only in front of
+    the call (an export of them alone is no git call)."""
+    return (name in _GIT_SOURCE_VARS or name.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_"))
+            or (not exported and name in _HOME_VARS + _SSH_VARS))
+
+
+def _git_config_keys(own: list[str]) -> list[str]:
+    """The keys git's own options set for one call, as written: `-c KEY=VALUE`, `--config-env[=]KEY=VAR`."""
+    out = []
+    for k, t in enumerate(own):
+        if t in ("-c", "--config-env") and k + 1 < len(own):
+            out.append(own[k + 1].partition("=")[0])
+        elif t.startswith("--config-env="):
+            out.append(t[len("--config-env="):].partition("=")[0])
+    return out
+
+
+def _config_sections(words: list[str]) -> tuple[str, set[str]]:
+    """The section operation of `git config` as written with its operands, and their section parts in lower case."""
+    k = next((k for k, t in enumerate(words) if t.lstrip("-") in ("remove-section", "rename-section")), None)
+    if k is None:
+        return "", set()
+    ops = [t for t in words[k + 1 :] if not t.startswith("-")][:2]
+    return " ".join([words[k], *ops]), {t.split(".", 1)[0].lower() for t in ops}
+
+
+def _git_config_clone_key(rest: list[str]) -> Optional[str]:
+    """The key as written when `git config` sets, adds or unsets the clone's identity, signing, credential helper or
+    an include, or drops or renames such a section, or opens the file in an editor; a read (`--get`, `get`, the name
+    alone, `--list`) is none (git-config(1)). The value of `--file` or `--blob` is no key."""
+    words = [t for k, t in enumerate(rest) if not (k and rest[k - 1] in ("-f", "--file", "--blob"))]
+    shown, sections = _config_sections(words)
+    if sections & _CLONE_SECTIONS:
+        return shown
+    if any(t in ("-e", "--edit") for t in words) or [t for t in words if not t.startswith("-")][:1] == ["edit"]:
+        return "--edit"
+    keys = [k for k, t in enumerate(words) if _CLONE_KEY_RE.match(t)]
+    if not keys:
+        return None
+    before = words[: keys[0]]
+    if any(t in ("--unset", "--unset-all", "unset", "--add", "--replace-all") for t in before):
+        return words[keys[0]]
+    if any(t.startswith(("--get", "--list")) or t in ("-l", "get", "list") for t in before):
+        return None
+    return words[keys[0]] if any(not t.startswith("-") for t in words[keys[0] + 1 :]) else None
+
+
+def _git_identity(sub: str, rest: list[str], own: list[str]) -> Optional[Decision]:
+    """The git-guard verdict on the identity of one git call: another identity for a commit or a push (deny), for
+    `commit-tree` (ask); a `git config` of the clone's identity (deny); plumbing that writes a commit (ask)."""
+    keys = _git_config_keys(own)
+    helper = next((k for k in keys if _SOURCE_KEY_RE.match(k) or _CALL_SOURCE_KEY_RE.match(k)), None)
+    if helper:
+        return "deny", GIT_SOURCE_MSG.format(what=f"`git -c {helper}`")
+    key = next((k for k in keys if _IDENTITY_KEY_RE.match(k)), None)
+    if key and sub in _IDENTITY_SUBS:
+        return "deny", IDENTITY_MSG.format(what=f"`git -c {key}`")
+    if key and sub == "commit-tree":
+        return "ask", PLUMBING_MSG.format(what=f"`git -c {key}` with `git commit-tree`")
+    if sub == "commit" and _git_prefix(_git_options(sub, rest)[0], ("author",)):
+        return "deny", IDENTITY_MSG.format(what="`git commit --author`")
+    if sub == "config":
+        key = _git_config_clone_key(rest)
+        if key:
+            source = _SOURCE_KEY_RE.match(key) and not key.lower().startswith("credential.")
+            return "deny", (GIT_SOURCE_MSG if source else CLONE_IDENTITY_MSG).format(what=f"`git config {key}`")
+    words = [w for w in rest if not w.startswith("-")]
+    if any(_USERINFO_URL_RE.match(w) for w in words) and (sub in ("push", "fetch", "pull", "clone", "ls-remote") or (
+            sub == "remote" and words[:1] in (["add"], ["set-url"]))):
+        return "deny", GIT_SOURCE_MSG.format(what=f"`git {sub}` with a URL with user information")
+    kind = next((t[2:] or n for t, n in zip(rest, [*rest[1:], ""])  # round 4: a tag object has a tagger
+                 if t in ("-tcommit", "-ttag") or (t == "-t" and n in ("commit", "tag"))), None)
+    if sub == "hash-object" and "-w" in rest and kind:
+        return "ask", PLUMBING_MSG.format(what=f"`git hash-object -w -t {kind}`")
+    if sub == "mktag":
+        return "ask", PLUMBING_MSG.format(what="`git mktag`")
+    if sub == "fast-import":
+        return "ask", PLUMBING_MSG.format(what="`git fast-import`")
+    return None
+
+
+def _git_env_identity(env: list[str], seg: list[str]) -> Optional[Decision]:
+    """The identity a git call takes from its environment: GIT_AUTHOR_* or GIT_COMMITTER_* for a commit or a push
+    (deny) or for `commit-tree` (ask)."""
+    sub, _rest = _git_subcommand(seg)
+    name = next((w.partition("=")[0] for w in env if w.partition("=")[0] in _IDENTITY_VARS), None)
+    if name and sub in _IDENTITY_SUBS:
+        return "deny", IDENTITY_MSG.format(what=f"`{name}` in the environment of `git {sub}`")
+    if name and sub == "commit-tree":
+        return "ask", PLUMBING_MSG.format(what=f"`{name}` in the environment of `git commit-tree`")
+    name = next((w.partition("=")[0] for w in env if _git_source_var(w.partition("=")[0])), None)
+    if name:
+        return "deny", GIT_SOURCE_MSG.format(what=f"`{name}` in the environment of `git{' ' + sub if sub else ''}`")
+    return None
+
+
 def _git_env_bypass(env: list[str], seg: list[str]) -> Optional[str]:
     """What the environment of one git call (assignments in front of it, `env NAME=value`, earlier exports) does
     to the hooks: HUSKY=0, LEFTHOOK=0 or SKIP=… for a git call that runs hooks; GIT_CONFIG_KEY_<n> or
@@ -2213,16 +2452,31 @@ def _git_env_gate(command: str) -> Optional[Decision]:
                         environment(inner)
             return False
 
+        found: list[Decision] = []  # 0.13.0: the identity verdicts, after every hook bypass of the line
+        held = set()  # 0.13.0: the names `env NAME=value` sets with no command to run
         for toks, inherited in zip(nested_commands(command), nested_envs(command)):
             if environment(toks):
                 continue
             for i in sorted(command_word_indexes(toks)):
+                if os.path.basename(toks[i]) == "env" and not _env_runs(list(toks[i + 1 :])):
+                    held.update(t.partition("=")[0] for t in toks[i + 1 :] if _ASSIGN_RE.match(t))
                 if os.path.basename(toks[i]) == "git":
                     # the environment the script inherits from the shell that runs it, the words in front, exports
                     env = list(inherited) + [t for t in toks[:i] if _ASSIGN_RE.match(t)] + exported
                     what = _git_env_bypass(env, list(toks[i:]))
                     if what:
                         return "deny", GIT_MSG.format(what=what)
+                    d = _git_env_identity(env, list(toks[i:]))
+                    if d:
+                        found.append(d)
+        # an export of another identity (or `env` with it and no command) holds for every later git call
+        name = next((n for n in sorted(held | export_names | {w.partition("=")[0] for w in exported})
+                     if n in _IDENTITY_VARS or _git_source_var(n, exported=True)), None)
+        if name:
+            what = f"`{name}` exported (it holds for every later git call)"
+            msg = IDENTITY_MSG if name in _IDENTITY_VARS else GIT_SOURCE_MSG
+            found.insert(0, ("deny", msg.format(what=what)))
+        return next((d for d in found if d[0] == "deny"), found[0] if found else None)
     except CommandNotRead:  # reader_pass reads the same memo next and asks with the reason
         return None
     except Exception as exc:  # main() turns a crash into exit 1, which both harnesses let run silently: ask instead
@@ -2250,6 +2504,16 @@ GIT_ELSEWHERE_MSG = (
 
 
 def _git_guard_seg(seg: list[str], cwd: str, protected: set, elsewhere: bool = False) -> Optional[Decision]:
+    """_git_guard_call; round 4: `-c` of a remote's url or fetch refspec or of url.*insteadOf asks, a deny wins."""
+    d = _git_guard_call(seg, cwd, protected, elsewhere)
+    sub, rest = _git_subcommand(seg)
+    if sub is None or (d and d[0] == "deny"):
+        return d
+    key = next((k for k in _git_config_keys(seg[1 : len(seg) - len(rest) - 1]) if _REMOTE_KEY_RE.match(k)), None)
+    return ("ask", REF_SOURCE_MSG.format(what=f"`git -c {key}`")) if key else d
+
+
+def _git_guard_call(seg: list[str], cwd: str, protected: set, elsewhere: bool = False) -> Optional[Decision]:
     """The git-guard verdict on one simple command: a hook bypass, a forced push, a push to a protected branch.
     `elsewhere`: the push runs in a container or on another host, so the host's branch says nothing; a push
     without a refspec, or to HEAD, asks."""
@@ -2262,6 +2526,9 @@ def _git_guard_seg(seg: list[str], cwd: str, protected: set, elsewhere: bool = F
         return "deny", GIT_MSG.format(what=f"`git {sub} --no-verify` skips the commit gate")
     if _git_sets_hooks_path(seg[1 : len(seg) - len(rest) - 1]):
         return "deny", GIT_MSG.format(what=f"`git {sub}` sets core.hooksPath for the call and skips the hooks")
+    identity = _git_identity(sub, rest, seg[1 : len(seg) - len(rest) - 1])
+    if identity:
+        return identity
     if sub == "config" and _git_config_writes_hooks_path(rest):
         return "ask", GIT_HOOKS_PATH_MSG
     rewrite = _git_ref_rewrite(sub, rest)
@@ -2322,10 +2589,8 @@ _REMOTE_KEY_RE = re.compile(r"^(remote\.(.+\.)?(url|pushurl|fetch)|url\..+\.(pus
 def _git_config_writes_remote(rest: list[str]) -> bool:
     """`git config` sets, adds or unsets remote.<name>.url|pushurl|fetch, or drops or renames a remote's section;
     the reads (`--get`, the name alone, `--list`) are none."""
-    for k, t in enumerate(rest[:-1]):
-        if t in ("--remove-section", "--rename-section", "remove-section", "rename-section") \
-                and rest[k + 1].lower().startswith("remote."):
-            return True
+    if _config_sections(rest)[1] & {"remote", "url"}:
+        return True
     keys = [k for k, t in enumerate(rest) if _REMOTE_KEY_RE.match(t)]
     if not keys:
         return False
@@ -2408,8 +2673,12 @@ def _git_ref_rewrite(sub: str, rest: list[str]) -> Optional[Decision]:
         return "ask", REF_SOURCE_MSG.format(what=f"`git remote {operands[0]}`")
     if sub == "config" and _git_config_writes_remote(rest):
         return "ask", REF_SOURCE_MSG.format(what="`git config` of a remote's url or fetch refspec")
-    if sub == "fetch" and any(":" in t and t.rsplit(":", 1)[1].startswith(_REMOTE_REFS) for t in operands):
-        return "ask", REF_SOURCE_MSG.format(what="`git fetch` into a named remote-tracking ref")
+    # 0.13.0 (item #109): a fetch or pull refspec into refs/remotes/ writes a remote-tracking ref (it asked at 0.12.3)
+    refmaps = [t[len("--refmap="):] for t in rest if t.startswith("--refmap=")]  # round 4: a refspec too
+    spec = next((t for t in operands + refmaps if sub in ("fetch", "pull") and ":" in t
+                 and t.rsplit(":", 1)[1].lower().startswith((_REMOTE_REFS, "remotes/"))), None)
+    if spec:
+        return "deny", REF_REWRITE_MSG.format(what=f"`git {sub} {spec}`")
     return None
 
 
@@ -3008,6 +3277,12 @@ def rule_protected_branch(ev: Event, cfg: dict) -> Optional[Decision]:
         return None
     if ev.kind == "shell" and ev.command:
         command = strip_heredocs(ev.command)
+        # 0.13.0 (item #109): `git update-ref --stdin` with refs/heads/<protected> on the line moves that branch
+        named = next((p for p in sorted(protected) if re.search(f"refs/heads/{re.escape(p)}(?![\\w./-])", ev.command,
+                                                                re.IGNORECASE)), None)
+        if named and any(_git_subcommand(seg)[0] == "update-ref" and "--stdin" in seg for seg in segments(command)):
+            what = f"`git update-ref --stdin` with refs/heads/{named} on the line moves the branch"
+            return "deny", PROTECTED_MSG.format(what=what, branch=named, root=ev.cwd)
         asks = []  # 0.9.0: `git update-ref --stdin` asks; a later deny of the line still wins
         for seg in segments(command):
             d = _commit_on_protected(seg, ev.cwd, protected)
@@ -3031,6 +3306,9 @@ def _commit_on_protected(seg: list[str], cwd: str, protected: set) -> Optional[D
     sub, rest = _git_subcommand(seg)
     if sub == "update-ref":
         return _update_ref_on_protected(seg, rest, cwd, protected)
+    moved = _branch_write_on_protected(sub, rest, protected)
+    if moved:
+        return "deny", PROTECTED_MSG.format(what=moved[0], branch=moved[1], root=_git_c_dir(seg, cwd))
     if sub != "commit":
         return None
     where = _git_c_dir(seg, cwd)
@@ -3038,6 +3316,53 @@ def _commit_on_protected(seg: list[str], cwd: str, protected: set) -> Optional[D
     if branch in protected:
         return "deny", PROTECTED_MSG.format(what="`git commit`", branch=branch, root=where)
     return None
+
+
+def _protected_name(name: str, protected: set) -> Optional[str]:
+    """The protected branch a branch name or refspec destination writes (`main`, `refs/heads/main`, a glob such as
+    `refs/heads/*`), compared without case as F18 compares an update-ref (0.13.0), or None."""
+    name = name.lstrip("+")
+    name = name[len("refs/heads/"):] if name.lower().startswith("refs/heads/") else name
+    return next((p for p in sorted(protected) if fnmatch.fnmatchcase(p.lower(), name.lower())), None)
+
+
+def _branch_write_on_protected(sub: Optional[str], rest: list[str], protected: set) -> Optional[tuple]:
+    """(what, branch) when one git call writes a protected branch other than by a commit or update-ref (0.13.0,
+    item #109): `git branch -f|-m|-M|-c|-C`, `git checkout -B`, `git switch -C`, a fetch or pull refspec into it;
+    round 4: grouped flags (`-fB`) and creation (`git branch <name>`, `-b`, `switch -c`, `worktree add -b|-B`)."""
+    shown = f"`git {sub} {' '.join(rest)}` writes the branch"
+    names: list[str] = []
+    if sub == "branch":
+        longs, shorts = _git_options(sub, rest)
+        operands = [t for t in rest if not t.startswith("-")]
+        if shorts & set("mM") or _git_prefix(longs, ("move",)):
+            names = operands  # a rename removes the old name and writes the new one
+        elif shorts & set("cC") or _git_prefix(longs, ("copy",)):
+            names = operands[1:2] or operands[:1]  # round 3: a copy writes only its new name
+        elif "f" in shorts or _git_prefix(longs, ("force",)):
+            names = operands[:1]
+        elif not shorts - set("tq") and all(n in ("track", "no-track", "quiet", "create-reflog") for n in longs):
+            names = operands[:1]  # round 4: `git branch <name> [<start>]` creates the branch
+    elif sub in ("checkout", "switch") or (sub == "worktree" and rest[:1] == ["add"]):
+        # round 6: git takes a unique prefix of a long option (`--cr`; `--force` is an option of its own); round 7:
+        # `--orphan` creates the branch it names
+        letters, flags = ("cC", (("create", 2), ("force-create", 6), ("orphan", 2))) if sub == "switch" else (
+            "bB", (("orphan", 2),) if sub == "checkout" else ())
+        for k, t in enumerate(rest):
+            opt, eq, value = t[2:].partition("=")
+            if t[:2] == "--" and any(len(opt) >= n and f.startswith(opt) for f, n in flags):
+                names += [value] if eq else rest[k + 1 : k + 2]
+            elif t[:1] == "-" and t[:2] != "--":  # a short flag, grouped (`-fB`) or with its value glued on
+                at = next((i for i, c in enumerate(t) if i and c in letters), 0)
+                names += ([t[at + 1 :]] if t[at + 1 :] else rest[k + 1 : k + 2]) if at else []
+    elif sub in ("fetch", "pull"):
+        for t in (w[len("--refmap="):] if w.startswith("--refmap=") else w for w in rest):
+            if ":" in t and not t.startswith("-"):
+                hit = _protected_name(t.rsplit(":", 1)[1], protected)
+                if hit:
+                    return f"`git {sub} {t}` writes the branch", hit
+    hit = next((h for h in (_protected_name(n, protected) for n in names) if h), None)
+    return (shown, hit) if hit else None
 
 
 UPDATE_REF_STDIN_MSG = ("protected-branch: `git update-ref --stdin` takes the refs it moves from its input, which "
@@ -3060,6 +3385,8 @@ def _update_ref_on_protected(seg: list[str], rest: list[str], cwd: str, protecte
     name = ref[len("refs/heads/"):] if ref.lower().startswith("refs/heads/") else None
     if name is None and ref == "HEAD":
         name = current_branch(where)
+    elif name is None:  # 0.13.0: a short name (`git update-ref main`) is read as the branch it names
+        name = ref
     name = next((p for p in protected if name is not None and p.lower() == name.lower()), name)
     if name in protected:
         return "deny", PROTECTED_MSG.format(what=f"`git update-ref {ref}` moves the branch", branch=name, root=where)
@@ -3262,7 +3589,23 @@ def _guard_config_as_written(path: str, home_claude: str) -> Optional[str]:
             return AGENT_CLASS
         if part == "tools" and nxt in _GUARDED_TOOLS and (nxt != "commit_msg.py" or last):
             return _GUARDED_TOOLS[nxt]
+        if part == "tools" and nxt in _BOUNDARY_TOOLS and _clone_top(parts[:i]):
+            return _BOUNDARY_TOOLS[nxt]
+        if part == ".github" and nxt == "rulesets":  # 0.13.0: the folder itself too, as a `mv` into it names it
+            return "a repository ruleset"
     return None
+
+
+# 0.13.0 (item #109): the tools that hold the boundary a session runs in. They are named only at a clone's top, so
+# `docs/tools/box/x.md` stays an ordinary file; the one stat this takes is made only for a path that names them.
+_BOUNDARY_TOOLS = {"egress": "the egress screen", "box": "the box", "identity": "the App's identity tool"}
+
+
+def _clone_top(parts: list[str]) -> bool:
+    """True when the folder these path parts name is a clone's top: a relative path that starts at tools/ (as the
+    box's merge check lists a pull request's files), or a folder that holds .git (a file in a worktree)."""
+    head = os.sep.join(parts)
+    return not head if not os.path.isabs(head) else os.path.lexists(os.path.join(head, ".git"))
 
 
 def rule_guard_config(ev: Event, cfg: dict) -> Optional[Decision]:
@@ -3450,8 +3793,223 @@ def _az_flag_on(seg: list[str], name: str) -> bool:
 # 0.9.0: a merge of a pull request is the owner's call; `--admin` skips the branch protection
 _MERGE_API_RE = re.compile(r"(^|/)repos/[^/\s]+/[^/\s]+/pulls/\d+/merge/?($|\?)")
 MERGE_ASK_MSG = "tracker-guard: {what} merges a pull request, which is the owner's call. Confirm the command."
-APPROVE_ASK_MSG = ("tracker-guard: {what} approves a pull request, and an approval counts as a person's, which is the "
-                   "owner's call. Confirm the command.")
+# 0.13.0 (item #109): an approving review, or a comment a line of whose body starts `/approve`, is denied (it asked
+# at 0.12.3); a review that comments or asks for changes, and a body the line does not show (a file), stay silent
+APPROVE_MSG = ("tracker-guard: {what}; an approval is the owner's, never a session's: it comes from the owner's own "
+               "`/approve`.")
+_APPROVE_START_RE = re.compile(r"/approve(?![\w-])", re.IGNORECASE)
+_PR_COMMENT_API_RE = re.compile(r"(^|/)repos/[^/\s]+/[^/\s]+/pulls/\S*comments")
+_PR_REVIEW_API_RE = re.compile(r"(^|/)repos/[^/\s]+/[^/\s]+/pulls/\d+/reviews(/\d+/events)?/?($|\?)")
+_COMMENT_SAYS = "posts a comment a line of which starts `/approve`"
+_UNREAD_SAYS = "posts a comment the guard cannot read as plain text, on a line that names `/approve`"  # round 9
+_UNREAD_REVIEW_SAYS = "takes an option the guard cannot read as plain text, on a line that names approve"  # round 9
+# round 9: the ask where a review's word is unread (an approval there is one letter, `-a`); it is put in READER_MSG,
+# so a box denies it as a call the guard could not read and does not take it for a merge
+_REVIEW_ASK_SAYS = "takes an option the guard cannot read as plain text, and an approving review is the owner's"
+_STDIN_SAYS = "takes its body from standard input on a line that names `/approve`"
+_STDIN_REVIEW_SAYS = "takes its body or a field from standard input on a line that names approve"  # round 6
+_ANSI_C_RE = re.compile(r"\\(x[0-9a-fA-F]{1,2}|u[0-9a-fA-F]{1,4}|U[0-9a-fA-F]{1,8}|[0-7]{1,3}|c.|.)", re.DOTALL)
+_ANSI_C = dict(zip("ntrabeEfv\\'\"?", "\n\t\r\a\b\x1b\x1b\f\v\\'\"?"))
+
+
+def _approves(body: str) -> bool:
+    """True when the tracker would count the body as an `/approve` (round 3 of 0.13.0): a line of it
+    (str.splitlines) starts with `/approve` after str.strip(), which drops every Unicode white space as the
+    tracker's `body.strip()` does. Any case; round 4: the body is plain text (_word_approves reads a shell word)."""
+    return any(_APPROVE_START_RE.match(line.strip()) for line in body.splitlines())
+
+
+def _ansi_c(word: str) -> Optional[str]:
+    """Each part after a `$` decoded as bash decodes `$'...'` (round 4; the reader drops the quotes); None: unread."""
+    def one(m: "re.Match[str]") -> str:
+        e = m.group(1)
+        if e in ("x", "u", "U", "c"):
+            raise ValueError(e)
+        if e[0] in "xuU01234567":
+            return chr(int(e[1:], 16) if e[0] in "xuU" else int(e, 8))
+        return chr(ord(e[1]) & 0x1F) if e[0] == "c" else _ANSI_C.get(e, "\\" + e)
+    head, *parts = word.split("$")
+    try:
+        text = head + "".join(_ANSI_C_RE.sub(one, part) for part in parts)
+    except ValueError:  # a lone \x, \u, \U or \c, or a code point past U+10FFFF
+        return None
+    return None if "\0" in text else text  # round 6: bash ends the string at a NUL, where the reader cannot see
+
+
+_BUILT = "$`{*?[~("  # round 8: a word holding one of these may be text the shell builds; round 9: `~`, `(`
+_WORD_START = " \t\n;&|()<>"
+_FALSE_WORDS = {"0", "f", "F", "false", "FALSE", "False"}  # round 9: the false values of Go's strconv.ParseBool
+_GH_API_SHORT_VALUED = "FHXfpqt"  # round 9: gh api's short flags that take a value (gh 2.92.0); `-i` is a bool
+# round 10: gh's own path placeholders (gh api --help); a brace with no comma and no `..` is no expansion in bash or zsh
+# round 11: read so in gh api's path word only, since `{repo}>/dev/null` opens a file descriptor named repo
+_GH_PLACEHOLDER_RE = re.compile(r"\{(owner|repo|branch)\}")
+
+
+def _built(word: str) -> bool:
+    """Round 9: the word holds a character the shell may build text from (`_BUILT`: a variable, a backtick, a
+    brace, a glob, bash's and zsh's `~`, a zsh glob qualifier), or starts with zsh's `=cmd`."""
+    return word[:1] == "=" or any(c in word for c in _BUILT)
+
+
+def _short_opts(word: str, nxt: Optional[str], valued: str) -> list:
+    """Round 9: the short options a word sets as gh's flag library (pflag) reads it: `-ab x` is `-a` and `-b x`,
+    `-a=v` sets `a` to `v`, and a letter in `valued` takes the rest of the word (`-bx`; `-b=x` gives `x`) or else
+    the next word (`nxt`, None when the caller asks only whether it does). A bool letter's value is "true"."""
+    if word[:1] != "-" or word[:2] == "--":
+        return []
+    out = []
+    for j in range(1, len(word)):
+        letter, rest = word[j], word[j + 1 :]
+        if len(rest) > 1 and rest[0] == "=":
+            return out + [(letter, rest[1:])]
+        if letter in valued:
+            return out + [(letter, rest or nxt)]
+        out.append((letter, "true"))
+    return out
+
+
+@functools.lru_cache(maxsize=8)
+def _expands(line: str) -> bool:
+    """Round 8: True when the shell may build text on the line at run time, read by its quotes as bash and zsh read
+    them: a `$` that opens no `$'…'`, or a backtick, outside single quotes and `$'…'`; a brace or a glob character
+    outside any quotes. A backslash takes the next character outside single quotes. The reader is no parser, so a
+    here-document, a comment and an open quote count too."""
+    if "<<" in line.replace("<<<", ""):
+        return True
+    quote, i = "", 0
+    while i < len(line):
+        c = line[i]
+        if quote == "'":
+            quote = "" if c == "'" else quote
+        elif c == "\\":
+            i += 1
+        elif quote == "$'":
+            quote = "" if c == "'" else quote
+        elif quote == '"':
+            if c in "$`":
+                return True
+            quote = "" if c == '"' else quote
+        elif c == "$" and line[i + 1 : i + 2] == "'":
+            quote, i = "$'", i + 1
+        elif c in _BUILT or (c in "#=" and (i == 0 or line[i - 1] in _WORD_START)):  # round 9: zsh's `=cmd`
+            return True
+        elif c in "'\"":
+            quote = c
+        i += 1
+    return quote != ""
+
+
+def _word_approves(word: str, line: str) -> Optional[str]:
+    """What a shell body word says when the tracker could count it: as text, with `$'…'` decoded as bash decodes it
+    (round 4), a line that starts `/approve`. Round 8: a word that holds a `$`, a backtick, a brace or a glob
+    character is text only when nothing on the line expands (`_expands`); otherwise it is unread (rounds 6 to 8:
+    a variable, `$(`, pieces, a brace), and names approve when the word or the line does."""
+    text = (None if _expands(line) else _ansi_c(word)) if _built(word) else word
+    if text is None:
+        return _UNREAD_SAYS if "approve" in word.lower() or "/approve" in line.lower() else None
+    return _COMMENT_SAYS if _approves(text) else None
+
+
+def _stdin_flag(seg: list[str], names: tuple, valued: str = "") -> bool:
+    """One of the flags takes the value `-` (standard input), as `-F -`, `-F-` or `--body-file=-`; round 9: a short
+    one as pflag reads it (`-F=-`, `-eF -`), with `valued` the call's short flags that take a value."""
+    glued = {f"{f}-" if len(f) == 2 else f"{f}=-" for f in names}
+    pairs = list(zip(seg, [*seg[1:], ""]))
+    shorts = "".join(f[1] for f in names if len(f) == 2)
+    return any(t in glued or (t in names and n == "-") for t, n in pairs) or any(
+        letter in shorts and v == "-" for t, n in pairs for letter, v in _short_opts(t, n, valued or shorts))
+
+
+def _gh_field_args(t: str, nxt: str) -> list:
+    """The `key=value` arguments a word gives to gh api's field flags: `-f k=v`, `-fk=v`, `--field k=v`,
+    `--field=k=v`, `--raw-field…`; round 9: as pflag reads it, `-f=k=v` and a group (`-if k=v`) too."""
+    if t in ("--field", "--raw-field"):
+        return [nxt]
+    if t.startswith(("--field=", "--raw-field=")):
+        return [t.split("=", 1)[1]]
+    return [v for letter, v in _short_opts(t, nxt, _GH_API_SHORT_VALUED) if letter in "fF"]
+
+
+def _gh_fields(seg: list[str]) -> list[tuple]:
+    """(name, value) of every field of a `gh api` call in each spelling (`_gh_field_args`)."""
+    out = [a.partition("=") for t, nxt in zip(seg, [*seg[1:], ""]) for a in _gh_field_args(t, nxt)]
+    return [(name, value) for name, _eq, value in out]
+
+
+def _plain_words(seg: list[str], line: str, path: str = "") -> Optional[list]:
+    """Round 9: the words of a call as the shell hands them over, `$'…'` decoded, or None when one of them may be
+    text the shell builds (`_built` on the word, `_expands` on the line). Every word counts, an option too
+    (`{-b,"/approve …"}`, `X=-a; gh pr review 5 $X`). Round 10: gh's placeholders (`{owner}`) are plain text in
+    gh api's path word; round 11: there only, as elsewhere `{repo}>/dev/null` is a redirection the shell takes out."""
+    if path:
+        plain = _GH_PLACEHOLDER_RE.sub(r"\1", path)
+        seg = [plain if t == path else t for t in seg]
+        line = line.replace(path, plain)
+    if not any(_built(t) for t in seg):
+        return list(seg)
+    if _expands(line):
+        return None
+    words = [_ansi_c(t) if _built(t) else t for t in seg]
+    return None if None in words else words
+
+
+def _review_approves(words: list[str]) -> bool:
+    """Round 9: `gh pr review` approves as pflag reads it: `--approve`, `--approve=v`, or `-a` alone, in a group
+    (`-ab x`) or as `-a=v`, unless v is a false value; every word is read as an option, a value of `-b` too."""
+    for t, nxt in zip(words, [*words[1:], ""]):
+        if t == "--approve" or (t.startswith("--approve=") and t[10:] not in _FALSE_WORDS):
+            return True
+        if any(letter == "a" and v not in _FALSE_WORDS for letter, v in _short_opts(t, nxt, "bFR")):
+            return True
+    return False
+
+
+def _gh_bodies(words: list[str]) -> list[str]:
+    """Round 9: the values of `gh pr comment`'s `--body` and `-b` as pflag reads them (`-b x`, `-bx`, `-b=x`,
+    `-eb x`, `--body x`, `--body=x`)."""
+    out = []
+    for t, nxt in zip(words, [*words[1:], ""]):
+        if t == "--body":
+            out.append(nxt)
+        elif t.startswith("--body="):
+            out.append(t[len("--body="):])
+        else:
+            out += [v for letter, v in _short_opts(t, nxt, "bFR") if letter == "b"]
+    return out
+
+
+def _gh_api_approves(seg: list[str], path: str, line: str = "") -> Optional[Decision]:
+    """`gh api` on a pull request's review comments with a body line `/approve`, or on its reviews with
+    event=APPROVE; round 4: on either with a body from standard input on a line that names `/approve`. Round 9:
+    a word the guard cannot read (`_plain_words`) denies on a line that names approve (a comment: `/approve`),
+    and on reviews asks on any other line."""
+    comment, review = _PR_COMMENT_API_RE.search(path), _PR_REVIEW_API_RE.search(path)
+    if not (comment or review):
+        return None
+    plain = [(n, v) for n, v in _gh_fields(seg) if not (_built(n) or _built(v))]  # round 10: read first, as round 8
+    if comment and any(n == "body" and _approves(v) for n, v in plain):
+        return "deny", APPROVE_MSG.format(what=f"`gh api {path}` {_COMMENT_SAYS}")
+    if review and any(n == "event" and v.upper() == "APPROVE" for n, v in plain):
+        return "deny", APPROVE_MSG.format(what=f"`gh api {path}` with event=APPROVE approves a pull request")
+    words = _plain_words(seg, line, path)
+    if words is None:
+        if comment and ("/approve" in line.lower() or any("approve" in t.lower() for t in seg if _built(t))):
+            return "deny", APPROVE_MSG.format(what=f"`gh api {path}` {_UNREAD_SAYS}")
+        if review and "approve" in line.lower():
+            return "deny", APPROVE_MSG.format(what=f"`gh api {path}` {_UNREAD_REVIEW_SAYS}")
+        return ("ask", READER_MSG.format(rule="tracker-guard", what=f"`gh api {path}` {_REVIEW_ASK_SAYS}")) if review \
+            else None
+    fields = _gh_fields(words)
+    if comment and any(_approves(v) for n, v in fields if n == "body"):
+        return "deny", APPROVE_MSG.format(what=f"`gh api {path}` {_COMMENT_SAYS}")
+    stdin = _stdin_flag(words, ("--input",)) or any(v == "@-" for _n, v in fields)  # round 6: any field
+    if comment and stdin and "/approve" in line.lower():
+        return "deny", APPROVE_MSG.format(what=f"`gh api {path}` {_STDIN_SAYS}")
+    if review and stdin and "approve" in line.lower():
+        return "deny", APPROVE_MSG.format(what=f"`gh api {path}` {_STDIN_REVIEW_SAYS}")
+    if _PR_REVIEW_API_RE.search(path) and any(n == "event" and v.upper() == "APPROVE" for n, v in fields):
+        return "deny", APPROVE_MSG.format(what=f"`gh api {path}` with event=APPROVE approves a pull request")
+    return None
 
 
 def _http_method(seg: list[str]) -> str:
@@ -3566,15 +4124,16 @@ def rule_tracker_guard(ev: Event, cfg: dict) -> Optional[Decision]:
     if _BYPASS_RULES_RE.search(command):
         return "deny", TRACKER_MSG.format(what="`bypassRules` skips the work item rules",
                                           use="the tracker verbs; process rules are never bypassed")
+    seg_verdict = functools.partial(_tracker_seg, line=ev.command)  # round 4: a body word is read in its line
     asks = []  # 0.9.0: the first pass can ask (a GraphQL mutation); a later deny of the line still wins
     for seg in segments(command):
-        d = _tracker_seg(seg)
+        d = seg_verdict(seg)
         if d and d[0] == "deny":
             return d
         if d:
             asks.append(d)
     # the reader takes the bodies out (0.8.0); the net reads a gh or az behind an unknown word (0.9.0)
-    return combine(asks + [d for d in (reader_pass(ev.command, _tracker_seg, "tracker-guard", net=_tracker_seg),)
+    return combine(asks + [d for d in (reader_pass(ev.command, seg_verdict, "tracker-guard", net=seg_verdict),)
                            if d])
 
 
@@ -3596,19 +4155,26 @@ _RECEIPT_MAX = 1024 * 1024
 def _box_merge_failed(ev: Event, judge: Optional[str] = None) -> Optional[str]:
     """None when the call is the merge a box runs (D7), else the first condition that failed, in words. `judge`:
     the judge's commit as the marker names it."""
+    failed, sha = _merge_form(ev)
+    return failed or _receipt_failed(ev.cwd, sha) or _merge_paths_failed(ev.cwd, sha, judge)
+
+
+def _merge_form(ev: Event) -> tuple[Optional[str], str]:
+    """(None, the head) when the call is the exact-head merge of D7 (one simple command, a full hash, at most one
+    of --merge, --squash, --rebase, no other word), else (the first condition that failed, in words, "")."""
     if ev.tool != "Bash" or not ev.command:
-        return "only a Bash command can merge"
+        return "only a Bash command can merge", ""
     text = ev.command.strip()
     if any(mark in text for mark in _MERGE_SHELL_MARKS):
-        return "the command is not one simple command"
+        return "the command is not one simple command", ""
     try:
         words = shlex.split(text, posix=True)
     except ValueError:  # an open quote
-        return "the command could not be split into words"
+        return "the command could not be split into words", ""
     if words[:3] != ["gh", "pr", "merge"]:
-        return "the command does not start with `gh pr merge`"
+        return "the command does not start with `gh pr merge`", ""
     if len(words) < 4 or not _PR_NUMBER_RE.fullmatch(words[3]):
-        return "`gh pr merge` is not followed by a pull request number"
+        return "`gh pr merge` is not followed by a pull request number", ""
     sha = style = None
     rest = words[4:]
     i = 0
@@ -3616,26 +4182,26 @@ def _box_merge_failed(ev: Event, judge: Optional[str] = None) -> Optional[str]:
         word = rest[i]
         if word == _MERGE_HEAD or word.startswith(_MERGE_HEAD + "="):
             if sha is not None:
-                return f"`{_MERGE_HEAD}` is given twice"
+                return f"`{_MERGE_HEAD}` is given twice", ""
             if word == _MERGE_HEAD:
                 if i + 1 == len(rest):
-                    return f"`{_MERGE_HEAD}` has no value"
+                    return f"`{_MERGE_HEAD}` has no value", ""
                 i += 1
                 sha = rest[i]
             else:
                 sha = word.split("=", 1)[1]
         elif word in _MERGE_STYLES:
             if style is not None:
-                return "more than one of --merge, --squash, --rebase is given"
+                return "more than one of --merge, --squash, --rebase is given", ""
             style = word
         else:
-            return f"`{word}` is not a word a merge in a box takes"
+            return f"`{word}` is not a word a merge in a box takes", ""
         i += 1
     if sha is None:
-        return f"`{_MERGE_HEAD} SHA` is missing"
+        return f"`{_MERGE_HEAD} SHA` is missing", ""
     if not _FULL_SHA_RE.fullmatch(sha):
-        return "the head is not a full 40-character lower-case hash"
-    return _receipt_failed(ev.cwd, sha) or _merge_paths_failed(ev.cwd, sha, judge)
+        return "the head is not a full 40-character lower-case hash", ""
+    return None, sha
 
 
 # review of 0.11.0 (MAJOR): in a box guard-config edits are logged and the receipt is a file the session could
@@ -3662,9 +4228,10 @@ def _box_git_env() -> dict:
     return env
 
 
-def _merge_paths_failed(cwd: str, sha: str, judge: Optional[str]) -> Optional[str]:
+def _merge_paths_failed(cwd: str, sha: str, judge: Optional[str], root: Optional[str] = None) -> Optional[str]:
     """None when the head changes no guarded path and deletes no test against the judge's commit, else what it
-    touches or why it cannot be seen, in words."""
+    touches or why it cannot be seen, in words. `root`: the folder whose agent link names an agent folder (the
+    judge's by default; round 12: the project folder for the host's merge, whose judge is origin's main)."""
     # round 3: replace objects and grafts would let the session show another commit's tree under a hash, and a
     # `diff.relative` setting would hide paths outside the cwd; both are files and settings of the clone, so git
     # runs here without them, without the commit-graph file and without any inherited GIT_* variable. Named limit
@@ -3692,7 +4259,7 @@ def _merge_paths_failed(cwd: str, sha: str, judge: Optional[str]) -> Optional[st
         return f"the guard cannot list what {sha} changes"
     fields = out.split("\0")
     for status, path in zip(fields[0::2], fields[1::2]):
-        what = guard_config_class(path, root=guard_root())  # 0.12.2: the agent link as the judge's folder holds it
+        what = guard_config_class(path, root=root or guard_root())  # 0.12.2: the agent link as that folder holds it
         if what:
             return f"the pull request changes {path}, which is {what}; that merge is the owner's"
         if status.startswith("D") and _is_test_file(path.split("/")):
@@ -3792,8 +4359,17 @@ def _graphql_fields(query: str) -> Optional[list]:
     return fields
 
 
-def _graphql_verdict(query: Optional[str], via: str) -> Optional[Decision]:
-    """The verdict on a GraphQL document sent by `via`; None as the document means the line does not hold it."""
+def _graphql_string(token: str) -> str:
+    """A GraphQL string token as the server reads it: its escapes are JSON's (round 3 of 0.13.0)."""
+    try:
+        return str(json.loads(token, strict=False))
+    except ValueError:  # an escape JSON does not know: the text between the quotes, its `\n` read as 0.13.0 did
+        return token[1:-1].replace("\\n", "\n")
+
+
+def _graphql_verdict(query: Optional[str], via: str, values: tuple = (), line: str = "") -> Optional[Decision]:
+    """The verdict on a GraphQL document sent by `via`; None as the document means the line does not hold it.
+    `values`: the call's other field values, which the document's variables may name (0.13.0)."""
     if query is None:
         return "ask", GRAPHQL_ASK_MSG.format(what=f"`{via}` sends a GraphQL document the guard cannot read")
     fields = _graphql_fields(query)
@@ -3803,6 +4379,17 @@ def _graphql_verdict(query: Optional[str], via: str) -> Optional[Decision]:
     if hit:
         return "deny", TRACKER_MSG.format(what=f"`{via}` mutation `{hit}` writes issues or labels",
                                           use="the tracker verbs")
+    # 0.13.0 (item #109): a review mutation with the event APPROVE, or a string a line of which starts `/approve`
+    review = next((f for f in fields if f in ("addPullRequestReview", "submitPullRequestReview")), None)
+    if review and (re.search(r"\bevent\s*:\s*APPROVE\b", query, re.IGNORECASE)
+                   or any(v.upper() == "APPROVE" for v in values)):
+        return "deny", APPROVE_MSG.format(what=f"`{via}` mutation `{review}` approves a pull request")
+    strings = [_graphql_string(t) for t in _GRAPHQL_TOKEN_RE.findall(query) if t.startswith('"')]
+    # round 4: a decoded string by the line rule alone; a field value is a shell word of `line`
+    says = _COMMENT_SAYS if any(_approves(s) for s in strings) else next(
+        filter(None, (_word_approves(v, line) for v in values)), None)
+    if fields and says:
+        return "deny", APPROVE_MSG.format(what=f"`{via}` mutation `{fields[0]}` {says}")
     named = f" `{fields[0]}`" if fields else ""
     return "ask", GRAPHQL_ASK_MSG.format(what=f"`{via}` sends the GraphQL mutation{named}")
 
@@ -3838,21 +4425,10 @@ def _gh_graphql_query(seg: list[str], start: int) -> tuple:
     flags (`-f query=…`, `-fquery=…`, `--raw-field=query=…`); `--input` sends a file and the fields go
     (measured, gh 2.92.0), read as no document."""
     values: list = []
-    k = start
-    while k < len(seg):
-        t = seg[k]
+    for t, nxt in zip(seg[start:], [*seg[start + 1 :], ""]):  # round 9: `_gh_field_args`, as pflag reads them
         if t == "--input" or t.startswith("--input="):
             return True, None
-        value = None
-        if t in ("-f", "-F", "--field", "--raw-field") and k + 1 < len(seg):
-            value, k = seg[k + 1], k + 1
-        elif t.startswith(("--field=", "--raw-field=")):
-            value = t.split("=", 1)[1]
-        elif t[:2] in ("-f", "-F") and len(t) > 2:
-            value = t[2:]
-        if value is not None and value.startswith("query="):
-            values.append(_graphql_value(value[len("query="):]))
-        k += 1
+        values += [_graphql_value(a[len("query="):]) for a in _gh_field_args(t, nxt) if a.startswith("query=")]
     return _graphql_join(values)
 
 
@@ -3897,7 +4473,7 @@ def _http_graphql_query(seg: list[str], head: str) -> tuple:
     return httpie, None  # httpie sends its standard input or a file (`@q.json`); curl and wget send nothing
 
 
-def _tracker_seg(seg: list[str]) -> Optional[Decision]:
+def _tracker_seg(seg: list[str], line: str = "") -> Optional[Decision]:
     """The tracker-guard verdict on one simple command: a write to issues, labels or work items past the tracker."""
     head = os.path.basename(seg[0])
     if head == "az":
@@ -3914,8 +4490,27 @@ def _tracker_seg(seg: list[str]) -> Optional[Decision]:
             return "deny", TRACKER_MSG.format(what="`gh pr merge --admin` bypasses the branch protection",
                                               use="a merge the protection allows, by the owner")
         return "ask", MERGE_ASK_MSG.format(what="`gh pr merge`")
-    if group == "pr" and verb == "review" and ("--approve" in seg or "-a" in seg) and not _help_probe(seg):
-        return "ask", APPROVE_ASK_MSG.format(what="`gh pr review --approve`")
+    if group == "pr" and verb == "review" and not _help_probe(seg):
+        words = _plain_words(seg, line)  # round 9: options as pflag reads them, every word read
+        if _review_approves(seg) or (words is not None and _review_approves(words)):
+            return "deny", APPROVE_MSG.format(what="`gh pr review --approve` approves a pull request")
+        if words is None and "approve" in line.lower():
+            return "deny", APPROVE_MSG.format(what=f"`gh pr review` {_UNREAD_REVIEW_SAYS}")
+        if words is None:
+            return "ask", READER_MSG.format(rule="tracker-guard", what=f"`gh pr review` {_REVIEW_ASK_SAYS}")
+    if group == "pr" and verb == "comment":
+        words = _plain_words(seg, line)  # round 9: every word, an option too (`{-b,"/approve …"}`)
+        if any(_approves(b) for b in _gh_bodies(seg) if not _built(b)):  # round 10: a plain body first, as round 8
+            says = _COMMENT_SAYS
+        elif words is None:
+            says = _UNREAD_SAYS if "/approve" in line.lower() or any(
+                "approve" in t.lower() for t in seg if _built(t)) else None
+        else:
+            says = _COMMENT_SAYS if any(_approves(b) for b in _gh_bodies(words)) else None
+        if not says and _stdin_flag(words or seg, ("-F", "--body-file"), "bFR") and "/approve" in line.lower():
+            says = _STDIN_SAYS  # round 4: the body from standard input, on a line that names `/approve`
+        if says:
+            return "deny", APPROVE_MSG.format(what=f"`gh pr comment` {says}")
     if group == "label" and verb in ("create", "edit", "delete", "clone"):
         return "deny", TRACKER_MSG.format(what=f"`gh label {verb}` bypasses the tracker",
                                           use="`tracker owner labels-sync` (a human runs it)")
@@ -3924,8 +4519,8 @@ def _tracker_seg(seg: list[str]) -> Optional[Decision]:
         for t in seg[at[0] + 1 :]:
             if skip:
                 skip = False
-            elif t in _GH_API_VALUE_FLAGS:
-                skip = True
+            elif t in _GH_API_VALUE_FLAGS or any(v is None for _l, v in _short_opts(t, None, _GH_API_SHORT_VALUED)):
+                skip = True  # round 9: a group whose last letter takes the next word (`-if k=v`)
             elif not t.startswith("-"):
                 path = t
                 break
@@ -3935,7 +4530,8 @@ def _tracker_seg(seg: list[str]) -> Optional[Decision]:
         method = method.upper()
         if _gh_graphql_path(path):
             found, doc = _gh_graphql_query(seg, at[0] + 1)
-            d = _graphql_verdict(doc, "gh api graphql") if found else None
+            values = tuple(v for n, v in _gh_fields(seg[at[0] + 1 :]) if n != "query")
+            d = _graphql_verdict(doc, "gh api graphql", values, line) if found else None
             if d:
                 return d
         # second fix round: `repos/o/r/pulls//3/merge` is the same path, as curl's merge path reads it (the issue
@@ -3946,6 +4542,9 @@ def _tracker_seg(seg: list[str]) -> Optional[Decision]:
         if _ISSUE_API_RE.search(path) and mutating:
             return "deny", TRACKER_MSG.format(what=f"`gh api {method} {path}` writes issues or labels",
                                               use="the tracker verbs")
+        approves = _gh_api_approves(seg, path, line)
+        if approves:
+            return approves
     if head in ("curl", "wget", "http", "https", "xh"):
         # the host in any case, scheme included (0.9.0): `https://API.GITHUB.COM/repos/…` is the same host
         url = next((t for t in seg[1:] if ("api.github.com/repos/" in t.lower() and _ISSUE_API_RE.search(t))
@@ -4848,6 +5447,9 @@ def _github_twins(op: str, args: dict, cfg: dict) -> Optional[list]:
     if op == "get_file_contents":
         path = _gh_text(args, "path", True)
         return [(f"a `Read` of {path}", "Read", {"file_path": path}, ("secret-read",))]
+    # 0.13.0 (item #109): a review comment a line of whose body starts `/approve` is an `/approve` comment
+    if op.endswith("_to_pending_review") and _approves(str(args.get("body") or "")):
+        return [_shell_twin(f"gh pr comment{_gh_number(args)} --body /approve", "tracker-guard")]
     if op.startswith(("get_", "list_", "search_")) or op.endswith("_read") or op in _GITHUB_HARMLESS:
         return []
     if op in _GITHUB_REVIEWS:
@@ -6086,6 +6688,8 @@ def _rule_verdict(name: str, ev: Event, cfg: dict) -> Optional[Decision]:
     """One rule's decision; in the box profile (run_hook names it in cfg) after the box table, so the checks of
     D6 and D7 run in the child, inside the budget."""
     d = RULES[name](ev, cfg)
+    if d and cfg.get("profile") == "host" and name == "tracker-guard":
+        return host_merge_turn(d, ev)
     return box_turn(name, d, ev, cfg) if d and cfg.get("profile") == "box" else d
 
 
@@ -6362,6 +6966,61 @@ def _is_reader_reason(reason: str) -> bool:
     return any(mark in reason for mark in _READER_MARKS)
 
 
+# 0.13.0 (item #109, Phase 2 plan section 6, decision 8): once `.claude/guard.json` on main holds `"approval":
+# "required"`, the forge's ruleset gates the merge on the owner's /approve, so the host's exact-head merge (D7's form)
+# runs without a prompt and is logged. The key is read from refs/remotes/origin/main as last fetched (a hook never
+# calls the network; a write of that ref is denied), never from the working tree or guard.local.json. Any failure of
+# the read keeps the ask. Named residual: on the host a session runs as the owner's user and can forge local state.
+# Round 5: the ref is the project folder's (CLAUDE_PROJECT_DIR, which the harness sets and a session's shell cannot
+# change for the hook), read only for a call inside that folder; a clone a session makes elsewhere or inside it
+# (`git clone` of a forged repository) is no anchor, and without the variable the ask stays.
+# Round 6: the call's clone must be the project's (the same git common dir: a linked worktree is, a nested clone is
+# not), with one remote, `origin`, that gh does not point at another repository (`gh-resolved`), and no GH_REPO in the
+# hook's environment: gh merges on the repository its remotes name, and only origin's main holds the key.
+# Round 12, the owner's choice of 2026-12-01 on L's probe (d): a pull request whose commits are all his is no agent
+# work, so the forge's check passes it without his /approve; the merge keeps its ask when the head changes a path
+# guard-config guards or deletes a test, measured from its merge base with origin's main by the box's own check,
+# and when the clone does not hold the head.
+_HOST_MERGE_ASK =("ask", MERGE_ASK_MSG.format(what="`gh pr merge`"))
+_POLICY_REF = "refs/remotes/origin/main:.claude/guard.json"
+
+
+def _git_out(args: list, cwd: str) -> Optional[str]:
+    """git's standard output in cwd (no inherited GIT_* variable, no replace objects), None when git fails."""
+    r = subprocess.run(["git", "--no-replace-objects", *args], cwd=cwd, capture_output=True, text=True, timeout=2,
+                       stdin=subprocess.DEVNULL, env=_box_git_env())
+    return r.stdout if r.returncode == 0 else None
+
+
+def host_merge_turn(decision: Decision, ev: Event) -> Decision:
+    """tracker-guard's decision on the host: ("logged", "") for the exact-head merge under approval: required."""
+    if tuple(decision) != _HOST_MERGE_ASK or _merge_form(ev)[0] is not None:  # no git call for any other command
+        return decision
+    root = os.environ.get("CLAUDE_PROJECT_DIR", "")
+    if not (root and ev.cwd) or os.environ.get("GH_REPO"):
+        return decision
+    try:
+        project, cwd = os.path.realpath(root), os.path.realpath(ev.cwd)
+        if os.path.commonpath([project, cwd]) != project:
+            return decision
+        common = [_git_out(["rev-parse", "--path-format=absolute", "--git-common-dir"], d) for d in (project, cwd)]
+        if None in common or len({os.path.realpath(c.strip()) for c in common if c}) != 1:
+            return decision
+        if _git_out(["remote"], cwd) != "origin\n" or \
+                _git_out(["config", "--get-all", "remote.origin.gh-resolved"], cwd) not in (None, "base\n"):
+            return decision
+        text = _git_out(["cat-file", "blob", _POLICY_REF], project)
+        policy = json.loads(text) if text is not None and len(text) <= _RECEIPT_MAX else None
+        if not (isinstance(policy, dict) and policy.get("approval") == "required"):
+            return decision
+        main = _git_out(["rev-parse", "--verify", "--quiet", "refs/remotes/origin/main^{commit}"], project)
+        if main is None or _merge_paths_failed(cwd, _merge_form(ev)[1], main.strip(), root=project):
+            return decision
+    except (OSError, subprocess.SubprocessError, ValueError):  # no folder, no git, a timeout, no JSON
+        return decision
+    return ("logged", "")
+
+
 def box_turn(name: str, decision: Decision, ev: Event, cfg: Optional[dict] = None) -> Decision:
     """A decision after the box table (D5): a deny stays as it is; an ask becomes ("logged", "") when its class
     logs (and, for delete-guard, the delete is local) or it is the merge of D7, and a deny otherwise. An ask a
@@ -6453,7 +7112,7 @@ def run_hook(target: str, wrapper: Optional[str]) -> int:
         fired = {name: "deny" if v == "ask" else v for name, v in fired.items()}
     if final:
         log_decision(final, fired, ev, cfg, facts)
-    elif fired:  # only a box gets here: every rule that spoke was logged, and the guard stays silent
+    elif fired:  # a box, or the host's merge under approval: required (0.13.0): every rule that spoke was logged
         log_decision(("logged", ""), fired, ev, cfg, facts)
     if skipped:
         log_decision(("skipped", "rules_off"), skipped, ev, cfg, facts)

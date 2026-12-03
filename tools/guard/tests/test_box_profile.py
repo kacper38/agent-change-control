@@ -25,6 +25,7 @@ is not local (denied), M the merge, X a merge that is denied.
 import argparse
 import contextlib
 import copy
+import functools
 import importlib.util
 import json
 import os
@@ -118,6 +119,18 @@ RUST_HEADS = ("cargo rustup rustc rustdoc rustfmt clippy-driver rust-analyzer ru
               "rustup-init").split()
 
 
+@functools.lru_cache(maxsize=1)
+def _ids_0130() -> frozenset:
+    """0.13.0 (item #109): the inputs test_guard_0120.py lists with a `#109` decision answer stricter now; the
+    equality with 0.10.0 covers every other input. Read when first needed: that module loads this one."""
+    mod = _load("_box_guard_0120", HERE / "test_guard_0120.py")
+    return frozenset(rid for (rid, _which), (_o, _n, why) in mod._changed().items() if why.startswith("#109"))
+
+
+def _changed_in_0130(row: dict) -> bool:
+    return row["id"] in _ids_0130()
+
+
 def _event(inp: dict) -> tuple:
     """(raw event, branch, boundary, rule, extra config): test_never_weaker's reading, and a tool row of 0.10.0."""
     if "call" in inp:
@@ -185,7 +198,7 @@ def test_the_baseline_covers_the_corpus_of_090_and_the_tables_of_0100():
 def _differences(guard, facts) -> list:
     out = []
     for row in _baseline():
-        if _workflow_call(row["in"]) or _agent_definition(row["in"]) or _rust_call(row):
+        if _workflow_call(row["in"]) or _agent_definition(row["in"]) or _rust_call(row) or _changed_in_0130(row):
             continue
         pre, rule = answers(guard, row["in"], facts)
         if (pre, rule) != (row["pre"], row["rule"]):
@@ -217,7 +230,7 @@ def test_in_a_box_no_deny_changes_and_no_ask_remains(guard):
     profile (criterion 2): it answers as 0.10.0, its asks stay asks."""
     bad = []
     for row in _baseline():
-        if _workflow_call(row["in"]) or _agent_definition(row["in"]) or _rust_call(row):
+        if _workflow_call(row["in"]) or _agent_definition(row["in"]) or _rust_call(row) or _changed_in_0130(row):
             continue
         pre, _rule = answers(guard, row["in"], VALID)
         allowed = {"deny": ("deny",), "ask": ("deny", "logged"), "silent": ("silent",)}[row["pre"]]

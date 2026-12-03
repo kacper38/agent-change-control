@@ -1,0 +1,2 @@
+guard-r7.py: median 51 ms, max 150 ms over 40 calls
+guard-r8.py: median 51 ms, max 302 ms over 40 calls

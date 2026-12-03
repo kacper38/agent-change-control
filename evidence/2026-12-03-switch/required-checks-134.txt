@@ -1,0 +1,9 @@
+read (UTC): 2026-12-03T10:06:59Z, as the App, pull request 134 at head 0af0ef046cf9baa8b1e722703cb771c01d0b89ba
+command: gh pr checks 134 --required
+ci	pass	6s	https://github.com/kacper38/agent-change-control/actions/runs/47070214095/job/144134635242	
+agent-approval-check	pending	0	https://github.com/kacper38/agent-change-control/actions/runs/47082726900	waiting for /approve 0af0ef046cf9baa8b1e722703cb771c01d0b89ba by a writer; agent work: opened by agent-control-kacper[bot]
+decision-line	pass	0	https://github.com/kacper38/agent-change-control/actions/runs/47072368533	4 control path(s) changed; DECISIONS.md has an added line
+exit=8
+
+command: gh pr view 134 --json mergeStateStatus,reviewDecision
+{"mergeStateStatus":"BLOCKED","reviewDecision":""}

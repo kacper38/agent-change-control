@@ -1,0 +1,11 @@
+--- guard.py@86be162
++++ guard.py (tie-strip)
+@@ -3804,7 +3804,7 @@
+     """True when the tracker would count the body as an `/approve` (round 3 of 0.13.0): a line of it
+     (str.splitlines) starts with `/approve` after str.strip(), which drops every Unicode white space as the
+     tracker's `body.strip()` does. Any case; round 4: the body is plain text (_word_approves reads a shell word)."""
+-    return any(_APPROVE_START_RE.match(line.strip()) for line in body.splitlines())
++    return any(_APPROVE_START_RE.match(line.strip(" \t")) for line in body.splitlines())
+ 
+ 
+ def _ansi_c(word: str) -> Optional[str]:

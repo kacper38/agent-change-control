@@ -1,0 +1,10 @@
+transcripts: 501 changed in the last 45 days
+tool calls: 19372 | distinct: 19057 | Bash 12805, Write 1696, Edit 3177, Read 1583, Agent 111
+guards: 0.13.0 | 0.13.0 | boundary client | branch as recorded per call (116 calls without one judged as feat/x)
+rules compared: delete-guard, secret-write, secret-read, secret-shell, git-guard, deploy-ask, egress-guard, scratch-md, protected-branch, guard-config, tracker-guard, host-install, cloud-launch, workflow-launch, github-tools
+weaker: 0 occurrences in 0 distinct cells
+stronger: 0 occurrences in 0 distinct cells (0.0 a day over 45 days, of 19372 calls)
+=== stronger per rule: rule | change | occurrences | distinct
+=== stronger, by occurrences: occurrences | rule | change | tool
+=== weaker, every cell: occurrences | rule | change | tool
+log: 0 changed cells written

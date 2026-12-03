@@ -4,7 +4,9 @@ import http.client
 import http.server
 import io
 import json
+import os
 import re
+import subprocess
 import threading
 import urllib.error
 import urllib.request
@@ -64,9 +66,9 @@ def test_the_image_starts_as_root_only_for_its_entrypoint(box_dir):
     assert drop.startswith("exec setpriv --reuid=node --regid=node")
     for flag in ("--inh-caps=-all", "--bounding-set=-all", "--no-new-privs"):
         assert flag in drop
-    # the firewall and the marker come first, and each failure stops the start
+    # the firewall and the marker come first, and each failure stops the start (the git identity too, since #110)
     assert entry.index("firewall.py") < entry.index("marker.py") < entry.index("exec setpriv")
-    assert entry.count("exit 70") == 3
+    assert entry.count("exit 70") == 4
 
 
 def test_the_placeholder_managed_settings_deny_every_call(box_dir):
@@ -141,7 +143,7 @@ def test_firewall_main_fails_closed_on_an_unresolvable_name(firewall, tmp_path, 
     assert ran == []  # no rule is set from a partial list
 
 
-# --- firewall: the box's GitHub token on the fetch of GitHub's ranges (#83) ---
+# --- firewall: the box's GitHub token on the fetch of GitHub's ranges (#83; from the token file since #110) ---
 
 TOKEN = "tok_" + "a1b2" * 10  # the form of a plain token, not a real token's prefix
 RESET = 1795289760  # 2026-11-21T19:36:00Z
@@ -160,10 +162,11 @@ def start(firewall, tmp_path, monkeypatch, opener, token=None):
     allow.write_text("api.anthropic.com\n", encoding="utf-8")
     resolv = tmp_path / "resolv.conf"
     resolv.write_text("nameserver 10.0.0.2\n", encoding="utf-8")
-    if token is None:
-        monkeypatch.delenv("GH_TOKEN", raising=False)
-    else:
-        monkeypatch.setenv("GH_TOKEN", token)
+    token_file = tmp_path / "token"
+    if token is not None:
+        token_file.write_bytes(token.encode())
+    monkeypatch.setattr(firewall, "TOKEN_FILE", str(token_file))
+    monkeypatch.setenv("GH_TOKEN", "ghs_from_the_environment")  # never read: the file is the one source
     monkeypatch.setattr(firewall, "resolve", lambda host: {"1.2.3.4"})
     monkeypatch.setattr(firewall, "has_ipv6", lambda: False)
     monkeypatch.setattr(firewall, "reachable", lambda host, port, timeout=5.0: host != firewall.OFF_LIST_PROBE[0])
@@ -185,6 +188,11 @@ def test_the_token_goes_in_a_header_that_no_redirect_carries(firewall):
     assert req.full_url == "https://api.github.com/meta"
     assert req.unredirected_hdrs == {"Authorization": f"Bearer {TOKEN}"}
     assert req.headers == {}
+
+
+def test_the_token_shape_github_mints_today_is_plain(firewall):
+    token = "ghs_" + "eyJhbGciOiJSUzI1NiJ9.eyJpc3MiOjF9-" * 11 + "x" * 12  # 390 characters with dots and dashes
+    assert firewall.meta_request(token).unredirected_hdrs == {"Authorization": f"Bearer {token}"}
 
 
 def test_without_a_token_the_request_has_no_header(firewall):
@@ -254,7 +262,16 @@ def test_a_token_that_is_not_plain_stops_the_start_without_its_text(firewall, tm
     code, ran = start(firewall, tmp_path, monkeypatch, meta_opener(sent), token)
     err = capsys.readouterr().err
     assert code == 1 and sent == [] and ran == []
-    assert "GH_TOKEN" in err and "secret_part" not in err
+    assert "holds no plain token" in err and "secret_part" not in err
+
+
+def test_read_token_reads_the_file_exactly_and_nothing_without_it(firewall, tmp_path):
+    path = tmp_path / "token"
+    assert firewall.read_token(str(path)) == ""
+    path.write_bytes(b"ghs_abc")
+    assert firewall.read_token(str(path)) == "ghs_abc"
+    path.write_bytes(b"ghs_abc\n")
+    assert firewall.read_token(str(path)) == "ghs_abc\n"  # kept as it is, so meta_request refuses it
 
 
 @pytest.mark.parametrize("code", [403, 429])
@@ -354,3 +371,93 @@ def test_doctor_wants_the_pinned_versions(box, box_dir):
     assert doctor.first_version("gh version 2.92.0 (2026-04-28)") == "2.92.0"
     assert doctor.first_version("v24.22.3") == "24.22.3"
     assert doctor.first_version("No module named pytest").startswith("<none")
+
+
+# --- the App's token and the bot's identity in the image (Phase 2 step 2.1c, item #110) ---
+
+SHIM_TOKEN_LINE = "TOKEN_FILE=/run/agent-box/github/token"
+SHIM_GH_LINE = "GH=/usr/local/libexec/agent-box/gh"
+
+
+def shim_in(box_dir, tmp_path):
+    """The shim with its two paths moved into tmp_path, and a fake gh that prints what it was given."""
+    text = (box_dir / "gh-shim.sh").read_text(encoding="utf-8")
+    assert text.count(SHIM_TOKEN_LINE) == 1 and text.count(SHIM_GH_LINE) == 1
+    token = tmp_path / "token"
+    fake = tmp_path / "gh"
+    fake.write_text('#!/bin/sh\nprintf "%s|%s|%s|%s" "$GH_TOKEN" "${GITHUB_TOKEN-unset}" '
+                    '"${GH_ENTERPRISE_TOKEN-unset}" "$*"\n', encoding="utf-8")
+    fake.chmod(0o755)
+    shim = tmp_path / "shim"
+    shim.write_text(text.replace(SHIM_TOKEN_LINE, f"TOKEN_FILE={token}").replace(SHIM_GH_LINE, f"GH={fake}"),
+                    encoding="utf-8")
+    return shim, token
+
+
+def call(shim, env=None):
+    base = {"PATH": os.environ["PATH"], "GH_TOKEN": "gho_owner", "GITHUB_TOKEN": "ghp_owner",
+            "GH_ENTERPRISE_TOKEN": "x"}
+    r = subprocess.run(["sh", str(shim), "api", "user"], capture_output=True, text=True, env={**base, **(env or {})})
+    assert r.returncode == 0, r.stderr
+    return r.stdout
+
+
+def test_the_shim_reads_the_token_file_at_each_call_and_drops_other_tokens(box_dir, tmp_path):
+    shim, token = shim_in(box_dir, tmp_path)
+    token.write_text("ghs_first", encoding="ascii")
+    assert call(shim) == "ghs_first|unset|unset|api user"
+    token.write_text("ghs_second", encoding="ascii")  # the wrapper renamed a new token in
+    assert call(shim) == "ghs_second|unset|unset|api user"
+
+
+@pytest.mark.parametrize("content", [None, ""])
+def test_the_shim_without_a_token_gives_one_that_fails_never_the_owners(box_dir, tmp_path, content):
+    shim, token = shim_in(box_dir, tmp_path)
+    if content is not None:
+        token.write_text(content, encoding="ascii")
+    assert call(shim) == "app-token-unavailable|unset|unset|api user"
+
+
+def test_the_image_puts_the_shim_first_and_the_real_gh_off_the_path(box_dir):
+    text = (box_dir / "Dockerfile").read_text(encoding="utf-8")
+    assert "COPY --from=tools /usr/local/bin/gh /usr/local/libexec/agent-box/gh" in text
+    assert "COPY --chown=root:root --chmod=0755 gh-shim.sh /usr/local/bin/gh" in text
+    final = text[text.rindex("\nFROM "):]  # the box's own stage; the tools stage's gh never ships
+    lines = [ln for ln in final.splitlines() if not ln.lstrip().startswith("#")]
+    assert [ln for ln in lines if "/usr/local/bin/gh" in ln] == [
+        "COPY --from=tools /usr/local/bin/gh /usr/local/libexec/agent-box/gh",
+        "COPY --chown=root:root --chmod=0755 gh-shim.sh /usr/local/bin/gh"], "nothing else puts a gh on the PATH"
+    git = (box_dir / "gitconfig").read_text(encoding="utf-8")
+    assert "helper = !/usr/local/bin/gh auth git-credential" in git, "git's credential goes through the shim"
+
+
+def test_the_entrypoint_sets_the_bots_identity_only_after_the_marker(box_dir):
+    text = (box_dir / "entrypoint.sh").read_text(encoding="utf-8")
+    marker_at = text.index('python3 "$share/marker.py"')
+    ident_at = text.index('git config --system user.name "$BOX_GIT_NAME"')
+    drop_at = text.index("exec setpriv")
+    assert marker_at < ident_at < drop_at
+    assert 'git config --system user.email "$BOX_GIT_EMAIL"' in text
+
+
+BOT_ENV = {"BOX_GIT_NAME": "agent-x[bot]", "BOX_GIT_EMAIL": "362810067+agent-x[bot]@users.noreply.github.com"}
+
+
+def test_marker_records_the_bots_identity(marker):
+    data = marker.marker({**ENV, **BOT_ENV}, _dt.datetime(2026, 12, 2, tzinfo=_dt.timezone.utc))
+    assert data["git"] == {"name": "agent-x[bot]", "email": "362810067+agent-x[bot]@users.noreply.github.com"}
+    assert "git" not in marker.marker(ENV, _dt.datetime(2026, 12, 2, tzinfo=_dt.timezone.utc))
+
+
+@pytest.mark.parametrize("change", [
+    {"BOX_GIT_EMAIL": ""}, {"BOX_GIT_NAME": ""},
+    {"BOX_GIT_NAME": "agent-x"},  # not a bot
+    {"BOX_GIT_EMAIL": "362810067+other[bot]@users.noreply.github.com"},  # another bot's address
+    {"BOX_GIT_EMAIL": "agent-x[bot]@users.noreply.github.com"},  # no user id
+    {"BOX_GIT_EMAIL": "1+agent-x[bot]@example.com"},
+    {"BOX_GIT_NAME": "agent-x[bot]\n[core]"},
+    {"BOX_GIT_EMAIL": "1+agent-x[bot]@users.noreply.github.com\n[core]"},
+])
+def test_marker_refuses_an_identity_that_is_not_one_bot(marker, change):
+    with pytest.raises(ValueError, match="not a GitHub App's bot"):
+        marker.marker({**ENV, **BOT_ENV, **change}, _dt.datetime.now(_dt.timezone.utc))

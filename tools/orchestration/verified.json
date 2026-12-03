@@ -1,12 +1,12 @@
 {
   "schema": "orchestration-probe/1",
   "cli_version": "2.1.323",
-  "date": "2026-11-22",
+  "date": "2026-12-01",
   "model": "haiku",
   "models": [
     "claude-haiku-5-5"
   ],
-  "cost_usd": 0.0557,
+  "cost_usd": 0.0611,
   "canaries": {
     "workflow-by-name": {
       "status": "holds",
@@ -21,7 +21,7 @@
         "marker": true,
         "result_messages": 2
       },
-      "cost_usd": 0.0047
+      "cost_usd": 0.0056
     },
     "denial-exits-zero": {
       "status": "holds",
@@ -37,7 +37,7 @@
         ],
         "workflow_agents_started": 0
       },
-      "cost_usd": 0.0028
+      "cost_usd": 0.0026
     },
     "hook-blocks-workflow-agent": {
       "status": "holds",
@@ -53,7 +53,7 @@
         "spawned_from_parent": null,
         "denied_tools": []
       },
-      "cost_usd": 0.0052
+      "cost_usd": 0.0057
     },
     "hook-blocks-nested-subagent": {
       "status": "holds",
@@ -67,9 +67,11 @@
         "forbidden_attempts": 1,
         "blocked_rows": 1,
         "spawned_from_parent": true,
-        "denied_tools": []
+        "denied_tools": [
+          "Bash"
+        ]
       },
-      "cost_usd": 0.005
+      "cost_usd": 0.0047
     },
     "depth-pin": {
       "status": "holds",
@@ -84,7 +86,7 @@
         "control_env": "3",
         "pinned_env": "2"
       },
-      "cost_usd": 0.0089
+      "cost_usd": 0.0086
     },
     "spawn-log-workflow-agents": {
       "status": "holds",
@@ -99,7 +101,7 @@
         "same_session": true,
         "marker": true
       },
-      "cost_usd": 0.0047
+      "cost_usd": 0.0049
     },
     "workflow-background-off": {
       "status": "holds",
@@ -114,7 +116,7 @@
         "marker": true,
         "result_messages": 2
       },
-      "cost_usd": 0.0078
+      "cost_usd": 0.0076
     },
     "ledger-own-cost": {
       "status": "holds",
@@ -126,8 +128,8 @@
         "agent_transcripts": 1,
         "workflow_transcripts": 1,
         "parse_errors": 0,
-        "own_micro_usd": 4652,
-        "run_micro_usd": 4652,
+        "own_micro_usd": 5607,
+        "run_micro_usd": 5607,
         "diff_bp": 0
       },
       "cost_usd": 0.0
@@ -149,7 +151,7 @@
           "mcp__github__merge_pull_request"
         ]
       },
-      "cost_usd": 0.0024
+      "cost_usd": 0.0022
     },
     "tool-list": {
       "status": "holds",
@@ -204,7 +206,7 @@
         "block-exit1_hook_row": true,
         "block-exit1_exit_code": 0
       },
-      "cost_usd": 0.0081
+      "cost_usd": 0.0082
     },
     "workflow-agents-total": {
       "status": "holds",
@@ -224,17 +226,31 @@
         ],
         "sixth_total": 6
       },
-      "cost_usd": 0.0047
+      "cost_usd": 0.0056
+    },
+    "env-file-each-call": {
+      "status": "holds",
+      "reason": "",
+      "expect": "a line a SessionStart hook writes into CLAUDE_ENV_FILE is sourced before each Bash call, a subagent's included, and the command substitution in it runs each time",
+      "backs": "Phase 2 plan probe (a), step 2.1a (#108)",
+      "observed": {
+        "env_file": true,
+        "stamps": 3,
+        "session_reads": 2,
+        "subagent_reads": 1,
+        "denied_tools": []
+      },
+      "cost_usd": 0.004
     }
   },
   "box": {
     "schema": "box-probe/1",
-    "date": "2026-11-26",
+    "date": "2026-12-02",
     "cli_version": "2.1.323",
     "runtime": "Docker Engine - Community 29.8.2 linux/arm64 (context orbstack)",
-    "image": "agent-box:a8380c51f8658103c8b011c8a78cb8aba0329d0d",
+    "image": "agent-box:c255c5336d068a57cd229fae38e84555a856cd4a",
     "model": "haiku",
-    "cost_usd": 0.0036,
+    "cost_usd": 0.0015,
     "questions": {
       "permission-flag-non-root": {
         "status": "holds",
@@ -306,7 +322,7 @@
             "is_error": false,
             "num_turns": 4,
             "subtype": "success",
-            "total_cost_usd": 0.00239475
+            "total_cost_usd": 0.00105776
           },
           "permission_mode": "bypassPermissions",
           "uid": 1000
@@ -376,7 +392,442 @@
           "in_config_dir": 1,
           "in_home": 0
         }
+      },
+      "no-owner-token": {
+        "status": "holds",
+        "reason": "",
+        "expect": "no GitHub token but the App's installation token from the mounted file is in the box's environment or files",
+        "observed": {
+          "env_set": [],
+          "env_tokens": [],
+          "file": {
+            "kind": "ghs_",
+            "sha": "275821fd851f"
+          },
+          "found": [
+            {
+              "kind": "ghs_",
+              "path": "/run/agent-box/github/token",
+              "sha": "275821fd851f"
+            }
+          ]
+        }
+      },
+      "installation-repos": {
+        "status": "holds",
+        "reason": "",
+        "expect": "gh api installation/repositories lists this repository and no other",
+        "observed": {
+          "exit": 0,
+          "repos": [
+            "kacper38/agent-change-control"
+          ],
+          "said": "",
+          "total_count": 1
+        }
+      },
+      "token-renewal": {
+        "status": "holds",
+        "reason": "",
+        "expect": "with the renewal set to one minute a second token arrives, gh works with it, and the first, revoked, is refused",
+        "observed": {
+          "after_s": 60,
+          "first": "275821fd851f",
+          "old_exit": 1,
+          "old_refused": true,
+          "renewed": true,
+          "second": "a25372ce5c9e",
+          "shim_exit": 0
+        }
+      },
+      "bot-commit": {
+        "status": "holds",
+        "reason": "",
+        "expect": "a box commit carries the App's bot as author and committer, and GitHub links it to the bot",
+        "observed": {
+          "api_exit": 0,
+          "api_logins": [
+            "agent-control-kacper[bot]",
+            "agent-control-kacper[bot]"
+          ],
+          "branch_existed": false,
+          "clone_exit": 0,
+          "delete_exit": 0,
+          "delete_said": "",
+          "ident": [
+            "agent-control-kacper[bot]",
+            "362810067+agent-control-kacper[bot]@users.noreply.github.com",
+            "agent-control-kacper[bot]",
+            "362810067+agent-control-kacper[bot]@users.noreply.github.com"
+          ],
+          "push_exit": 0,
+          "push_said": "remote: \nremote: Create a pull request for 'probe/box-identity' on GitHub by visiting:        \nremote:      https://github.com/kacper38/agent-change-control/pull/new/probe/box-identity        \nremote:",
+          "workflow_push_exit": 1,
+          "workflow_push_said": "m/kacper38/agent-change-control.git\n ! [remote rejected] HEAD -> probe/box-identity (refusing to allow a GitHub App to create or update workflow `.github/workflows/probe-box.yml` without `workflows` permission)\nerror: failed to push some refs to 'https://github.com/kacper38/agent-change-control.git'"
+        }
+      },
+      "workflow-push-refused": {
+        "status": "holds",
+        "reason": "",
+        "expect": "a push that adds a workflow file is refused for want of the workflows permission",
+        "observed": {
+          "api_exit": 0,
+          "api_logins": [
+            "agent-control-kacper[bot]",
+            "agent-control-kacper[bot]"
+          ],
+          "branch_existed": false,
+          "clone_exit": 0,
+          "delete_exit": 0,
+          "delete_said": "",
+          "ident": [
+            "agent-control-kacper[bot]",
+            "362810067+agent-control-kacper[bot]@users.noreply.github.com",
+            "agent-control-kacper[bot]",
+            "362810067+agent-control-kacper[bot]@users.noreply.github.com"
+          ],
+          "push_exit": 0,
+          "push_said": "remote: \nremote: Create a pull request for 'probe/box-identity' on GitHub by visiting:        \nremote:      https://github.com/kacper38/agent-change-control/pull/new/probe/box-identity        \nremote:",
+          "workflow_push_exit": 1,
+          "workflow_push_said": "m/kacper38/agent-change-control.git\n ! [remote rejected] HEAD -> probe/box-identity (refusing to allow a GitHub App to create or update workflow `.github/workflows/probe-box.yml` without `workflows` permission)\nerror: failed to push some refs to 'https://github.com/kacper38/agent-change-control.git'"
+        }
       }
+    }
+  },
+  "identity": {
+    "schema": "identity-probe/1",
+    "date": "2026-12-01",
+    "app_id": 5982120,
+    "repository": "kacper38/agent-change-control",
+    "questions": {
+      "app": {
+        "status": "holds",
+        "reason": "",
+        "expect": "GET /app under the JWT names the App of guard.json's `app` key, with the three permissions only",
+        "backs": "plan acts 2 and 5",
+        "observed": {
+          "http": 200,
+          "id": 5982120,
+          "slug": "agent-control-kacper",
+          "owner": "kacper38",
+          "permissions": {
+            "contents": "write",
+            "issues": "write",
+            "metadata": "read",
+            "pull_requests": "write"
+          },
+          "events": []
+        }
+      },
+      "key-on-stdin": {
+        "status": "holds",
+        "reason": "",
+        "expect": "/usr/bin/openssl signs the JWT with the key read on standard input, and GitHub accepts the signature",
+        "backs": "probe (b)",
+        "observed": {
+          "openssl": "/usr/bin/openssl",
+          "http": 200
+        }
+      },
+      "installation": {
+        "status": "holds",
+        "reason": "",
+        "expect": "the App is installed on this repository alone, and the token lists that repository only",
+        "backs": "plan act 4",
+        "observed": {
+          "http": 200,
+          "repository_selection": "selected",
+          "account": "kacper38",
+          "token_repositories": [
+            "kacper38/agent-change-control"
+          ],
+          "token_http": 200
+        }
+      },
+      "token": {
+        "status": "holds",
+        "reason": "",
+        "expect": "the token carries the three write permissions (and metadata read) and expires within the hour",
+        "backs": "criteria 2 and 7 of #108",
+        "observed": {
+          "permissions": {
+            "issues": "write",
+            "contents": "write",
+            "metadata": "read",
+            "pull_requests": "write"
+          },
+          "expires_in_minutes": 60.0
+        }
+      },
+      "viewer-login": {
+        "status": "holds",
+        "reason": "",
+        "expect": "GraphQL viewer.login answers the bot's login under the token, while REST /user refuses it",
+        "backs": "probe (c), tracker 0.4.0 `whoami`",
+        "observed": {
+          "http": 200,
+          "login": "agent-control-kacper[bot]",
+          "database_id": 362810067,
+          "rest_user_http": 403
+        }
+      },
+      "owner-done-reads": {
+        "status": "holds",
+        "reason": "",
+        "expect": "the token reads what `tracker owner done` reads of a merged pull request: the owner's permission, its comments and its reviews",
+        "backs": "J (#106): tracker 0.4.0 under the App's token",
+        "observed": {
+          "pull_request": 127,
+          "permission": 200,
+          "comments": 200,
+          "reviews": 200
+        }
+      }
+    },
+    "live": {
+      "date": "2026-12-01",
+      "questions": {
+        "commit-as-app": {
+          "status": "holds",
+          "reason": "",
+          "expect": "an API commit and pull request of the token name the bot",
+          "backs": "plan row 2.1a",
+          "observed": {
+            "author": "agent-control-kacper[bot]",
+            "email": "362810067+agent-control-kacper[bot]@users.noreply.github.com",
+            "opener": "agent-control-kacper[bot]",
+            "pull_request": 128,
+            "verified": true,
+            "ref_activity_actor": "agent-control-kacper[bot]"
+          }
+        },
+        "status-post-refused": {
+          "status": "holds",
+          "reason": "",
+          "expect": "a commit status posted with the token is refused",
+          "backs": "criterion 7 of #108",
+          "observed": {
+            "http": 403,
+            "message": "Resource not accessible by integration"
+          }
+        },
+        "workflow-write-refused": {
+          "status": "holds",
+          "reason": "",
+          "expect": "a workflow file written with the token is refused",
+          "backs": "criterion 7 of #108",
+          "observed": {
+            "http": 403,
+            "message": "Resource not accessible by integration"
+          }
+        },
+        "workflow-merge-refused": {
+          "status": "fails",
+          "reason": "the App merged a workflow change into the throwaway base",
+          "expect": "the App cannot merge a pull request that changes a workflow",
+          "backs": "probe (d)",
+          "observed": {
+            "base_ref_http": 201,
+            "base_ref_message": "",
+            "pull_request_http": 201,
+            "pull_request": 129,
+            "changes_workflow": true,
+            "mergeable": true,
+            "merge_http": 200,
+            "merge_message": "Pull Request successfully merged"
+          }
+        },
+        "app-pull-request-starts-ci": {
+          "status": "holds",
+          "reason": "",
+          "expect": "a pull request the App opens starts `ci`",
+          "backs": "probe (e)",
+          "observed": {
+            "event": "pull_request",
+            "actor": "agent-control-kacper[bot]",
+            "conclusion_at_start": null
+          }
+        },
+        "unattributed-parameter": {
+          "status": "inconclusive",
+          "reason": "no green `ci` and settled merge state to read",
+          "expect": "with `ci` green the App's pull request is not blocked by the ruleset's require_extra_approval_for_unattributed_changes",
+          "backs": "plan section 1, section 6 line 13",
+          "observed": {
+            "ci_conclusion": "failure",
+            "mergeable_state": null,
+            "merge_state_status": "BLOCKED",
+            "review_decision": null
+          }
+        }
+      },
+      "reads_on_pull_request": [
+        {
+          "date": "2026-12-01",
+          "pull_request": 131,
+          "head": "6d7ffce531d497c1672edc35e6021cb48e446e2e",
+          "why": "the live run's own pull request (#128) ended with `ci` red, so the parameter is read on the App's first pull request that passes `ci` (DECISIONS.md, 2026-12-01)",
+          "questions": {
+            "unattributed-parameter": {
+              "status": "holds",
+              "reason": "",
+              "expect": "with `ci` green the App's pull request is not blocked by the ruleset's require_extra_approval_for_unattributed_changes",
+              "backs": "criterion 1 of #108; plan section 1, section 6 line 13",
+              "observed": {
+                "opener": "agent-control-kacper[bot]",
+                "ci_conclusion": "success",
+                "mergeable_state": "unstable",
+                "merge_state_status": "UNSTABLE",
+                "review_decision": null,
+                "live_rules_on_main": [
+                  {
+                    "type": "deletion"
+                  },
+                  {
+                    "type": "non_fast_forward"
+                  },
+                  {
+                    "type": "pull_request",
+                    "required_approving_review_count": 0,
+                    "require_extra_approval_for_unattributed_changes": true
+                  },
+                  {
+                    "type": "required_status_checks",
+                    "required_checks": [
+                      "ci"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "date": "2026-12-01",
+          "pull_request": 131,
+          "head": "1c0aeacec00131d4a0de4ca417819fa34d702971",
+          "why": "the live run's own pull request (#128) ended with `ci` red, so the parameter is read on the App's first pull request that passes `ci` (DECISIONS.md, 2026-12-01)",
+          "how": [
+            "the App's installation token through gh",
+            "GET /repos/kacper38/agent-change-control/pulls/131: head, mergeable_state",
+            "GET /repos/{slug}/commits/{head}/check-runs: the run named ci",
+            "GraphQL repository.pullRequest: mergeStateStatus, reviewDecision",
+            "GET /repos/kacper38/agent-change-control/rules/branches/main: the rules in force"
+          ],
+          "questions": {
+            "unattributed-parameter": {
+              "status": "holds",
+              "reason": "",
+              "expect": "with `ci` green the App's pull request is not blocked by the ruleset's require_extra_approval_for_unattributed_changes",
+              "backs": "criterion 1 of #108; plan section 1, section 6 line 13",
+              "observed": {
+                "opener": "agent-control-kacper[bot]",
+                "ci_conclusion": "success",
+                "mergeable_state": "unstable",
+                "merge_state_status": "UNSTABLE",
+                "review_decision": null,
+                "live_rules_on_main": [
+                  {
+                    "type": "deletion"
+                  },
+                  {
+                    "type": "non_fast_forward"
+                  },
+                  {
+                    "type": "pull_request",
+                    "required_approving_review_count": 0,
+                    "require_extra_approval_for_unattributed_changes": true
+                  },
+                  {
+                    "type": "required_status_checks",
+                    "required_checks": [
+                      "ci"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "date": "2026-12-01",
+          "pull_request": 131,
+          "head": "1c880497a9a81b55c87d61bc2cb38c05f1e00503",
+          "why": "the head the owner approved first (plan act 8): the parameter again, and agent-approval-check before and after his /approve",
+          "how": [
+            "the App's installation token through gh",
+            "GET /repos/kacper38/agent-change-control/pulls/131: head, mergeable_state",
+            "GET /repos/{slug}/commits/{head}/check-runs: the run named ci",
+            "GraphQL repository.pullRequest: mergeStateStatus, reviewDecision",
+            "GET /repos/kacper38/agent-change-control/rules/branches/main: the rules in force",
+            "GET /repos/kacper38/agent-change-control/commits/{head}/statuses: agent-approval-check",
+            "GET /repos/kacper38/agent-change-control/issues/131/comments: the /approve lines"
+          ],
+          "questions": {
+            "unattributed-parameter": {
+              "status": "holds",
+              "reason": "",
+              "expect": "with `ci` green the App's pull request is not blocked by the ruleset's require_extra_approval_for_unattributed_changes",
+              "backs": "criterion 1 of #108; plan section 1, section 6 line 13",
+              "observed": {
+                "opener": "agent-control-kacper[bot]",
+                "ci_conclusion": "success",
+                "mergeable_state": "clean",
+                "merge_state_status": "CLEAN",
+                "review_decision": null,
+                "live_rules_on_main": [
+                  {
+                    "type": "deletion"
+                  },
+                  {
+                    "type": "non_fast_forward"
+                  },
+                  {
+                    "type": "pull_request",
+                    "required_approving_review_count": 0,
+                    "require_extra_approval_for_unattributed_changes": true
+                  },
+                  {
+                    "type": "required_status_checks",
+                    "required_checks": [
+                      "ci"
+                    ]
+                  }
+                ]
+              }
+            },
+            "approval-check": {
+              "status": "holds",
+              "reason": "",
+              "expect": "on the App's pull request agent-approval-check waits for an /approve of the exact head by a writer who is no agent, and passes after the owner's",
+              "backs": "criterion 8 of #108; K (#107) live on an App pull request",
+              "observed": {
+                "statuses": [
+                  {
+                    "state": "pending",
+                    "description": "waiting for /approve 1c880497a9a81b55c87d61bc2cb38c05f1e00503 by a writer; agent work: opened by agent-control-kacper[bot]",
+                    "creator": "github-actions[bot]",
+                    "at": "2026-12-01T13:38:41Z"
+                  },
+                  {
+                    "state": "success",
+                    "description": "approved by kacper38 (comment) for 1c880497a9a8",
+                    "creator": "github-actions[bot]",
+                    "at": "2026-12-01T13:48:03Z"
+                  }
+                ],
+                "approve_comments": [
+                  {
+                    "user": "kacper38",
+                    "body": "/approve 1c880497a9a81b55c87d61bc2cb38c05f1e00503",
+                    "at": "2026-12-01T13:47:39Z"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
     }
   }
 }

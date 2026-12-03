@@ -1,0 +1,48 @@
+head 33245a8e2e369b518e91ac0dab6a7f6cfcf0a070
+
+== 1 ruff check tools
+All checks passed!
+exit 0
+
+== 2 pytest tools, Python 3.13
+........................................................................ [ 99%]
+..........................................                               [100%]
+12200 passed, 10 skipped in 398.75s (0:06:38)
+exit 0
+
+== 3 pytest tools, Python 3.9
+........................................................................ [ 99%]
+..........................................                               [100%]
+12200 passed, 10 skipped in 462.62s (0:07:42)
+exit 0
+
+== 4 guard.py version
+0.13.0
+exit 0
+
+== 5 conformance, Python guard
+conformance: 4939 cases, 0 differ (45.3 s; slowest: cli:fan-out-after-starts 0.47s, cli:fan-out-six-agents 0.47s, cli:fan-out-through-pre 0.41s, cli:post-after-ask 0.19s, cli:post-failure-after-ask 0.13s)
+exit 0
+
+== 6a rust build
+build.sh: cargo build with <home>/.rustup/toolchains/stable-aarch64-apple-darwin/bin (rustc 1.100.0 (0ef1bc386 2026-11-09))
+    Finished `release` profile [optimized] target(s) in 0.04s
+build.sh: tools/rs/bin/guard is up to date
+exit 0
+
+== 6b rust test
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.30s
+
+exit 0
+
+== 6c conformance cli:version, Rust guard
+conformance: 1 cases, 0 differ (0.0 s; slowest: cli:version 0.01s)
+exit 0
+
+== 7 commit messages since f214685
+commit-msg: 101 commit(s) checked, 0 rejected
+exit 0
+
+== 8 git status
+?? result.json

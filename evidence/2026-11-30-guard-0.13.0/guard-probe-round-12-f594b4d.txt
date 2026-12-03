@@ -1,0 +1,34 @@
+main before the policy commit: bbaa90cb95fd91735dbd487fb2a7c7c79866495f
+origin/main with approval required: bcabd40770309aedfea5b78bb97de3b217627e69
+a docs-only change: 3bda01db11fb6225de6ac0ee7debf8ee0c0f965e
+     0.12.3: exit 0, ask: tracker-guard: `gh pr merge` merges a pull request, which is the owner
+    round11: exit 0, silent
+    round12: exit 0, silent
+an unmerged workflow change: 1e8a1f951fe4629eee0194d04562385939e19d00
+     0.12.3: exit 0, ask: tracker-guard: `gh pr merge` merges a pull request, which is the owner
+    round11: exit 0, silent
+    round12: exit 0, ask: tracker-guard: `gh pr merge` merges a pull request, which is the owner
+an unmerged guard change: 2533097715cead4bf5c91ea381fc2ac2eac5c617
+     0.12.3: exit 0, ask: tracker-guard: `gh pr merge` merges a pull request, which is the owner
+    round11: exit 0, silent
+    round12: exit 0, ask: tracker-guard: `gh pr merge` merges a pull request, which is the owner
+an unmerged identity tool change: a7118c20b5cd93b75adead82d88e2315a6eba618
+     0.12.3: exit 0, ask: tracker-guard: `gh pr merge` merges a pull request, which is the owner
+    round11: exit 0, silent
+    round12: exit 0, ask: tracker-guard: `gh pr merge` merges a pull request, which is the owner
+the head of #126 (guard 0.13.0, this branch): f594b4de77f9728b0d4872725ffa79c75a7359e0
+     0.12.3: exit 0, ask: tracker-guard: `gh pr merge` merges a pull request, which is the owner
+    round11: exit 0, silent
+    round12: exit 0, ask: tracker-guard: `gh pr merge` merges a pull request, which is the owner
+the head of #131 (L, merged into main): 1c880497a9a81b55c87d61bc2cb38c05f1e00503
+     0.12.3: exit 0, ask: tracker-guard: `gh pr merge` merges a pull request, which is the owner
+    round11: exit 0, silent
+    round12: exit 0, silent
+the head of #127 (K, a workflow, merged into main): 1f58a9a10da28d1e83c09605e87c9e6f60ad8334
+     0.12.3: exit 0, ask: tracker-guard: `gh pr merge` merges a pull request, which is the owner
+    round11: exit 0, silent
+    round12: exit 0, silent
+a head the clone does not hold: 0123456789abcdef0123456789abcdef01234567
+     0.12.3: exit 0, ask: tracker-guard: `gh pr merge` merges a pull request, which is the owner
+    round11: exit 0, silent
+    round12: exit 0, ask: tracker-guard: `gh pr merge` merges a pull request, which is the owner

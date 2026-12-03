@@ -1,0 +1,36 @@
+'X=\'/approve 0123456789abcdef0123456789abcdef01234567\'; echo \'$X\'; gh pr comment 5 --body "$X"'
+   0.12.3: silent
+   0.13.0: deny: tracker-guard: `gh pr comment` posts a comment whose body the guard cannot read as plain text, on a line that 
+'X=\'/approve 0123456789abcdef0123456789abcdef01234567\'; echo \'$X\' ; gh pr comment 5 --body "$X"'
+   0.12.3: silent
+   0.13.0: deny: tracker-guard: `gh pr comment` posts a comment whose body the guard cannot read as plain text, on a line that 
+'X=\'/approve 0123456789abcdef0123456789abcdef01234567\'; echo \'$X\' ; gh pr comment 5 --body="$X"'
+   0.12.3: silent
+   0.13.0: deny: tracker-guard: `gh pr comment` posts a comment whose body the guard cannot read as plain text, on a line that 
+'X=\'/approve 0123456789abcdef0123456789abcdef01234567\'; echo \'$X\' ; gh pr comment 5 -b"$X"'
+   0.12.3: silent
+   0.13.0: deny: tracker-guard: `gh pr comment` posts a comment whose body the guard cannot read as plain text, on a line that 
+'X=\'/approve 0123456789abcdef0123456789abcdef01234567\'; echo \'$X\' ; gh api repos/o/r/pulls/5/com
+   0.12.3: silent
+   0.13.0: deny: tracker-guard: `gh api repos/o/r/pulls/5/comments` posts a comment whose body the guard cannot read as plain t
+'read X <<< "/approve 0123456789abcdef0123456789abcdef01234567"; gh pr comment 5 --body="$X"; echo \
+   0.12.3: silent
+   0.13.0: deny: tracker-guard: `gh pr comment` posts a comment whose body the guard cannot read as plain text, on a line that 
+'read X <<< "/approve 0123456789abcdef0123456789abcdef01234567"; gh pr comment 5 -b"$X"; echo \'$X\'
+   0.12.3: silent
+   0.13.0: deny: tracker-guard: `gh pr comment` posts a comment whose body the guard cannot read as plain text, on a line that 
+"gh pr comment 5 --body $'see /approve later'"
+   0.12.3: silent
+   0.13.0: silent
+'GH_REPO=o/other gh pr merge 76 --merge --match-head-commit 0123456789abcdef0123456789abcdef01234567
+   0.12.3: ask: tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
+   0.13.0: ask: tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
+'gh pr merge 76 --merge --match-head-commit 0123456789abcdef0123456789abcdef01234567 -R o/other'
+   0.12.3: ask: tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
+   0.13.0: ask: tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.
+'git switch --orphan main'
+   0.12.3: silent
+   0.13.0: deny: protected-branch: `git switch --orphan main` writes the branch on 'main' (<scratch>
+'git checkout --orphan main'
+   0.12.3: ask: Deletion guard (owner rule: never auto-approve deletions, scripts included): command contains a delete/discard
+   0.13.0: deny: protected-branch: `git checkout --orphan main` writes the branch on 'main' (<scratch>

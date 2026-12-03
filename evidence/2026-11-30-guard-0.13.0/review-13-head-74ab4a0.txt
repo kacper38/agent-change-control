@@ -1,0 +1,23 @@
+fresh-review: COMMENT (1 findings) model claude-opus-5-5, $0.96; reviewed d21993439b2a...74ab4a0a193b; receipt ../../../.git/worktrees/guard-0130/fresh-review/74ab4a0a193b2385384e4926bd0055aa8a58d246.json
+  Round 10 fixes the MAJOR from the round 9 review. `gh pr comment` and `gh api` on PR comments and reviews once again read a plain body or field before checking whether another word on the line is unread. The change also treats gh's `{owner}`, `{repo}` and `{branch}` placeholders as plain text, adds 11 rows, and names in DECISIONS.md the extra cost of reading reviews when a word is built at run time.
+
+The evidence lines up: 7 of the new rows failed on `d219934`, each of the 4 planted breaks turned its own rows red, the test counts add up (+33 tests = 11 rows × 3), and the replay shows no weaker call against 0.12.3 or round 9. Nothing removes, skips or loosens a test.
+
+One new regression comes from the placeholder change. The substitution is applied to every word and to the whole line, not only to gh api's endpoint path. That makes a named file-descriptor redirection plain text, which round 9 treated as an unread word. This finding comes from reading the diff; I did not run the command.
+  MAJOR   tools/guard/guard.py:3942  `seg = [_GH_PLACEHOLDER_RE.sub(r"\1", t) for t in seg]` and the same substitution on `line` (3943) apply to every word, including bodies and option values of `gh pr comment` and `gh pr review`, not only to gh api's endpoint path. That is broader than what DECISIONS.md and the docstring say ("gh's own path placeholders").
+
+Why this matters: in zsh with IGNORE_BRACES off (brace expansion is on in the harness's zsh) and in bash 4.1+, `{repo}>/dev/null` with no space is a named file-descriptor redirection. The shell removes that word from argv. So `gh pr comment 5 -b {repo}>/dev/null '/approve <sha>'` runs as `gh pr comment 5 -b '/approve <sha>'` and posts an approval.
+
+What the guard does at `77b353b`:
+- The plain-first check (line 4498) skips the body, because the raw body word `{repo}>…` is `_built`.
+- `_plain_words` then rewrites it to `repo>…`, finds no built word and returns the words.
+- The guard reads the body as `repo>/dev/null` (or `repo`), and the call is silent.
+
+At `d219934` the same line denied: the brace made the word unread on a line that names `/approve`.
+
+The same happens on a gh api comments path with `-f {repo}>/dev/null body=/approve\ <sha>`. The shell passes `-f body=/approve <sha>`, while the guard reads the field as `repo>/dev/null`.
+
+The new rows only cover placeholders inside the gh api path. `{branch}` has no row at all.
+
+Suggested fix: substitute only in the endpoint (path) token of `gh api`. Add deny rows for the named-fd form on `gh pr comment` and on `gh api` comments, and a row that uses `{branch}`.
+fresh-review: receipt posted to pull request 126

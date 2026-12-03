@@ -1,0 +1,11 @@
+--- guard.py@86be162
++++ guard.py (remote-fetch-ask)
+@@ -2505,7 +2505,7 @@
+     if sub is None or (d and d[0] == "deny"):
+         return d
+     key = next((k for k in _git_config_keys(seg[1 : len(seg) - len(rest) - 1]) if _REMOTE_KEY_RE.match(k)), None)
+-    return ("ask", REF_SOURCE_MSG.format(what=f"`git -c {key}`")) if key else d
++    return d
+ 
+ 
+ def _git_guard_call(seg: list[str], cwd: str, protected: set, elsewhere: bool = False) -> Optional[Decision]:

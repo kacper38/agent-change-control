@@ -207,9 +207,9 @@ G2 | feat/x | git-guard | ask | git config remote.origin.pushurl https://example
 G2 | feat/x | git-guard | ask | git config --add remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
 G2 | feat/x | git-guard | ask | git config --unset remote.origin.url
 G2 | feat/x | git-guard | ask | git config --remove-section remote.origin
-G2 | feat/x | git-guard | ask | git fetch origin main:refs/remotes/origin/main
-G2 | feat/x | git-guard | ask | git fetch origin +refs/heads/*:refs/remotes/origin/*
-G2 | feat/x | git-guard | ask | git fetch . abc123:refs/remotes/origin/main
+G2 | feat/x | git-guard | deny | git fetch origin main:refs/remotes/origin/main
+G2 | feat/x | git-guard | deny | git fetch origin +refs/heads/*:refs/remotes/origin/*
+G2 | feat/x | git-guard | deny | git fetch . abc123:refs/remotes/origin/main
 G2 | feat/x | git-guard | ask | git remote add self .
 G2 | feat/x | git-guard | ask | git remote add self /tmp/other-repo
 G2 | feat/x | git-guard | ask | git remote add -t main self .
@@ -253,11 +253,11 @@ Gs | feat/x | git-guard | silent | git config --get url.x.insteadof
 Gl | feat/x | git-guard | silent | git fetch . abc123:refs/heads/other
 Gl | feat/x | git-guard | silent | echo abc123 > .git/refs/remotes/origin/main
 # --- D6: an approval counts as a person's
-P1 | feat/x | tracker-guard | ask | gh pr review 3 --approve
-P1 | feat/x | tracker-guard | ask | gh pr review 3 -a
-P1 | feat/x | tracker-guard | ask | gh pr review --approve 3 -b lgtm
-P1 | feat/x | tracker-guard | ask | gh -R o/r pr review 3 --approve
-P1 | feat/x | tracker-guard | ask | bash -c 'gh pr review 3 --approve'
+P1 | feat/x | tracker-guard | deny | gh pr review 3 --approve
+P1 | feat/x | tracker-guard | deny | gh pr review 3 -a
+P1 | feat/x | tracker-guard | deny | gh pr review --approve 3 -b lgtm
+P1 | feat/x | tracker-guard | deny | gh -R o/r pr review 3 --approve
+P1 | feat/x | tracker-guard | deny | bash -c 'gh pr review 3 --approve'
 Ps | feat/x | shell | silent | gh pr review 3 --comment -b x
 Ps | feat/x | shell | silent | gh pr review 3 --request-changes -b x
 Ps | feat/x | shell | silent | gh pr view 3
@@ -333,9 +333,9 @@ H2 | mcp__github__submit_pending_pull_request_review | github-tools | silent | {
 H3 | mcp__github__merge_pull_request | github-tools | ask | {"owner": "o", "repo": "r", "pullNumber": 3}
 H3 | mcp__github__merge_pull_request | github-tools | ask | {"owner": "o", "repo": "r", "pullNumber": "3", "merge_method": "squash"}
 H3 | mcp__github__enable_pr_auto_merge | github-tools | ask | {"owner": "o", "repo": "r", "pullNumber": 3}
-H3 | mcp__github__pull_request_review_write | github-tools | ask | {"method": "create", "pullNumber": 3, "event": "APPROVE"}
-H3 | mcp__github__create_and_submit_pull_request_review | github-tools | ask | {"pullNumber": 3, "event": "approve"}
-H3 | mcp__github__submit_pending_pull_request_review | github-tools | ask | {"pullNumber": 3, "event": "Approve"}
+H3 | mcp__github__pull_request_review_write | github-tools | deny | {"method": "create", "pullNumber": 3, "event": "APPROVE"}
+H3 | mcp__github__create_and_submit_pull_request_review | github-tools | deny | {"pullNumber": 3, "event": "approve"}
+H3 | mcp__github__submit_pending_pull_request_review | github-tools | deny | {"pullNumber": 3, "event": "Approve"}
 H4 | mcp__github__issue_write | github-tools | deny | {"method": "create", "owner": "o", "repo": "r", "title": "x"}
 H4 | mcp__github__create_issue | github-tools | deny | {"owner": "o", "repo": "r", "title": "x"}
 H4 | mcp__github__update_issue | github-tools | deny | {"owner": "o", "repo": "r", "issue_number": 3, "state": "closed"}

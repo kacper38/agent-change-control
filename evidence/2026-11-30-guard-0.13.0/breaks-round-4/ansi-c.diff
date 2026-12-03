@@ -1,0 +1,11 @@
+--- guard.py@86be162
++++ guard.py (ansi-c)
+@@ -3841,7 +3841,7 @@
+     """What a shell body word says when the tracker could count it (round 4): decoded, a line starts `/approve`; or
+     it is no plain text (`$` first, `$(` or a backtick outside single quotes, or no decoding) and names approve."""
+     plain = word in _single_quoted(line)
+-    text = word if plain or "$" not in word else _ansi_c(word)
++    text = word
+     if text is None:
+         return _UNREAD_SAYS if "approve" in word.lower() else None
+     if not plain and (word.startswith("$") or "$(" in word or "`" in word) \

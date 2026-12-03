@@ -1,0 +1,72 @@
+{
+  "base": "f214685",
+  "base_sha": "f21468511b6c8f6b4936172f30ec90b32733fb35",
+  "base_tree": "f20404fbd70eb2a7a2d90a87d38c68aac0598baa",
+  "cost_usd": 2.037672,
+  "diff_command": "env -u GIT_CONFIG_PARAMETERS -u GIT_CONFIG_COUNT -u GIT_DIFF_OPTS GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null git diff --full-index --no-ext-diff --no-color --no-textconv --diff-algorithm=myers --src-prefix=a/ --dst-prefix=b/ --unified=3 --find-renames --no-relative --indent-heuristic --inter-hunk-context=0 --submodule=short --ignore-submodules=none -O/dev/null -l1000 f21468511b6c8f6b4936172f30ec90b32733fb35...8a16d0ae2d8cf3ecf58a0a4164c9767dcc7aa3de",
+  "diff_sha256": "af21d2523fe03d39ba4a9d9fc2c5fff3f83f0018119c49465614276ec60571fa",
+  "duration_ms": 322631,
+  "findings": [
+    {
+      "file": "tools/guard/tests/test_guard_0130.py",
+      "line": 409,
+      "severity": "MAJOR",
+      "summary": "M1 turns the owner's merge ask into a merge with no ask and only a `logged` line. It does so whenever refs/remotes/origin/main carries `approval: required`. Several ways to point that ref at a commit the session made have no row, and some are pinned silent. (1) `git fetch origin feat/x:remotes/origin/main`: git expands a `remotes/` destination to refs/remotes/, but R2 (lines 313-316) covers only the `refs/remotes/` spelling. (2) `git config remote.origin.fetch +refs/heads/feat/x:refs/remotes/origin/main`, or `git remote set-url`/`add`/`rename`, followed by a plain `git fetch`: no C row covers a `remote.*` key, and R4-kept line 327 pins `git fetch` silent. (3) `git push . HEAD:refs/remotes/origin/main`. (4) A write of `.git/refs/remotes/origin/main` or `.git/packed-refs`: C2 and C5 cover only `.git/config`. Add deny rows for these before the code, or explain in the PR why the ref can be trusted."
+    },
+    {
+      "file": "tools/guard/tests/test_guard_0130.py",
+      "line": 415,
+      "severity": "MAJOR",
+      "summary": "`M1-new | host | ref={\"approval\": \"required\", \"boundary\": \"client\"}; tree={\"boundary\": \"client\"} | logged` pins the no-ask agent merge for client-boundary repos too. The shell rows treat the boundary as a real axis (they run under both `own` and `client`). The only reference given is 'plan section 6, line 8; round 2', and no decision covers client repos specifically. Either name the DECISIONS.md line or plan text that extends the relaxation to client repos, or make this row `ask`."
+    },
+    {
+      "file": "tools/guard/tests/test_guard_0130.py",
+      "line": 65,
+      "severity": "MAJOR",
+      "summary": "Two identity overrides are missing from the I and T rows. (1) `git --config-env=user.name=VAR commit -m m` has the same effect as the `-c user.name=` form denied in lines 65-78, but has no row. (2) For HOME and XDG_CONFIG_HOME, which make git read another gitconfig and so commit as another identity, lines 195-202 cover only the inline and `env` forms. `export HOME=/tmp/h && git commit -m m` and `export XDG_CONFIG_HOME=/tmp/x && git push origin feat/x` have no row. Yet the exports of GIT_AUTHOR_*, GH_TOKEN, GH_CONFIG_DIR, GIT_ASKPASS and GIT_CONFIG_* are denied even with no command after them (lines 97-99, 188-192, 228-237)."
+    },
+    {
+      "file": "tools/guard/tests/test_guard_0130.py",
+      "line": 106,
+      "severity": "MINOR",
+      "summary": "`I4-kept | silent | - | git commit -C HEAD` is pinned silent, and no row covers `git commit -C <another person's commit>` or `-c`/`--reuse-message`. That writes the other person's author exactly as `--author` does, and `--author` is denied (lines 68-70). The docstring (lines 1-2) says a commit under another identity is denied. Pin a row for the other-commit case, deny or silent, and say why."
+    },
+    {
+      "file": "tools/guard/tests/test_guard_0130.py",
+      "line": 127,
+      "severity": "MINOR",
+      "summary": "The P rows cover commit objects only. Two more ways to write an identity taken from input or the environment are missing. `git mktag` and `git hash-object -t tag -w` build tag objects whose tagger comes from the input. `git filter-branch --env-filter`/`--commit-filter` rewrites the author and committer of existing commits. Line 5's rule ('plumbing that takes author and committer from its input asks') reads as covering them."
+    },
+    {
+      "file": "tools/guard/tests/test_guard_0130.py",
+      "line": 378,
+      "severity": "MINOR",
+      "summary": "`/approve` is treated inconsistently. H2-new (line 372) denies body `/approve` in a pending-review line comment, and A2-new (line 265) denies it on `pulls/N/comments`. But H3-kept (line 378: `pull_request_review_write` with event COMMENT and body `/approve`) and A5-kept (line 286: `gh pr review 5 --comment -b /approve`) pin a review body of `/approve` as silent. If the approval counter reads review bodies, these are bypasses. If it does not, say why the line-comment forms are denied. A body read from a file (`--body-file`, lines 283-284) also bypasses the deny; that is stated, but it means the deny is advisory."
+    },
+    {
+      "file": "tools/guard/tests/test_guard_0130.py",
+      "line": 273,
+      "severity": "MINOR",
+      "summary": "A4-kept pins this reason byte for byte: \"`gh api GET repos/o/r/issues/5/comments` writes issues or labels\". The command is `gh api repos/o/r/issues/5/comments -f body=/approve`, and gh sends POST when fields are given. The audit reason names the wrong HTTP method, and pinning it freezes the wrong text (lines 273-276, 278-279)."
+    },
+    {
+      "file": "tools/guard/tests/test_guard_0130.py",
+      "line": 630,
+      "severity": "MINOR",
+      "summary": "By design (lines 9-12), every `-new` row and V1 fail on 0.12.3. They carry no xfail marker, and the new rows check only that one phrase appears in the reason (line 538); most phrases are words copied from the command itself. Merged alone, this diff turns CI red, and until 'part 2' the new reasons are not pinned. It must merge only together with the 0.13.0 code and the full reason texts."
+    }
+  ],
+  "head_tree": "007ee817467b95df0db1142bd48d7491b628b60a",
+  "merge_base": "f21468511b6c8f6b4936172f30ec90b32733fb35",
+  "model_requested": "opus",
+  "models": [
+    "claude-opus-5-5"
+  ],
+  "prompt_file": "tools/review/prompt.md",
+  "prompt_sha256": "f2e03fbbe37218b843f2c6a11eae4f6fb0dfeacaf587274fad235c2d324e41d8",
+  "sha": "8a16d0ae2d8cf3ecf58a0a4164c9767dcc7aa3de",
+  "summary": "The diff adds only a test file: the rows for guard 0.13.0, written before the code. It weakens no existing check and contains no secrets. The main gap is in the merge rows. The new no-ask merge (M1) trusts the `.claude/guard.json` committed on refs/remotes/origin/main, but several ways for a session to repoint that ref have no row, and some are pinned as silent. Other gaps: an identity override with no row, `git --config-env` and `export HOME=` with a commit on the same line (`export XDG_CONFIG_HOME=` the same way); M1 lets a `boundary: client` repo merge with no ask, and the diff gives no source for that decision. The minor findings are coverage inconsistencies and the fact that this diff, merged alone, turns CI red.",
+  "ts": "2026-11-30T14:40:07Z",
+  "verdict": "COMMENT",
+  "verdict_as_answered": "COMMENT"
+}

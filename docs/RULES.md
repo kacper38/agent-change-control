@@ -1,10 +1,10 @@
 # Rules and what enforces them
 
-Updated 2026-11-23 for Phase 1 plan step 1.6 (tracker item #70).
+Updated 2026-12-03 for Phase 2 plan step 2.5 (tracker item #112).
 
 One row per rule of `AGENTS.md`: what enforces it, or `judgment` when nothing runs and a person or a session has to
-remember it. An auditor reads here which rules a check carries and which rest on someone's care. The relaxations in
-force during the build are below the rules, each with its end.
+remember it. An auditor reads here which rules a check carries and which rest on someone's care. Below the rules:
+what was kept of the build's relaxations, and the relaxations in force, each with its end.
 
 Enforcers, each checked to exist by `tools/tests/test_rules_table.py`:
 
@@ -13,6 +13,10 @@ Enforcers, each checked to exist by `tools/tests/test_rules_table.py`:
 - `test:PATH::NAME`: a test function, run by `pytest` in the `test` job, or in the `conformance` job when it lies
   under `tools/guard/tests/conformance/`
 - `hook:PATH`: a script a hook of `.claude/settings.json` runs
+- `check:NAME`: a status check the committed ruleset file `.github/rulesets/main.json` requires and a workflow on
+  `main` posts on a pull request's head (the check run of a job a pull request starts, or the commit status of the
+  script that a workflow run for a pull request runs, by `pull_request`, `workflow_run` or `issue_comment`, named by
+  its `CONTEXT`); the forge refuses the merge until it is green (step 2.7)
 - `judgment`: nothing runs
 
 The second column quotes `AGENTS.md` word for word; the test fails when the quote is no longer in the item the id
@@ -28,10 +32,10 @@ which file and holds no rule.
 | NN-1 | Plan first. | judgment | The tracker keeps the owner's `owner ready` mark on an item's frozen body, and one plan approval per phase covers its steps (S-1); nothing checks that a step plan was shown before code. |
 | NN-2 | One topic = one commit. | `ci:commit-msg`, judgment | `tools/commit_msg.py` checks the form of every commit message of a pull request: type and scope, imperative, at most 72 characters, no closing keyword. One topic per commit is judgment. |
 | NN-3 | Never claim something works without evidence. | `ci:test`, `ci:conformance`, `ci:guards`, `hook:tools/testguard/testguard.py`, judgment | CI runs ruff and pytest on Python 3.9 and 3.13 for every pull request, the guard's conformance tests in a job of their own, and `tools/tests/test_ci_split.py` fails on the edits of `ci.yml` it reads that would leave the jobs together running less or more than one full `pytest` run, or `ci` green without one (not read, and left to review: an environment variable that reaches pytest, a conftest, a key in YAML's flow style or through an anchor, a shell construct other than `exit` that keeps `ci`'s script from its check); the test guard flags a weakened or removed test, in the session and in CI. Showing the output in the session is judgment. |
-| NN-4 | Never bury a decision. | judgment | `tools/orchestration/assert_run.py merge-ready` fails a pull request that adds no `DECISIONS.md` line, when it is run (OR-5). Whether each trade-off and its monthly cost is named is judgment. |
+| NN-4 | Never bury a decision. | `check:decision-line`, judgment | `decision-line` fails a pull request that changes a control (a path of the guard's `guard-config`, or one of six more places: `tools/guard/decision_line.py`) and adds no `DECISIONS.md` line, and the ruleset requires it since 2026-12-03. `tools/orchestration/assert_run.py merge-ready` fails any pull request that adds no `DECISIONS.md` line, when it is run (OR-5). Whether each trade-off and its monthly cost is named, and whether a line says anything, is judgment. |
 | NN-5 | Regulated context. | `guard:git-guard`, `guard:protected-branch`, `guard:tracker-guard`, judgment | The audit trail rests on history nobody rewrites: the guard denies a force push, `--no-verify` and rewrites of the refs it reads, keeps edits and commits off a protected branch, and changes issues and labels only through the tracker's verbs. Naming the compliance angle in a decision is judgment. |
 | NN-6.1 | secrets in a vault (Secrets Manager / Key Vault), never in code, repo, or TF state | `guard:secret-write`, `guard:secret-read`, `guard:secret-shell`, judgment | The guard stops a session writing or reading a secret file and printing a stored secret. Nothing scans committed text or Terraform state for a secret, so where a secret lives is judgment. |
-| NN-6.2 | OIDC / assumed roles in CI, no long-lived keys | judgment | This repository's CI holds no cloud credential (`permissions: contents: read`). A task repository's pipeline is judgment, helped by the `infra-reviewer` agent. |
+| NN-6.2 | OIDC / assumed roles in CI, no long-lived keys | `test:tools/tests/test_workflows.py::test_the_workflows_keep_the_rules`, judgment | The test fails a workflow without a top-level `permissions:` block, an action not pinned to a full commit SHA, a trigger of the pull-request-target kind, and a `statuses` or `checks` write grant outside the approval gate; `assert_run.py ruleset`, run under the owner's login, reads that the default workflow token is `read`. This repository's CI holds no cloud credential, and a session's GitHub token is the App's installation token for one hour (`tools/identity/app_token.py`). A secret a workflow names, and a task repository's pipeline, are judgment, helped by the `infra-reviewer` agent. |
 | NN-6.3 | least privilege IAM/RBAC | judgment | Helped by the `infra-reviewer` and `gxp-compliance-reviewer` agents, when asked. |
 | NN-6.4 | containers: multi-stage, non-root, minimal base, healthcheck | `test:tools/box/tests/test_image.py::test_the_image_starts_as_root_only_for_its_entrypoint`, `test:tools/box/tests/test_image.py::test_bases_are_pinned_by_digest_and_tools_by_exact_version`, judgment | For the box image only: root runs its entrypoint alone and its bases are pinned by digest. A task repository's Dockerfile is judgment, helped by the `infra-reviewer` agent. |
 | NN-6.5 | image tags = git SHA, never `latest` | `hook:tools/scan/latest_tag.py`, `ci:guards`, judgment | The tag scan flags `:latest` and an untagged image in a written Dockerfile, compose file or workflow, and over the tracked tree in CI. That a tag is the git SHA is judgment. |
@@ -68,7 +72,7 @@ which file and holds no rule.
 | OR-2 | the first packet runs end to end | judgment | |
 | OR-3 | a worker's result is data | judgment | Helped by `assert_run.py worker` and `assert_run.py run`, when run. |
 | OR-4 | a missing result is a gap, never a pass | judgment | |
-| OR-5 | before any merge, `assert_run.py merge-ready N` | `guard:tracker-guard`, judgment | On the host `gh pr merge` asks the owner and `--admin` is denied; in a box a merge runs only as `gh pr merge N --match-head-commit SHA` with a fresh-review receipt for that head. Running `merge-ready` first is judgment. |
+| OR-5 | before any merge, `assert_run.py merge-ready N` | `guard:tracker-guard`, `check:ci`, `check:decision-line`, `check:agent-approval-check`, judgment | On the host `--admin` is denied and `gh pr merge` asks the owner, except the exact-head form `gh pr merge N --match-head-commit SHA` once `.claude/guard.json` on `main` holds `approval: required` (step 2.7, 2026-12-03): it runs with no ask unless the head changes a control or deletes a test, and the forge's ruleset then requires `ci`, `decision-line` and `agent-approval-check` (the owner's `/approve` of agent work). In a box a merge runs only as `gh pr merge N --match-head-commit SHA` with a fresh-review receipt for that head. Running `merge-ready` first is judgment. |
 
 ## Judgment controls of plan rev 3, D12
 
@@ -82,22 +86,26 @@ Cloud work rests on these as well as on the guard's `cloud-launch`, which stops 
 | D12-4 | its `allow_remote_sessions` policy is off | judgment | Where an organisation exists; none does yet. |
 | D12-5 | Auto-fix stays off while the owner's approval is a comment | judgment | |
 
-## Relaxations during the build
+## Kept from the build
 
-The rules the owner relaxed for the build, each with its end. Section 5 of `docs/PLAN-2026-11-phase-1.md` is their
-source; at delivery (its section 11), on 2026-12-31 at the latest, they end and their rows leave this file. The test
-fails once a row in force is past its end. The two local switches live in files git does not track: this table names
-them and cannot read them.
+Three relaxations of the build stay as rules of this repository, by the owner's word at delivery (Phase 2 plan,
+section 7, act 17), given in the session on 2026-12-03 and recorded in `DECISIONS.md` (item #112). They have no end;
+a change to one is a `DECISIONS.md` line. The test fails when one of the three has no row, another id has one, or a
+named enforcer does not exist.
 
-| id | relaxation | source | ends | state |
+| id | rule | enforcer | source | since |
 |---|---|---|---|---|
-| P5-1 | No prompts in a box before the box profile: `bin/box` set `KZ_RULES_OFF` for `delete-guard`, `guard-config`, `scratch-md`, `fan-out` and `tracker-guard` for pull requests B and C. Ended with step 1.0b (guard 0.11.0, PR #81, merged 2026-11-21 19:02 UTC); `tools/box/box.py` no longer sets it. | Phase 1 plan, section 5, row 1 | 2026-11-21 | ended 2026-11-21 |
-| P5-2 | A host session starts a box (`bin/box run NAME --brief FILE`). | Phase 1 plan, section 5, row 2 | 2026-12-31 | in force |
-| P5-3 | Owner verbs once per phase: one `owner ready` line per phase plan, one `owner done` line when the phase is merged. | Phase 1 plan, section 5, row 3 | 2026-12-31 | in force |
-| P5-4 | `owner done --accept-all`: one confirmation accepts every criterion of the items listed. Proposed as permanent; by its end the owner keeps it as a rule or drops it. | Phase 1 plan, section 5, row 4 | 2026-12-31 | in force |
-| P5-5 | One tracker item per pull request, not per step. | Phase 1 plan, section 5, row 5 | 2026-12-31 | in force |
-| P5-6 | A seat per box: one item in progress per login and seat. | Phase 1 plan, section 5, row 6 | 2026-12-31 | in force |
-| L-fleet | `FLEET_VERIFY=off` under `env` in `.claude/settings.local.json` on the owner's machine: the `fleet` plugin's verifier does not ask before a script runs in this repository. | `DECISIONS.md`, 2026-11-18, the owner's act | 2026-12-31 | in force |
-| L-rules-off | `rules_off` with `guard-config` and `delete-guard` in the owner's `.claude/guard.local.json`: the asks of those rules are silenced in his checkout, each logged as `skipped`; their denies stand. | `DECISIONS.md`, the `rules_off` line, since 2026-11-01 | 2026-12-31 | in force |
-| S-1 | The standing word: a session merges its own pull requests on green CI and a fresh review with no open finding (not one that touches `.github/workflows/` or removes a test, and since the owner's word of 2026-11-29 not one that changes a pin of downloaded content: a lock file with its vendored crates, a toolchain pin, an image digest; this last part is the session's reading of his word, and nothing enforces it), one plan approval per phase covers its guard steps, and a session settles open questions inside a phase and records them. Ends by its own text when plan steps 2.1 and 2.2 are in force. | `DECISIONS.md`, 2026-11-18, the owner's standing word; for the clause on pins the block of 2026-11-27, the owner's answers after the merge | 2026-12-31 | in force |
-| S-2 | Delegated owner verbs: while `"owner_verbs": "delegated"` stands in `.claude/guard.json` on the default branch, a session runs `tracker delegate ready` and `tracker delegate done` in this repository (an evidence line per criterion, no box ticked), and each mark says a session acted and quotes the owner's words. It takes the place of the owner's own lines of P5-3 and P5-4, which he can still run. A pull request that adds, changes or removes the line, or changes the delegation check in `tools/tracker/tracker.py`, is merged by the owner and not under S-1, and its item is promoted and closed with his own verbs; nothing enforces this. Ends when plan steps 2.1 and 2.2 are in force: the line then leaves `.claude/guard.json`. | `DECISIONS.md`, 2026-11-26, the owner's "go" | 2026-12-31 | in force |
+| P5-2 | A host session starts a box (`bin/box run NAME --brief FILE`); the box's Claude token (Keychain entry `agent-box-claude`) stays. | judgment | Phase 1 plan, section 5, row 2; the owner's "Keep the box (Recommended)" | 2026-12-03 |
+| P5-4 | `owner done --accept-all`: one confirmation accepts every criterion of the items listed. | `test:tools/tracker/tests/test_phase_verbs.py::test_accept_all_prints_asks_once_ticks_and_records`, judgment | Phase 1 plan, section 5, row 4; the owner's "Keep as a rule (Recommended)" | 2026-12-03 |
+| P5-6 | A seat per box: one item in progress per login and seat. | `test:tools/tracker/tests/test_phase_verbs.py::test_the_limit_counts_per_login_and_seat` | Phase 1 plan, section 5, row 6; the owner's "Keep the box (Recommended)" | 2026-12-03 |
+
+## Relaxations
+
+No row. The relaxations of the build (Phase 1 plan, section 5; the standing word S-1 and the delegated owner verbs
+S-2; the two local switches L-fleet and L-rules-off) end at delivery (Phase 2 plan, section 11), and their rows left
+this file with item #112. Their last table is in this file at commit `7af25c2`; `DECISIONS.md` records each end, the
+two switches' with the owner's answer to act 14. One use follows this file's change, as plan section 5, item 3 says:
+the owner's `owner done` line for Phase 2's items (act 16) is the last use of P5-3, which ends with it. A relaxation
+added later gets a table here with the columns id, relaxation,
+source, ends (a date) and state (`in force`, or `ended` and its end), and the test fails once a row in force is past
+its end.

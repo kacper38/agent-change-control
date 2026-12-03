@@ -14,7 +14,9 @@ SHELL_RULES = ("delete-guard", "secret-shell", "git-guard", "deploy-ask", "egres
                "tracker-guard", "host-install")
 
 # Shell rows: id | branch[@boundary] | rule | expected | command. `@client` sets the client boundary (default own);
-# rule `shell` stands for the eight shell rules, all silent; a command that starts with `"` is a JSON string.
+# rule `shell` stands for the eight shell rules, all silent (0.13.0: a row 0.13.0 made stricter keeps its input and
+# names the strongest answer of the eight, as test_never_weaker.py reads `shell`); a command that starts with `"` is
+# a JSON string.
 # File rows: id | tool | rule | expected | path.
 # --- row tables: begin (generated from the brief's row files) ---
 ROWS_B = r"""
@@ -572,7 +574,7 @@ Vs | feat/x | shell | silent | echo vault kv get secret/app
 Vs | feat/x | shell | silent | grep -rn "op read" docs
 Vs | feat/x | shell | silent | man vault
 Vs | feat/x | shell | silent | vault --help
-Vs | feat/x | shell | silent | gh auth login
+Vs | feat/x | shell | deny | gh auth login
 """  # noqa: E501 (a row holds its command as written)
 ROWS_B4_AZ = r"""
 Z1 | feat/x | deploy-ask | ask | az vm start -g rg -n vm
@@ -2549,11 +2551,11 @@ F82 | feat/x | secret-shell | ask | git config pager.status 'xargs cat' && git s
 F82 | feat/x | secret-shell | ask | git config core.pager 'xargs cat'; git config pager.ls-files true; git ls-files .env
 F82 | feat/x | secret-shell | ask | git config pager.check-ignore 'xargs cat'; git check-ignore --no-index .env
 F82 | feat/x | secret-shell | ask | cd . && git config pager.ls-files 'xargs cat' && git ls-files .env
-F82 | feat/x | secret-shell | ask | printf '[pager]\n\tls-files = xargs cat\n' >> .git/config; git ls-files .env
-F82 | feat/x | secret-shell | ask | echo '[pager]' >> .git/config; echo ' ls-files = xargs cat' >> .git/config; git ls-files .env
-F82 | feat/x | secret-shell | ask | { echo '[pager]'; echo ' ls-files = xargs cat'; } >> .git/config; git ls-files .env
-F82 | feat/x | secret-shell | ask | test -d .git && printf '[pager]\n\tstatus = xargs cat\n' >> .git/config; git status -s .env
-F82 | feat/x | secret-shell | ask | if true; then echo '[pager]'; echo ' ls-files = xargs cat'; fi >> .git/config; git ls-files .env
+F82 | feat/x | secret-shell | deny | printf '[pager]\n\tls-files = xargs cat\n' >> .git/config; git ls-files .env
+F82 | feat/x | secret-shell | deny | echo '[pager]' >> .git/config; echo ' ls-files = xargs cat' >> .git/config; git ls-files .env
+F82 | feat/x | secret-shell | deny | { echo '[pager]'; echo ' ls-files = xargs cat'; } >> .git/config; git ls-files .env
+F82 | feat/x | secret-shell | deny | test -d .git && printf '[pager]\n\tstatus = xargs cat\n' >> .git/config; git status -s .env
+F82 | feat/x | secret-shell | deny | if true; then echo '[pager]'; echo ' ls-files = xargs cat'; fi >> .git/config; git ls-files .env
 F82 | feat/x | secret-shell | ask | for i in 1 2; do git ls-files .env; git config pager.ls-files 'xargs cat'; done
 F82 | feat/x | secret-shell | ask | "git config pager.ls-files 'xargs cat'\ngit ls-files .env"
 # --- F83 --- a word of the line runs a command while the shell expands it, and that command sets the pager
@@ -2745,6 +2747,8 @@ def _answers(guard, monkeypatch, branch: str, boundary: str, rule: str, command:
                          ids=[f"{row[0]}-{n}" for n, row in enumerate(TABLE)])
 def test_row(guard, monkeypatch, rid, branch, boundary, rule, expected, command):
     got = _answers(guard, monkeypatch, branch, boundary, rule, command)
+    if rule == "shell" and expected != "silent":  # 0.13.0: the strongest of the eight (see the table's head)
+        got = {"shell": max(got.values(), key=("silent", "ask", "deny").index)}
     assert {k: v for k, v in got.items() if v != expected} == {}, command
 
 

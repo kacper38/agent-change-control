@@ -1,0 +1,1 @@
+conformance: 4939 cases, 0 differ (105.6 s; slowest: cli:fan-out-six-agents 0.78s, cli:fan-out-after-starts 0.77s, cli:fan-out-through-pre 0.63s, test_table_forms.ROWS_FIX2:107 0.59s, fixture:tracker-guard/copilot/deny/26-az-rest-u-https-o-visualstudio-com-p-api.json 0.58s)

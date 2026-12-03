@@ -30,7 +30,8 @@ It is:
   records into one JSON pack for a release;
 - for this repository only, a box (`bin/box`, a skeleton): a local
   container in which a session builds with permission checks off, behind
-  an egress list, with the hooks of a read-only copy of `main`.
+  an egress list, with the hooks of a read-only copy of `main`; it works on
+  GitHub as the App, with a token the host renews, never with the owner's.
 
 It is not:
 
@@ -89,10 +90,14 @@ merge; and not withdrawn, that is, its author wrote no review that requests
 changes, and none that is now dismissed, after it and before the merge. The done mark names the approver, the form, the head and the bot that
 merged. Any other bot merge is refused, and so is every bot merge on Azure
 DevOps. `whoami` asks GraphQL `viewer.login` when `/user` is refused, which
-an installation token gets.
+an installation token gets. Since guard 0.13.0 (item #109) a session can
+post neither such a comment nor an approving review itself; the forms it
+still does not see are listed with that version below.
 
 The owner can hand both acts to a session (tracker 0.3.0, GitHub only). One
 committed line does it, `"owner_verbs": "delegated"` in `.claude/guard.json`.
+In this repository that line left the file at step 2.7 on 2026-12-03 (item
+#111), so here the owner runs both acts himself again.
 It counts only as it stands on the default branch of the forge, never in a
 working tree, and only where that file says `"boundary": "own"`. A session
 then runs `tracker delegate ready N [N ...] --word "…"` and
@@ -121,9 +126,11 @@ the session id is the real one, and that what an evidence line points at
 proves its criterion. The transcript on the owner's machine and a read of
 the record answer those.
 With the line on the default branch, a change can be promoted, merged and
-closed with no act of the owner on record; `docs/RULES.md` (row S-2) names
-when that ends. `install.sh` leaves the line out of a new target's file, so
-no repository inherits the delegation from the kit.
+closed with no act of the owner on record. Here the delegation ended at the
+switch on 2026-12-03 (step 2.7, item #111), and its row S-2 left
+`docs/RULES.md` with the build's other relaxations at delivery (item #112).
+`install.sh` leaves the line out of a new target's file, so no repository
+inherits the delegation from the kit.
 
 PR bodies say `Refs #N`, never `Fixes` or `Closes`: closing is the owner's
 protocol, not the forge's. Before the PR, `bin/fresh-review` sends the diff to
@@ -161,6 +168,36 @@ existing `.claude/guard.json` is never touched, not even with `--force`; the
 installer prints a note and the summary says `boundary: left as is`. Upgrade
 note: a target installed before this change copied this repository's `own`
 and keeps it; its owner should check that line.
+
+Since item #112 every target also gets the identity helper
+(`tools/identity/app_token.py`) and the scripts of the two checks
+(`tools/guard/decision_line.py`, `tools/guard/approval_check.py`); a GitHub
+target gets the workflow `agent-approval-check.yml` and, once, the ruleset
+file `.github/rulesets/main.json`. None of it acts until the target names
+its own: a new `.claude/guard.json` never carries the kit's `app`,
+`identity`, `approval` or `owner_verbs`, so the helper's `SessionStart` hook
+does nothing and `gh` stays as it is, both checks post no status and say
+"not configured" in the job's log, and the ruleset file binds nothing until
+the target's owner applies it to the forge. The file requires `ci`, the
+kit's own CI job, which the kit does not ship: before applying it, put the
+target's own required check in place of `ci` and name the target's agents
+under `identity`, or every merge stays blocked (it fails closed). Upgrade
+note: an install between items #108 and #112 copied the kit's own `app`
+line into the target's `.claude/guard.json`; the installer never edits that
+file, so it prints a note when the line is there, and the target's owner
+removes the line unless the repository installed that App. Upgrade note:
+`.claude/settings.json` is the target's own after its first install, so a
+target installed before item #108 adds the hook by hand, as one more entry
+of the `hooks` list under `SessionStart`:
+
+```json
+{
+  "type": "command",
+  "command": "python3 \"${CLAUDE_PROJECT_DIR:-.}\"/tools/identity/app_token.py session-env",
+  "timeout": 10,
+  "statusMessage": "identity"
+}
+```
 
 Into the home account, Claude Code only (agents and skills under `~/.claude`):
 
@@ -216,6 +253,24 @@ On the server and in CI:
   range and the guards (test tampering, image tags); `label-lint.yml` reports
   label mistakes on issue events and nightly, as a comment plus one tracking
   issue, and never edits.
+- GitHub, since item #107 (Phase 2 steps 2.2 and 2.6):
+  `agent-approval-check.yml` runs from `main`, after `ci` and on an
+  `/approve` comment that is written, edited or deleted, and checks out
+  `main` only. Its job `approval` (`tools/guard/approval_check.py`) posts the
+  status `agent-approval-check`: `success` when neither the opener nor any
+  commit's author or committer is in the key `identity` of
+  `.claude/guard.json`; otherwise only once the owner's approval of the head
+  counts by the tracker's own rule (above). Its job `decision-line`
+  (`tools/guard/decision_line.py`) fails a change to a control (every path
+  of the guard's `guard-config` rule, and `tools/orchestration/`,
+  `tools/review/`, `tools/egress/`, `tools/box/`, `tools/identity/`,
+  `.github/rulesets/`) without an added `DECISIONS.md` line. Without
+  `identity` neither job posts a status. A pull request into another branch
+  gets none either. `.github/rulesets/main.json` is the ruleset that
+  requires both statuses and `ci`, pinned to GitHub Actions. The owner
+  applied it on 2026-12-03 at step 2.7 (item #111); `assert_run.py ruleset`,
+  run under his login, compares the live ruleset with it, and `merge-ready`
+  compares its rules before each merge.
 - Azure DevOps: `azure-pipelines.yml` runs the same gates on `main` and, through
   a build-validation branch policy, on every PR, and leases every run that is
   not a PR build so the logs of `main` outlive retention;
@@ -287,6 +342,61 @@ variables (`KZ_TRACKER_REPO`, `KZ_TRACKER_AREA`, `KZ_TRACKER_ADO_MODE`,
   that is the agreed route for installs. The guard reads text and prompts; it
   is no sandbox, and `DECISIONS.md` (2026-11-16, 2026-11-17, 2026-11-18 and
   2026-11-19) lists the forms it does not see.
+- Since guard 0.13.0 (item #109, Phase 2 step 2.1b) a session works only as
+  the clone's identity, with the token it was started with, and never
+  approves. Denied: a commit, merge, revert, tag, cherry-pick, rebase, am,
+  pull, push, stash or notes call under another identity (`-c user.*=`,
+  `--config-env`, `--author`, `GIT_AUTHOR_*` or `GIT_COMMITTER_*` in front,
+  through `env` or exported on the line); a `git config` at any scope of the
+  clone's identity, signing, credential helper or includes, or of
+  `core.askPass`, `core.sshCommand` or `http.extraHeader|cookieFile|sslCert|sslKey`,
+  a section of these dropped or renamed, and a write of `.git/config`, of the
+  global git configuration or of a ref file below `.git` (or of `commondir`,
+  `gitdir` or a `.git` file); a token, login or credential source of another origin
+  (`GH_TOKEN`, `GITHUB_TOKEN` or `GH_CONFIG_DIR` set to a value, another
+  `HOME` or `XDG_CONFIG_HOME` for `gh` or `git`, `gh auth
+  login|logout|switch|refresh|setup-git`, `GIT_ASKPASS`, `GIT_CONFIG_*`,
+  `GIT_SSH`, `GIT_SSH_COMMAND`, `SSH_AUTH_SOCK`, `SSH_ASKPASS`, `-c
+  credential.*` or `include.path`, a token in a URL); a `security` call that
+  names the App's key (`agent-app-key`) or exports; an approving review in
+  any form (`gh pr review --approve`, the reviews API, GraphQL, the
+  harness's GitHub tools) and a comment the tracker would count as
+  `/approve` (a line that starts `/approve` after any white space, in `gh pr
+  comment`, `gh api`, GraphQL or the harness's tools, a call with a word the
+  line does not show as plain text, an option included, when the line names
+  `/approve`, and a body from standard input on a line that names
+  `/approve`); gh's options are read as its flag library reads them (`-ab`,
+  `-a=true`, `-b=…`, `-if k=v`), and a review call with a word the guard
+  cannot read asks where the line does not name approve; a write of
+  a protected branch by `git branch -f|-m|-M`, the new name of `git branch
+  -c|-C`, `git checkout -B`, `git switch -C`, a fetch or pull refspec or
+  `--refmap` or `git update-ref --stdin`, its creation (`git branch main X`,
+  `checkout -b`, `switch -c` or a prefix of `--create`, `--orphan`,
+  `worktree add -b`),
+  and a fetch into
+  `refs/remotes/`. Plumbing that
+  takes the identity from its input (`git commit-tree` with an override,
+  `git hash-object -w -t commit|tag`, `git mktag`, `git fast-import`) asks,
+  and so does `-c remote.*` or `url.*.insteadOf` for one call. `guard-config`
+  also covers `tools/egress/`, `tools/box/`, `tools/identity/` and
+  `.github/rulesets/`. On the host, once `.claude/guard.json` on
+  `refs/remotes/origin/main` holds `"approval": "required"` (written at step
+  2.7, item #111; `install.sh` never copies it into a new target, whose forge
+  does not require the owner's approval yet), the exact-head merge
+  `gh pr merge N --match-head-commit SHA` runs with no ask and leaves a
+  `logged` line in the decision log; the guard reads that file with local
+  git calls in the project folder the harness names (`CLAUDE_PROJECT_DIR`),
+  only for that form and a call in the project's own
+  clone (a linked worktree counts, a nested clone does not) whose one remote
+  is `origin`, with no gh default set elsewhere and no `GH_REPO`; any failure
+  keeps the ask. So does a head that changes a path `guard-config` guards or
+  deletes a test file, read from its merge base with that ref, or a head the
+  clone does not hold. Not seen: a body in a file or built at run time
+  without `/approve` on the line, a script that calls `git config` or
+  `security` itself, local refs or files a host session forges, and, for
+  every rule but the approval reading, a command word or option the shell
+  builds (`{git,} push --force origin main`, backlog #130) (`DECISIONS.md`,
+  2026-11-30).
 - Since guard 0.12.3 (item #119) `host-install` also asks before a host call
   whose command is `cargo`, `rustup`, `rustc`, a `cargo-<tool>` or another
   `rustup` proxy (`rustdoc`, `rustfmt`, `clippy-driver`, `rust-analyzer`,
@@ -563,9 +673,20 @@ or gap, 2 usage):
 - `tools/orchestration/assert_run.py merge-ready N [--repo DIR]`: pull request
   N is open, its head is the tip at origin and locally, its checks are green,
   the newest fresh-review receipt for the head says APPROVE or COMMENT (open
-  findings of a COMMENT are not checked: answer each before the merge) and it
-  adds a `DECISIONS.md` line;
-  prints `gh pr merge N --merge --match-head-commit <sha>`, never merges.
+  findings of a COMMENT are not checked: answer each before the merge), it
+  adds a `DECISIONS.md` line, and (from step 2.7) the live ruleset equals
+  `.github/rulesets/main.json` in its name, target, enforcement, conditions
+  and rules; prints `gh pr merge N --merge --match-head-commit <sha>`, never
+  merges. A session runs it as the App, whose token reads the ruleset's
+  `bypass_actors` as null and may not read the default workflow token, so
+  `merge-ready` leaves both out and says so in one line; `ruleset` (below),
+  run under the owner's login, reads them.
+- `tools/orchestration/assert_run.py ruleset [--file PATH] [--repo DIR]`
+  (item #107): the live ruleset named as in the file (default
+  `.github/rulesets/main.json`) equals it rule by rule, and the default
+  workflow token is `read` and cannot approve. The owner applied the file on
+  2026-12-03 (step 2.7); run as the App it fails on `bypass_actors` and the
+  workflow token, which only an admin reads, so it is his to run.
 - `tools/orchestration/brief_lint.py FILE...`: a brief has every field of
   `brief-template.md` once, none empty, a command as done evidence and a
   number as size limit.
@@ -592,15 +713,27 @@ or gap, 2 usage):
 - No session starts until the probe's record shows that a hook's `deny`
   holds with permission checks off for the pinned CLI (`run` reads
   `verified.json`).
-- Before the first start the owner stores two tokens (plan section 7):
-  `agent-box-claude` (from `claude setup-token`) and `agent-box-github` (a
-  fine-grained token for this repository: Contents, Pull requests and Issues
-  read and write, 30 days), each with `security add-generic-password -U -a
-  "$USER" -s <name> -w`. `setup-token` prints its token wrapped over two
-  lines and the prompt stops at the first line break, so after copying it
-  run `pbpaste | tr -d ' \n' | pbcopy` to join it, check that
-  `pbpaste | wc -c` says 108 (on 2.1.323), then paste. A missing, expired or revoked token stops the start
-  with its name; nothing falls back to the owner's own login.
+- Before the first start the owner stores one token (plan section 7):
+  `agent-box-claude` (from `claude setup-token`), with `security
+  add-generic-password -U -a "$USER" -s agent-box-claude -w`. `setup-token`
+  prints its token wrapped over two lines and the prompt stops at the first
+  line break, so after copying it run `pbpaste | tr -d ' \n' | pbcopy` to
+  join it, check that `pbpaste | wc -c` says 108 (on 2.1.323), then paste.
+- GitHub is the App's (Phase 2 step 2.1c, item #110). For each box the
+  wrapper mints an installation token with `tools/identity/app_token.py`
+  (the key stays in the host's Keychain entry `agent-app-key`), writes it to
+  `~/.agent-box/boxes/NAME/github/token`, which the box mounts read-only as
+  the folder `/run/agent-box/github`, and replaces it by one rename when
+  less than 15 minutes are left, for as long as the wrapper lives (log:
+  `boxes/NAME/token.log`). At a clean exit it revokes the token and removes
+  the file; after a crash the token ends at its expiry, within the hour.
+  In the box `gh` is a root-owned shim that reads that file at each call;
+  git's credential helper goes through it, the firewall's one request reads
+  the same file, and box commits name the App's bot. The host's `GH_TOKEN`
+  and `GITHUB_TOKEN` never reach a box. A missing Claude token or a failed
+  first mint stops the start with the reason; nothing falls back to the
+  owner's own login. The Keychain entry `agent-box-github` is read by
+  nothing any more.
 - At every start the wrapper sets `core.hooksPath .githooks` in the work
   clone, inside a container, when the clone has `.githooks/commit-msg`, so a
   box commit with a bad message is refused at commit time. The session can
@@ -613,6 +746,60 @@ or gap, 2 usage):
   does not say `boundary: own`), or a place where the tokens are hidden from
   the session. What the probe found is the `box` key of
   `tools/orchestration/verified.json` (`python3 tools/box/box_probe.py`).
+
+### Identity (`tools/identity/`; Phase 2 step 2.1a, item #108)
+
+A session on the host works on GitHub as the GitHub App named by the key
+`app` of `.claude/guard.json`, never as the owner. The kit installs the
+helper into every target (item #112) but never the key `app`: a target
+names its own App, and until it does the hook does nothing.
+
+- `python3 tools/identity/app_token.py token` prints an installation token
+  for this repository alone, with the App's three permissions (Contents, Pull
+  requests and Issues, write). It keeps the last one in
+  `agent-app-token.json`, mode 0600, in the clone's git directory, and makes a
+  new one when less than 10 minutes are left. The App's private key stays in
+  the Keychain entry `agent-app-key` (the PEM as one base64 line);
+  `/usr/bin/security` hands it over a pipe to `/usr/bin/openssl`, which signs
+  the JWT. The key is never an argument, a file or output. The Keychain read
+  has 20 s (time to answer a Keychain dialog), the signing 10 s; after a
+  failed attempt `token` answers no token at once for 60 s (the mark
+  `agent-app-token.failed` beside the cache), so a dialog nobody answers or
+  an unreachable API holds one Bash call, not each one.
+- `python3 tools/identity/app_token.py setup`, run once per clone, writes the
+  clone's own git configuration, which its worktrees share: the bot's name
+  and address (`<user id>+<slug>[bot]@users.noreply.github.com`),
+  `commit.gpgsign=false`, and for this repository's https address an emptied
+  helper list followed by `app_token.py git-credential`. From then on every
+  commit and push in this clone is the App's, the owner's own terminal
+  included: a commit of his own here needs `git -c user.name=… -c
+  user.email=… -c commit.gpgsign=true commit …` (plan section 6, line 4).
+  When no token can be made the helper answers `quit=1`, so git stops and
+  nothing falls back to his stored login; after a 401 git's `erase` drops
+  the rejected token from the cache, so the next push makes a new one.
+  `setup` refuses, and the hook below warns, when origin's fetch or push
+  address as git resolves it (`pushurl`, `insteadOf`, `pushInsteadOf`) is
+  not the repository's https address: a push there would not ask the helper
+  and would go out with another login. It reads origin alone: a push to
+  another remote, or to an address typed on the command line, is not
+  checked (named in `DECISIONS.md`).
+- The `SessionStart` hook `app_token.py session-env` appends one line to the
+  file `CLAUDE_ENV_FILE` names; Claude Code sources it before each Bash call,
+  a subagent's included, so `gh` takes `GH_TOKEN` from `token` at each call.
+  Without a token `GH_TOKEN` is `app-token-unavailable` and `gh` fails with
+  401. The hook warns when `setup` has not run. It reads no Keychain and
+  calls no network (hooks stay fast, harness notes in `AGENTS.md`): the
+  first Bash call makes the token.
+- `python3 tools/identity/probe.py` answers what the token is and may do into
+  the key `identity` of `tools/orchestration/verified.json` (rerun it after a
+  new key); `--live` also writes, as the App, on two throwaway branches, and
+  replaces only the `date` and `questions` of the record's `live` part. A
+  write or merge counts as refused only on 403 or 404; any other answer
+  that is no success is `inconclusive`.
+- The key is rotated by hand once a quarter: the next by 2027-02-28.
+- It is not: an identity for Copilot, whose `gh` acts as the person (only its
+  commits show the App, where `setup` ran), a key out of reach of the owner's
+  own processes, or a check: the forge's ruleset and the approval check are.
 
 ### Rust workspace (`tools/rs/`; Phase 3 step 3.2, a skeleton)
 

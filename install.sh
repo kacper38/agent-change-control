@@ -40,10 +40,19 @@ install_into() {
   target="$(cd "$target" && pwd)"
   # A new target's guard config gets the chosen boundary in place of the kit's own line, and an empty `workflows`:
   # the kit's list binds the kit's own reviewed files, which no task repo reviewed (item #69). No `owner_verbs` either:
-  # the kit owner's delegation of the owner verbs is never a new target's (item #103). Checked before any copy.
+  # the kit owner's delegation of the owner verbs is never a new target's (item #103). No `identity`: the kit owner's
+  # agent logins and addresses are never a new target's, whose checks say "not configured" until it names its own
+  # (item #107). No `approval`: the kit's switch says its own forge requires the owner's /approve; a new target's does
+  # not until its own ruleset is applied, so the host's merge keeps its ask there (item #111). No `app`: the kit owner's
+  # GitHub App is never a new target's; with it the identity helper's SessionStart hook would point gh at an App the
+  # target never installed (item #112). Checked before any copy.
   local own_line='^[[:space:]]*"boundary": "own",?[[:space:]]*$' boundary_note="left as is (existing file)"
   local wf_line='^[[:space:]]*"workflows": \[.*\],?[[:space:]]*$'
   local verbs_line='^[[:space:]]*"owner_verbs": "[[:alnum:]_-]+",[[:space:]]*$'  # with the comma: dropping it is safe
+  # one line, with the comma, no brace inside (so no other key shares the line): dropping it is safe
+  local ident_line='^[[:space:]]*"identity": \{[^{}]*\},[[:space:]]*$'
+  local appr_line='^[[:space:]]*"approval": "[[:alnum:]_-]+",[[:space:]]*$'  # with the comma: dropping it is safe
+  local app_line='^[[:space:]]*"app": \{[^{}]*\},[[:space:]]*$'  # as identity: one line of its own, with the comma
   if [[ ! -e "$target/.claude/guard.json" ]]; then
     [[ "$(grep -cE "$own_line" "$HERE/.claude/guard.json" || true)" == 1 ]] || {
       echo "install.sh: expected exactly one \"boundary\": \"own\" line in $HERE/.claude/guard.json" >&2; exit 1; }
@@ -54,6 +63,18 @@ install_into() {
     [[ "$verbs" == 0 || ( "$verbs" == 1 && "$(grep -cE "$verbs_line" "$HERE/.claude/guard.json" || true)" == 1 ) ]] || {
       echo "install.sh: expected \"owner_verbs\": \"<word>\", (with the comma) on exactly one line of its own in" \
         "$HERE/.claude/guard.json, or no \"owner_verbs\"" >&2; exit 1; }
+    local ident; ident="$(grep -c '"identity"' "$HERE/.claude/guard.json" || true)"
+    [[ "$ident" == 0 || ( "$ident" == 1 && "$(grep -cE "$ident_line" "$HERE/.claude/guard.json" || true)" == 1 ) ]] || {
+      echo "install.sh: expected \"identity\": {...}, (with the comma) on exactly one line of its own in" \
+        "$HERE/.claude/guard.json, or no \"identity\"" >&2; exit 1; }
+    local appr; appr="$(grep -c '"approval"' "$HERE/.claude/guard.json" || true)"
+    [[ "$appr" == 0 || ( "$appr" == 1 && "$(grep -cE "$appr_line" "$HERE/.claude/guard.json" || true)" == 1 ) ]] || {
+      echo "install.sh: expected \"approval\": \"<word>\", (with the comma) on exactly one line of its own in" \
+        "$HERE/.claude/guard.json, or no \"approval\"" >&2; exit 1; }
+    local app; app="$(grep -c '"app"' "$HERE/.claude/guard.json" || true)"
+    [[ "$app" == 0 || ( "$app" == 1 && "$(grep -cE "$app_line" "$HERE/.claude/guard.json" || true)" == 1 ) ]] || {
+      echo "install.sh: expected \"app\": {...}, (with the comma) on exactly one line of its own in" \
+        "$HERE/.claude/guard.json, or no \"app\"" >&2; exit 1; }
     boundary_note="$boundary (new file)"
   fi
   if [[ -z "$forge" ]]; then
@@ -107,15 +128,24 @@ install_into() {
       init)
         if [[ -e "$target/$dst" ]]; then
           skipped=$((skipped + 1))
-          [[ "$src" == ".claude/guard.json" ]] && \
+          if [[ "$src" == ".claude/guard.json" ]]; then
             echo "  note: .claude/guard.json exists; boundary left as it is (check it: client is the default for new targets)"
+            # an install before item #112 copied the kit's own `app` line; with the helper now in the kit its hook
+            # would act as the kit's App there (item #112, review 1). The file stays untouched; the note names it.
+            local kit_app; kit_app="$(grep -E "$app_line" "$HERE/$src" || true)"
+            if [[ -n "$kit_app" ]] && grep -qxF -- "$kit_app" "$target/$dst"; then
+              echo "  note: .claude/guard.json names the kit's own GitHub App (its \"app\" line); remove that line" \
+                "unless this repository installed that App: the identity helper's hook acts as the App it names"
+            fi
+          fi
         else
           mkdir -p "$target/$(dirname "$dst")"
           if [[ "$src" == "CLAUDE.md" ]]; then printf '@AGENTS.md\n' > "$target/CLAUDE.md"
           elif [[ "$src" == ".claude/guard.json" ]]; then
             sed -E -e "s/^([[:space:]]*\"boundary\": )\"own\"(,?[[:space:]]*)\$/\\1\"$boundary\"\\2/" \
               -e "s/^([[:space:]]*\"workflows\": )\\[.*\\](,?[[:space:]]*)\$/\\1[]\\2/" \
-              -e "/$verbs_line/d" "$HERE/$src" > "$target/$dst"
+              -e "/$verbs_line/d" -e "/$ident_line/d" -e "/$appr_line/d" -e "/$app_line/d" \
+              "$HERE/$src" > "$target/$dst"
           else cp "$HERE/$src" "$target/$dst"; fi
           inited=$((inited + 1))
         fi ;;

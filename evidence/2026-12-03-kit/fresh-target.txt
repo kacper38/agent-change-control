@@ -1,0 +1,66 @@
+## kit: 3e3a79d7aeeaa612d826212460c6c8737b22a01f (docs: the kit's Phase 2 parts and the rules kept from the build)
+## date: 2026-12-03T14:58:24Z
+
+## 1. ci.yml 'installer is idempotent' (target folder without git)
+bash -n: ok
+Kit installed into <W>/kit-target — changes: 73 (copied 65, initialized 8), unchanged 0, kept 0, init-only skipped 0
+  forge: github (detected: no Azure DevOps origin); entries for the other forge skipped: 3
+  boundary: client (new file)
+  note: .claude/guard.json exists; boundary left as it is (check it: client is the default for new targets)
+Kit installed into <W>/kit-target — changes: 0 (copied 0, initialized 0), unchanged 65, kept 0, init-only skipped 8
+  forge: github (detected: no Azure DevOps origin); entries for the other forge skipped: 3
+  boundary: left as is (existing file)
+second run: changes: 0 -> ok
+kit-version: present
+
+## 2. a new git init folder: two installs
+  git config core.hooksPath .githooks (commit-msg gate active)
+Kit installed into <W>/target — changes: 73 (copied 65, initialized 8), unchanged 0, kept 0, init-only skipped 0
+  forge: github (detected: no Azure DevOps origin); entries for the other forge skipped: 3
+  boundary: client (new file)
+  note: .claude/guard.json exists; boundary left as it is (check it: client is the default for new targets)
+Kit installed into <W>/target — changes: 0 (copied 0, initialized 0), unchanged 65, kept 0, init-only skipped 8
+  forge: github (detected: no Azure DevOps origin); entries for the other forge skipped: 3
+  boundary: left as is (existing file)
+second run: changes: 0 -> ok
+core.hooksPath: .githooks
+guard.json boundary: client
+guard.json keys: ['_about', 'boundary', 'host_install', 'protected_branches', 'scratch_md_mode', 'telemetry_dir', 'workflows']
+installed, same bytes: tools/identity/app_token.py
+installed, same bytes: tools/guard/decision_line.py
+installed, same bytes: tools/guard/approval_check.py
+installed, same bytes: .github/workflows/agent-approval-check.yml
+installed, same bytes: .github/rulesets/main.json
+probe.py: not installed
+
+## 3. each installed Python file compiles on 3.9 and 3.13
+python files: 20
+3.9.6 compiled ok
+3.13.13 compiled ok
+
+## 4. the installed guard (hook pre, Claude Code form), cwd and CLAUDE_PROJECT_DIR = the target
+branch: main
+git push --force origin main                                   -> deny [git-guard: force push. Work on a branch and open a PR; force pushes and hook bypasses are never auto-approved.] (exit 2)
+git commit -m y                                                -> deny [protected-branch: `git commit` on 'main' (<scratch>] (exit 2)
+branch: feat/x
+git commit -m y                                                -> silent (exit 0)
+git push origin feat/x                                         -> silent (exit 0)
+git push --force origin feat/x                                 -> deny [git-guard: force push. Work on a branch and open a PR; force pushes and hook bypasses are never auto-approved.] (exit 2)
+git -c user.name=x commit -m y                                 -> deny [git-guard: `git -c user.name` sets another identity than the clone's for a commit or a push; a session commits and pushes only as the identity `python] (exit 2)
+gh pr review 3 --approve                                       -> deny [tracker-guard: `gh pr review --approve` approves a pull request; an approval is the owner's, never a session's: it comes from the owner's own `/approv] (exit 2)
+env -u GH_TOKEN gh pr list                                     -> deny [secret-shell: `env -u GH_TOKEN` (gh and git fall back to the stored login) reads stored credentials (a keychain item, a credential helper or the owner] (exit 2)
+gh pr merge 3 --match-head-commit 0123456789abcdef0123456789abcdef01234567 -> ask [tracker-guard: `gh pr merge` merges a pull request, which is the owner's call. Confirm the command.] (exit 0)
+
+## 5. without identity the checks report not configured (no forge call before that point)
+decision-line: not configured: .claude/guard.json on the default branch has no key `identity`; no status posted
+exit 0
+agent-approval-check: not configured: .claude/guard.json on the default branch has no key `identity`; no status posted
+exit 0
+
+## 6. without app the SessionStart hook writes nothing
+exit 0
+env file bytes: 0
+
+## 7. ci.yml 'installer sets core.hooksPath only when unset'
+unset -> .githooks: ok
+husky kept: ok

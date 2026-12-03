@@ -1,0 +1,27 @@
+checks.sh sha256 5f2df5c8967d41e3223fc502db5a70715f89ba89842d808071d141d9251f9ff9
+head 7e807c61416d396ee58748a2187fd771e9325d9a (Merge remote-tracking branch 'origin/main' into ci/conformance-job)
+clean: yes
+uname Darwin arm64
+
+== ruff (Python 3.13)
+ruff 0.17.3
+All checks passed!
+
+== actionlint
+1.7.12
+no finding
+
+== Python 3.9: 3.9.6 pytest 8.4.2
+collected, one full run:           12497 tests collected in 1.74s
+collected, test (--ignore=tools/guard/tests/conformance): 12463 tests collected in 1.75s
+collected, conformance (tools/guard/tests/conformance):   34 tests collected in 0.02s
+run, test job's call:        12453 passed, 10 skipped in 331.37s (0:05:31)
+run, conformance job's call: 34 passed in 146.67s (0:02:26)
+
+== Python 3.13: 3.13.13 pytest 9.2.0
+collected, one full run:           12497 tests collected in 1.34s
+collected, test (--ignore=tools/guard/tests/conformance): 12463 tests collected in 1.33s
+collected, conformance (tools/guard/tests/conformance):   34 tests collected in 0.02s
+run, test job's call:        12453 passed, 10 skipped in 249.87s (0:04:09)
+run, conformance job's call: 34 passed in 80.66s (0:01:20)
+exit 0

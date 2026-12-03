@@ -126,9 +126,11 @@ the session id is the real one, and that what an evidence line points at
 proves its criterion. The transcript on the owner's machine and a read of
 the record answer those.
 With the line on the default branch, a change can be promoted, merged and
-closed with no act of the owner on record; `docs/RULES.md` (row S-2) names
-when that ends. `install.sh` leaves the line out of a new target's file, so
-no repository inherits the delegation from the kit.
+closed with no act of the owner on record. Here the delegation ended at the
+switch on 2026-12-03 (step 2.7, item #111), and its row S-2 left
+`docs/RULES.md` with the build's other relaxations at delivery (item #112).
+`install.sh` leaves the line out of a new target's file, so no repository
+inherits the delegation from the kit.
 
 PR bodies say `Refs #N`, never `Fixes` or `Closes`: closing is the owner's
 protocol, not the forge's. Before the PR, `bin/fresh-review` sends the diff to
@@ -166,6 +168,29 @@ existing `.claude/guard.json` is never touched, not even with `--force`; the
 installer prints a note and the summary says `boundary: left as is`. Upgrade
 note: a target installed before this change copied this repository's `own`
 and keeps it; its owner should check that line.
+
+Since item #112 every target also gets the identity helper
+(`tools/identity/app_token.py`) and the scripts of the two checks
+(`tools/guard/decision_line.py`, `tools/guard/approval_check.py`); a GitHub
+target gets the workflow `agent-approval-check.yml` and, once, the ruleset
+file `.github/rulesets/main.json`. None of it acts until the target names
+its own: a new `.claude/guard.json` never carries the kit's `app`,
+`identity`, `approval` or `owner_verbs`, so the helper's `SessionStart` hook
+does nothing and `gh` stays as it is, both checks post no status and say
+"not configured" in the job's log, and the ruleset file binds nothing until
+the target's owner applies it to the forge. Upgrade note:
+`.claude/settings.json` is the target's own after its first install, so a
+target installed before item #108 adds the hook by hand, as one more entry
+of the `hooks` list under `SessionStart`:
+
+```json
+{
+  "type": "command",
+  "command": "python3 \"${CLAUDE_PROJECT_DIR:-.}\"/tools/identity/app_token.py session-env",
+  "timeout": 10,
+  "statusMessage": "identity"
+}
+```
 
 Into the home account, Claude Code only (agents and skills under `~/.claude`):
 
@@ -718,7 +743,9 @@ or gap, 2 usage):
 ### Identity (`tools/identity/`; Phase 2 step 2.1a, item #108)
 
 A session on the host works on GitHub as the GitHub App named by the key
-`app` of `.claude/guard.json`, never as the owner.
+`app` of `.claude/guard.json`, never as the owner. The kit installs the
+helper into every target (item #112) but never the key `app`: a target
+names its own App, and until it does the hook does nothing.
 
 - `python3 tools/identity/app_token.py token` prints an installation token
   for this repository alone, with the App's three permissions (Contents, Pull

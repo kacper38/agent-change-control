@@ -35,10 +35,12 @@ def main(transcript):
     out = [HEAD]
     rows = []
     asked = {}  # tool_use id -> the texts of its questions under LABEL
+    unread = 0  # lines that are not JSON: counted and printed, so a row this script cannot read is not silent
     for line in open(transcript, encoding="utf-8"):
         try:
             row = json.loads(line)
         except ValueError:
+            unread += 1
             continue
         content = (row.get("message") or {}).get("content")
         if not isinstance(content, list):
@@ -62,6 +64,7 @@ def main(transcript):
                 body = part.get("content")
                 if isinstance(body, list):
                     body = "".join(p.get("text", "") for p in body if isinstance(p, dict))
+                body = body if isinstance(body, str) else ""  # no answer line: the check below then fails
                 answers = (row.get("toolUseResult") or {}).get("answers") or {}
                 rows.append(("answer", row.get("uuid"), digest(line)))
                 out.append(f"Answered: {row['timestamp']}\n")
@@ -72,7 +75,8 @@ def main(transcript):
                     out.append(f"His answer: \"{label}\"\n")
     if asked or len(rows) != 4:
         sys.exit(f"expected two questions, each with its answer; found {len(rows)} rows, {len(asked)} unanswered")
-    out.append(f"Copied from: {pathlib.Path(transcript).name} (the file is named by the session's id)")
+    out.append(f"Copied from: {pathlib.Path(transcript).name} (the file is named by the session's id);"
+               f" lines that are not JSON, skipped: {unread}")
     for what, uuid, sha in rows:
         out.append(f"  row of the {what}: uuid {uuid}, sha256 of its line without the newline {sha}")
     out.append(f"owner-crates-export.py sha256 {hashlib.sha256(pathlib.Path(__file__).read_bytes()).hexdigest()}")

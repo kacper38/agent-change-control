@@ -1,0 +1,2 @@
+{"ts":"2026-01-01T10:00:00Z","session":"synthetic-s1","call":"c1","verdict":"ask","rules":{"delete-guard":"ask"}}
+{"ts":"2026-01-01T10:00:00.123Z","session":"synthetic-s1","call":"c5","verdict":"ask","rules":{"delete-guard":"ask"}}

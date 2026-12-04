@@ -1,0 +1,19 @@
+$ python3 -I quote-check.py listed-twice/plan.md listed-twice/table.json listed-twice listed-twice/owner.txt
+quote-check, run 2026-12-04 16:25:19 UTC
+plan: plan.md, sha256 006227e0e34b14103f4df95b9dc330b4172cd7c19df0f34ec94aae9b1490f74c
+this script: sha256 5c3700f2bdb59ca331c5716d9ebf5830cbf7146c45f1e48e86e4c9b8538a820d
+table: table.json, sha256 40e199c65ee29016b75a8751b46be56eec21a34d2e66d482441c66b12e940c9b
+owner's words: owner.txt, sha256 e6a7130cc2487ce77806b0b5ecf3512f34ef78522a828229faa70e3cda93ff4c, 0 messages
+
+FAIL  listed more than once in quotations.json: foo bar
+
+FILE  source.txt
+      sha256 0031b8b401ada30a999f37dd5d104b3151f1a2e988fdccd0606fa65a5d599461
+
+term   line 1: foo bar
+
+web: 0 found, 0 not found
+repo: 0 found, 0 not found
+owner: 0 found, 0 not found
+spans in the plan: 1; result: FAIL (1)
+# exit 1

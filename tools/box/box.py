@@ -40,6 +40,7 @@ import os
 import pathlib
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -455,28 +456,64 @@ def judge_bin_folder(root: str, sha: str) -> str:
     return os.path.join(root, "judge-bin", sha)
 
 
+def read_regular(path: str) -> bytes:
+    """The bytes of path, read without following a link and only from a regular file: the program's folder was
+    writable by the build container, so the host takes nothing there on trust. Raises OSError otherwise."""
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    with os.fdopen(fd, "rb") as fh:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise OSError(f"{path} is not a regular file")
+        return fh.read()
+
+
 def file_sha256(path: str) -> str:
-    with open(path, "rb") as fh:
-        return hashlib.sha256(fh.read()).hexdigest()
+    return hashlib.sha256(read_regular(path)).hexdigest()
+
+
+def entry_kind(path: str) -> str:
+    try:
+        mode = os.lstat(path).st_mode
+    except FileNotFoundError:
+        return "missing"
+    except OSError as exc:
+        return f"not to be looked at ({exc})"
+    if stat.S_ISLNK(mode):
+        return "a link"
+    if stat.S_ISDIR(mode):
+        return "a directory"
+    return "a regular file" if stat.S_ISREG(mode) else "neither a regular file nor a directory"
+
+
+def entries_differ(folder: str, names: tuple) -> str:
+    """'' when folder holds exactly names, each a regular file and not a link; otherwise the first difference."""
+    try:
+        found = os.listdir(folder)
+    except OSError as exc:
+        return f"the folder cannot be listed ({exc})"
+    for name in names:
+        kind = entry_kind(os.path.join(folder, name))
+        if kind != "a regular file":
+            return f"{name} is {kind}"
+    for name in sorted(set(found) - set(names)):
+        return f"it holds {name}, {entry_kind(os.path.join(folder, name))}, besides {', '.join(names)}"
+    return ""
 
 
 def check_judge_program(folder: str, judge: str) -> None:
-    """The check of a program folder at every start, a fresh build included: guard a regular file and not a link,
-    build.json one JSON object whose source is the judge's source digest, and guard.sha256 naming the sha256 guard
-    has now. The record lies beside the program: it catches a changed or damaged file, not someone who can write in
-    the owner's home folder and change both. Nothing is deleted on a failure."""
+    """The check of a program folder at every start, a fresh build included: exactly guard, build.json and
+    guard.sha256, each a regular file and not a link and read without following one; build.json one JSON object
+    whose source is the judge's source digest, and guard.sha256 naming the sha256 guard has now. The record lies
+    beside the program: it catches a changed or damaged file, not someone who can write in the owner's home folder
+    and change both. Nothing is deleted on a failure."""
     def refuse(what: str):
         raise BoxError(f"the judge's program in {folder} does not pass the check: {what}; nothing is deleted: look "
                        f"at the folder and remove it, and the next start builds it anew")
 
-    guard = os.path.join(folder, "guard")
-    if os.path.islink(guard):
-        refuse("guard is a link")
-    if not os.path.isfile(guard):
-        refuse("guard is missing or not a regular file")
+    what = entries_differ(folder, ("guard", "build.json", "guard.sha256"))
+    if what:
+        refuse(what)
     try:
-        with open(os.path.join(folder, "build.json"), encoding="utf-8") as fh:
-            facts = json.loads(fh.read())
+        facts = json.loads(read_regular(os.path.join(folder, "build.json")).decode("utf-8"))
     except (OSError, ValueError) as exc:
         refuse(f"build.json is not readable ({exc})")
     try:
@@ -487,11 +524,13 @@ def check_judge_program(folder: str, judge: str) -> None:
     if got != want:
         refuse(f"build.json names the source {json.dumps(got)[:80]}, the judge's tools/rs has {want}")
     try:
-        with open(os.path.join(folder, "guard.sha256"), encoding="utf-8") as fh:
-            record = fh.read()
-    except OSError:
-        refuse("guard.sha256 is missing or not readable")
-    now = file_sha256(guard)
+        record = read_regular(os.path.join(folder, "guard.sha256")).decode("utf-8")
+    except (OSError, ValueError) as exc:
+        refuse(f"guard.sha256 is not readable ({exc})")
+    try:
+        now = file_sha256(os.path.join(folder, "guard"))
+    except OSError as exc:
+        refuse(f"guard is not readable ({exc})")
     if record != f"{now}  guard\n":
         refuse(f"guard has the sha256 {now}, guard.sha256 records {record.strip()[:80]!r}")
 
@@ -535,9 +574,12 @@ def build_judge_program(image: str, folder: str, sha: str, judge: str) -> None:
             last = "\n  ".join((r.stdout or "").strip().splitlines()[-10:]) or "no output"
             raise BoxError(f"building the judge's program for {sha[:12]} in {image} failed (exit {r.returncode}); "
                            f"its last lines:\n  {last}")
+        what = entries_differ(tmp, ("guard", "build.json"))  # the container has exited; the host trusts no entry
+        if what:
+            raise BoxError(f"the build of the judge's program for {sha[:12]} left {tmp} not as the host takes it: "
+                           f"{what}; it must hold guard and build.json, each a regular file and not a link")
         try:
-            with open(os.path.join(tmp, "build.json"), encoding="utf-8") as fh:
-                facts = json.loads(fh.read())
+            facts = json.loads(read_regular(os.path.join(tmp, "build.json")).decode("utf-8"))
         except (OSError, ValueError) as exc:
             raise BoxError(f"the judge's program for {sha[:12]} gave no readable build.json: {exc}") from None
         if not isinstance(facts, dict) or not isinstance(facts.get("source"), str):
@@ -550,8 +592,14 @@ def build_judge_program(image: str, folder: str, sha: str, judge: str) -> None:
         if facts["source"] != want:
             raise BoxError(f"the judge's program for {sha[:12]} reports the source digest {facts['source']}, the "
                            f"judge's tools/rs has {want}; look at tools/rs/build.sh of the judge")
-        with open(os.path.join(tmp, "guard.sha256"), "w", encoding="utf-8") as fh:
-            fh.write(f"{file_sha256(os.path.join(tmp, 'guard'))}  guard\n")
+        try:
+            line = f"{file_sha256(os.path.join(tmp, 'guard'))}  guard\n"
+            fd = os.open(os.path.join(tmp, "guard.sha256"), os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                         0o644)
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(line)
+        except OSError as exc:
+            raise BoxError(f"cannot record the sha256 of the judge's program for {sha[:12]} in {tmp}: {exc}") from None
         try:
             os.rename(tmp, folder)
         except OSError:

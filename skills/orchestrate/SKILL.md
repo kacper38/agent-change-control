@@ -22,7 +22,8 @@ user_invocable: true
 
 1. **Split** the task into packets: one packet = one tracker item = one branch = one pull request.
 2. **Brief** each packet from [`brief-template.md`](brief-template.md) (a filled one: [`brief-example.md`](brief-example.md)).
-   Every field is filled; the output format is the `worker-result/1` object. Lint before you send it:
+   Every field is filled; the output format is the `worker-result/1` object. The field `Decision block` names
+   the packet's heading in `DECISIONS.md`, or says `No block:` and why. Lint before you send it:
    `python3 tools/orchestration/brief_lint.py <brief>`. A brief that fails is not sent.
 3. **First packet end to end** before the others start: worker, result check, review. Fix the brief
    template's gaps it shows, then fan out the rest.
@@ -42,6 +43,15 @@ user_invocable: true
    each (fix or rebut, on record) before the merge; the tool does not check that. The merge is the command
    it prints, run only where the repository's standing rules let an agent merge; otherwise hand the printed
    command to the owner.
+
+## The decision log
+
+- A pull request writes its `DECISIONS.md` block under its own heading only, and that heading is on `main` before the packet starts. The block starts with its date, and with its item when the heading names none. No heading line is changed, not even the packet's own: a changed heading conflicts with the block of the heading above it.
+- Headings come in batches, with a plan's pull request or in one pull request for the items filed since. A batch goes at the end of the file and ends with the heading and block of the pull request that brings it, so the file never ends with an open heading. One such pull request is open at a time.
+- A heading is one line, unique in the file, with no backtick: `## item #N — title (plan, row)`, or `## plan, row — title` while the row has no item.
+- The brief's field `Decision block` names the heading, or says `No block:` and why. The worker's first command is `grep -c -x -F -- '<heading>' DECISIONS.md`; anything but `1` stops the packet.
+- A dropped packet leaves its heading; the next batch writes one dated line under it that says so.
+- No tool checks that a block stands under the brief's heading: `merge-ready` wants an added line and no more, so the reviewer reads the heading in the diff.
 
 ## In Copilot
 

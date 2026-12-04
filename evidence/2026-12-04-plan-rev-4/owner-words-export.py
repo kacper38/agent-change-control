@@ -1,21 +1,26 @@
 #!/usr/bin/env python3
-"""Copy the messages the owner typed in a session between two times, word for word from the session's transcript,
-each with the row it stands in, and count every other row that could have held one. Read-only; the transcript is
-the harness's JSON-lines file and stays on the owner's machine.
+"""Copy what the owner typed in a session between two times, word for word from the session's transcript, each
+entry with the row it stands in, and count every other row that could have held his words. Read-only; the
+transcript is the harness's JSON-lines file and stays on the owner's machine.
 
   python3 owner-words-export.py TRANSCRIPT.jsonl FROM TO > owner-words-2026-12-03.txt
   FROM and TO are UTC times as the transcript writes them, compared as text: 2026-12-03T16:00 2026-12-04T00:00
 
-Two kinds of row can hold a typed message: a `user` row, and a `queue-operation` row, which the harness writes when
-he types while the session works (such a message reaches the session inside a later row and has no `user` row of
-its own). Rows that only repeat a typed message (the delivery of a queued one, the harness's note of the last
-prompt) are not read. Every row of the two kinds between the two times gets exactly one class, and the last lines
-count each class, so whatever is left out is left out by name:
+Two kinds of row can hold his words: a `user` row, and a `queue-operation` row, which the harness writes when he
+types while the session works (such a message reaches the session inside a later row and has no `user` row of its
+own). Rows that only repeat a typed message (the delivery of a queued one, the harness's note of the last prompt)
+are not read. Every row of the two kinds between the two times gets exactly one class, and the last lines count
+each class, so whatever is left out is left out by name. Four classes are copied:
 
-  copied       a message he typed: a `user` row of an external user with plain text, or a queued text
-  command      a slash command he ran: its name is in the count, its output is not copied
+  copied       a message he typed: a `user` row of an external user with plain text, or a queued text (`Text:`)
+  command      a slash command he ran, as he typed it, with its arguments; its output is not copied (`Command:`)
+  answer       his answer to a question the session asked him through its question tool (`Answer:`)
+  refusal      his refusal of a tool call, in the harness's sentence, with his reason when he typed one (`Answer:`)
+
+and eight are counted:
+
   output       what a slash command printed, and the caveat the harness puts before it
-  tool         a tool's result
+  tool         a tool's result that carries neither of the two marks below
   summary      a compaction summary (`isCompactSummary`)
   harness      a text the harness marks as its own (`isMeta`): a skill's text, a command's report
   interrupt    the mark the harness writes when he interrupts a turn
@@ -23,12 +28,19 @@ count each class, so whatever is left out is left out by name:
   bookkeeping  a queue row that takes a message off the queue again (every operation but `enqueue`)
   unknown      a shape this script does not know, such as a message with an image or a tag not listed here
 
+A tool's result is read for two marks only, the ones by which the harness hands his words on inside one: a result
+with answers to the question tool (a `toolUseResult` that has `answers` or `questions`, or a text that starts with
+ANSWERED), and a refused call (a text that starts with REFUSED). Named limit: that the harness has no third way is
+not proven. tool-result-marks.py, beside this file, searched the 150 transcripts of this repository on the owner's
+machine on 2026-12-04: 19,623 rows hold tool results, 34 of them answers and 3 refused calls, and none carries
+another of the wordings it looks for (tool-result-marks-2026-12-04.txt).
+
 The export fails when it cannot vouch that nothing typed is missing: a line that is not JSON (it cannot be placed
 in time), a row of the two kinds without a time, or a row of class `unknown`. It still prints what it has, names
 those lines by number for a person to read, ends with a line that starts INCOMPLETE, and exits 1.
 
-The row shapes are the harness's own and are not documented: the classes are the shapes seen in this transcript on
-2026-12-04, and a text that fits no other class is copied, never dropped.
+The row shapes are the harness's own and are not documented: the classes are the shapes seen in those transcripts,
+and a plain text that fits no other class is copied, never dropped.
 Exit codes: 0 complete, 1 incomplete, 2 usage. Standard library only.
 """
 import collections
@@ -40,32 +52,41 @@ import sys
 
 HEAD = """The owner's words on plan rev 4 (item #141)
 
-What this is: every message the owner typed in the session that wrote plan rev 4, between the two times named at
-the end, copied word for word from the session's transcript by owner-words-export.py, which lies beside this file.
-The lines after the messages count every other row of that time that could have held a typed message, by class.
+What this is: everything the owner typed in the session that wrote plan rev 4, between the two times named at the
+end, copied word for word from the session's transcript by owner-words-export.py, which lies beside this file.
+The lines after the entries count every other row of that time that could have held words of his, by class; a
+tool's result is read only for his answer to a question and his refusal of a call (the script names the limit).
 The transcript stays on the owner's machine and is not in this repository; its file name and the rows are named, so
 the owner can run the script on it again. The times are UTC, as the transcript records them.
 """
 CLASSES = (("copied", "a message he typed, copied above"),
-           ("command", "a slash command he ran, named here and not copied"),
+           ("command", "a slash command he ran, copied above as he typed it"),
+           ("answer", "his answer to a question the session asked, copied above"),
+           ("refusal", "his refusal of a tool call, copied above"),
            ("output", "what a slash command printed, or the caveat before it"),
-           ("tool", "a tool's result"),
+           ("tool", "a tool's result without an answer or a refusal of his"),
            ("summary", "a compaction summary"),
            ("harness", "a text the harness marks as its own"),
            ("interrupt", "the mark of an interruption"),
            ("report", "a report the harness wrote for the session"),
            ("bookkeeping", "a queue row that takes a message off the queue"),
            ("unknown", "a shape this script does not know"))
+PRINTED = {"copied": ("Text", ""), "command": ("Command", "a slash command"),
+           "answer": ("Answer", "his answer to a question the session asked"),
+           "refusal": ("Answer", "his refusal of a tool call")}
 TAG = re.compile(r"\s*<([a-z][a-z-]*)[ >]")
 COMMAND_NAME = re.compile(r"<command-name>\s*(\S+?)\s*</command-name>")
+COMMAND_ARGS = re.compile(r"<command-args>(.*?)</command-args>", re.S)
 SLASH = re.compile(r"/[a-z][a-z0-9:_-]*(?:\s|$)")  # a slash command as he typed it into the queue
 OUTPUT_TAGS = ("local-command-stdout", "local-command-stderr", "local-command-caveat")
 REPORT_TAGS = ("task-notification", "agent-message", "cross-session-message", "system-reminder")
 INTERRUPTED = "[Request interrupted"
+ANSWERED = "Your questions have been answered"
+REFUSED = "The user doesn't want to"
 
 
 def from_text(text, queued: bool) -> tuple:
-    """(class, detail) of a row's plain text; for `copied` the detail is the text."""
+    """(class, detail) of a row's plain text; for a class that is copied the detail is what is printed."""
     if not isinstance(text, str):
         return "unknown", ""
     if text.startswith(INTERRUPTED):
@@ -73,16 +94,37 @@ def from_text(text, queued: bool) -> tuple:
     tag = TAG.match(text)
     if tag:
         if tag.group(1) == "command-name":
-            name = COMMAND_NAME.search(text)
-            return "command", name.group(1) if name else "?"
+            name, args = COMMAND_NAME.search(text), COMMAND_ARGS.search(text)
+            if not name:
+                return "unknown", ""
+            return "command", (name.group(1) + " " + (args.group(1) if args else "")).strip()
         if tag.group(1) in OUTPUT_TAGS:
             return "output", ""
         if tag.group(1) in REPORT_TAGS:
             return "report", tag.group(1)
         return "unknown", ""
     if queued and SLASH.match(text):
-        return "command", text.split()[0]
+        return "command", text
     return "copied", text
+
+
+def result_text(block: dict) -> str:
+    inner = block.get("content")
+    if isinstance(inner, list):
+        return "\n".join(str(b.get("text")) for b in inner if isinstance(b, dict) and b.get("type") == "text")
+    return inner if isinstance(inner, str) else ""
+
+
+def from_results(row: dict, blocks: list) -> tuple:
+    """(class, detail) of a row that holds only tool results: his answer, his refusal, or a tool's output."""
+    texts = [result_text(block) for block in blocks]
+    result = row.get("toolUseResult")
+    if (isinstance(result, dict) and ("answers" in result or "questions" in result)) or any(
+            text.startswith(ANSWERED) for text in texts):
+        return "answer", "\n".join(texts)
+    if any(text.startswith(REFUSED) for text in texts):
+        return "refusal", "\n".join(text for text in texts if text.startswith(REFUSED))
+    return "tool", ""
 
 
 def classify(row: dict) -> tuple:
@@ -102,7 +144,7 @@ def classify(row: dict) -> tuple:
     if isinstance(content, list):
         kinds = [block.get("type") if isinstance(block, dict) else None for block in content]
         if kinds and all(kind == "tool_result" for kind in kinds):
-            return "tool", ""
+            return from_results(row, content)
         if kinds == ["text"] and str(content[0].get("text")).startswith(INTERRUPTED):
             return "interrupt", ""
         return "unknown", ""
@@ -147,15 +189,16 @@ def main(argv: list) -> int:
         counts[kind] += 1
         if kind == "unknown":
             unknown.append(number)
-        elif kind != "copied":
-            if detail:
-                details[kind][detail] += 1
-        else:
-            how = "typed while the session worked" if row.get("type") == "queue-operation" else "typed"
+        elif kind in PRINTED:
+            label, how = PRINTED[kind]
+            if kind == "copied":
+                how = "typed while the session worked" if row.get("type") == "queue-operation" else "typed"
             print(f"Typed: {stamp} ({how})")
-            print(f"Text: {detail}")
+            print(f"{label}: {detail}")
             print(f"Row {number}, sha256 of the row {hashlib.sha256(line).hexdigest()}")
             print()
+        elif detail:
+            details[kind][detail] += 1
     print(f"Messages copied: {counts['copied']}, from {start} to {end}")
     print(f"Rows of the two kinds in that time: {sum(counts.values())}, each in one class:")
     for kind, label in CLASSES:

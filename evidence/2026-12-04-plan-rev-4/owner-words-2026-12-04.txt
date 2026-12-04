@@ -1,8 +1,9 @@
 The owner's words on plan rev 4 (item #141)
 
-What this is: every message the owner typed in the session that wrote plan rev 4, between the two times named at
-the end, copied word for word from the session's transcript by owner-words-export.py, which lies beside this file.
-The lines after the messages count every other row of that time that could have held a typed message, by class.
+What this is: everything the owner typed in the session that wrote plan rev 4, between the two times named at the
+end, copied word for word from the session's transcript by owner-words-export.py, which lies beside this file.
+The lines after the entries count every other row of that time that could have held words of his, by class; a
+tool's result is read only for his answer to a question and his refusal of a call (the script names the limit).
 The transcript stays on the owner's machine and is not in this repository; its file name and the rows are named, so
 the owner can run the script on it again. The times are UTC, as the transcript records them.
 
@@ -10,22 +11,32 @@ Typed: 2026-12-04T07:01:46.466Z (typed)
 Text: ok, they are done
 Row 2074, sha256 of the row 92a7c38c648e7fdf0827b003cfc4fff960a988d74008df9e5f8559a719a950a4
 
+Typed: 2026-12-04T07:01:53.943Z (a slash command)
+Command: /context
+Row 2077, sha256 of the row 2082a104fc2ca478f285b3f16ec1e0489e7280003033c2f6080b635f4dd70e84
+
 Typed: 2026-12-04T07:02:14.067Z (typed)
 Text: i meant they are marked rready
 Row 2084, sha256 of the row 17e7c0b469a7570d5fc87d05de2c41854d8cbdc5e94a93b606b143b4a7a5d97c
 
+Typed: 2026-12-04T07:02:16.880Z (a slash command)
+Command: /compact
+Row 2087, sha256 of the row 8361c702e9b911ca6103c66f89a2d5a6620e08bed4ae0a8d90451b5ab7f843c0
+
 Messages copied: 2, from 2026-12-04T00:00 to 2026-12-04T07:20
-Rows of the two kinds in that time: 130, each in one class:
+Rows of the two kinds in that time: 136, each in one class:
       2  a message he typed, copied above
-      2  a slash command he ran, named here and not copied: /compact 1, /context 1
+      2  a slash command he ran, copied above as he typed it
+      0  his answer to a question the session asked, copied above
+      0  his refusal of a tool call, copied above
       0  what a slash command printed, or the caveat before it
-    114  a tool's result
+    120  a tool's result without an answer or a refusal of his
       1  a compaction summary
       1  a text the harness marks as its own
       1  the mark of an interruption
       4  a report the harness wrote for the session: task-notification 4
       5  a queue row that takes a message off the queue: dequeue 1, remove 4
       0  a shape this script does not know
-The transcript: ec70d6bb-332e-4e38-a62b-4c7157d0eee1.jsonl, 2585 lines, the first with a time at 2026-12-03T16:44:52.036Z, the last at 2026-12-04T07:19:28.781Z
-owner-words-export.py sha256 4b2f4980557c1f4e6fc9ad24fcaa00833af775f278c8a9d74a4bd66447748272
+The transcript: ec70d6bb-332e-4e38-a62b-4c7157d0eee1.jsonl, 2942 lines, the first with a time at 2026-12-03T16:44:52.036Z, the last at 2026-12-04T15:06:19.172Z
+owner-words-export.py sha256 f4c21f51357a4e81ded11aef0a9bb150dfea07ffe44239b695d0ba73e64f85e9
 Complete: every line was read, and every row of the two kinds in that time has a class.

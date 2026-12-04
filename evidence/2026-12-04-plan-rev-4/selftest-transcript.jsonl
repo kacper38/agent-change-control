@@ -1,7 +1,7 @@
 {"type":"user","userType":"external","timestamp":"2026-01-01T10:00:00.000Z","message":{"role":"user","content":"synthetic: a typed message"}}
 {"type":"queue-operation","operation":"enqueue","timestamp":"2026-01-01T10:01:00.000Z","content":"synthetic: typed while the session worked"}
-{"type":"queue-operation","operation":"enqueue","timestamp":"2026-01-01T10:02:00.000Z","content":"/context"}
-{"type":"user","userType":"external","timestamp":"2026-01-01T10:03:00.000Z","message":{"role":"user","content":"<command-name>/model</command-name>\n<command-message>model</command-message>"}}
+{"type":"queue-operation","operation":"enqueue","timestamp":"2026-01-01T10:02:00.000Z","content":"/compact synthetic: keep the decisions"}
+{"type":"user","userType":"external","timestamp":"2026-01-01T10:03:00.000Z","message":{"role":"user","content":"<command-name>/model</command-name>\n<command-message>model</command-message>\n<command-args>synthetic-argument</command-args>"}}
 {"type":"user","userType":"external","timestamp":"2026-01-01T10:03:01.000Z","message":{"role":"user","content":"<local-command-stdout>synthetic: what the command printed</local-command-stdout>"}}
 {"type":"user","userType":"external","isMeta":true,"timestamp":"2026-01-01T10:04:00.000Z","message":{"role":"user","content":"synthetic: a skill's text, marked by the harness as its own"}}
 {"type":"user","userType":"external","isCompactSummary":true,"timestamp":"2026-01-01T10:05:00.000Z","message":{"role":"user","content":"synthetic: a compaction summary"}}
@@ -15,3 +15,5 @@
 {"type":"user","userType":"external","timestamp":"2026-01-03T10:00:00.000Z","message":{"role":"user","content":"synthetic: typed after the second time, so not in the export"}}
 {"type":"assistant","timestamp":"2026-01-01T10:13:00.000Z","message":{"role":"assistant","content":[{"type":"text","text":"synthetic: the session's own row, not one of the two kinds"}]}}
 {"type":"queue-operation","operation":"enqueue","timestamp":"2026-01-01T10:14:00.000Z","content":"<div> synthetic: a queued text that opens with a tag the script does not list"}
+{"type":"user","userType":"external","timestamp":"2026-01-01T10:15:00.000Z","toolUseResult":{"questions":[{"question":"synthetic: which one?"}],"answers":{"synthetic: which one?":"synthetic: the second"},"annotations":{}},"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_synthetic2","content":"Your questions have been answered: \"synthetic: which one?\"=\"synthetic: the second\""}]}}
+{"type":"user","userType":"external","timestamp":"2026-01-01T10:16:00.000Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_synthetic3","is_error":true,"content":"The user doesn't want to proceed with this tool use. The tool use was rejected. To tell you how to proceed, the user said:\nsynthetic: not this file"}]}}

@@ -10,8 +10,12 @@ exported or run. The sources are `git archive` of tools/rs at the commit HEAD of
 folder under the system's temporary folder and mounted read-only. Inside the container they are copied to /tmp/rs,
 which must not exist before, and the probe stops when the copy holds target/, .cargo-home/ or bin/: build.sh keeps its
 target folder and cargo home inside tools/rs, so the first build is cold. Each time is of build.sh as a whole, its
-hash checks included. The container runs as tools/box/box.py runs its helper containers: --network none, --user
-1000:1000, no-new-privileges, no capabilities added, HOME=/tmp, no token, no other mount. After the four verbs: the
+hash checks included. The container gets the arguments of the real build, the list argv in build_judge_program of
+tools/box/box.py at this head: --rm, --network none, --user 1000:1000, --entrypoint timeout, --security-opt
+no-new-privileges, --cap-drop ALL, --pids-limit 512, -e HOME=/tmp, and after the image -k 10 600 sh -c with this
+probe's script in place of the build's. So the whole probe ends at 600 s, killed 10 s later. Only the mounts differ:
+the build mounts the judge read-only at /judge and its output folder writable at /out and hands both to its script;
+the probe mounts the exported sources read-only at /src and nothing else. No token. After the four verbs: the
 built program's `version` and `build`, then one attempt to reach a crate registry, said in words.
 
 Standard output is the record: the run time in UTC, the sha256 of this script, the image by tag and id, the commit,
@@ -121,9 +125,9 @@ def main(argv: list[str]) -> int:
     print(f"image: {image}, id {image_id}")
     print(f"sources: tools/rs at commit {commit} (git archive), mounted read-only at /src")
     sys.stdout.flush()
-    argv = ["docker", "run", "--rm", "--network", "none", "--user", "1000:1000", "--entrypoint", "sh",
-            "--security-opt", "no-new-privileges", "-e", "HOME=/tmp",
-            "--mount", f"type=bind,src={src},dst=/src,readonly", image, "-c", INSIDE]
+    argv = ["docker", "run", "--rm", "--network", "none", "--user", "1000:1000", "--entrypoint", "timeout",
+            "--security-opt", "no-new-privileges", "--cap-drop", "ALL", "--pids-limit", "512", "-e", "HOME=/tmp",
+            "--mount", f"type=bind,src={src},dst=/src,readonly", image, "-k", "10", "600", "sh", "-c", INSIDE]
     try:
         code = subprocess.run(argv, stdin=subprocess.DEVNULL).returncode
     except OSError as exc:

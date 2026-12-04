@@ -3,8 +3,20 @@
 # No ARG has a default: a missing pin fails the build.
 ARG NODE_IMAGE
 ARG UV_IMAGE
+ARG RUST_IMAGE
 
 FROM ${UV_IMAGE} AS uv
+
+# --- rust: the image tools/rs/vendor.sh pins, plus clippy and rustfmt; only its toolchains folder ships (#139) ---
+FROM ${RUST_IMAGE} AS rust
+ARG RUST_TOOLCHAIN
+SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
+# The two components come from static.rust-lang.org, named by the toolchain's version only (plan section 7, line 18).
+RUN test "$(rustc --version | cut -d' ' -f2)" = "${RUST_TOOLCHAIN}" \
+ && rustup component add clippy rustfmt \
+ && bin="$(rustc --print sysroot)/bin" \
+ && for tool in cargo-clippy clippy-driver cargo-fmt rustfmt; do \
+      test -x "${bin}/${tool}" || { echo "no ${tool} in ${bin}" >&2; exit 1; }; done
 
 # --- tools: everything that is downloaded, checked and unpacked; nothing of this stage but its results ships ---
 FROM ${NODE_IMAGE} AS tools
@@ -46,10 +58,16 @@ RUN npm install -g --no-fund --no-audit "@anthropic-ai/claude-code@${CLAUDE_CODE
 # --- the box ---
 FROM ${NODE_IMAGE}
 ARG APT_PINS
+ARG RUST_APT_PINS
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 RUN apt-get update -qq \
  && apt-get install -y -qq --no-install-recommends ${APT_PINS} \
+ && apt-get install -y -qq --no-install-recommends ${RUST_APT_PINS} \
  && rm -rf /var/lib/apt/lists/*
+# The toolchain and nothing else of rustup: not its cargo home, no proxy on the PATH. tools/rs/build.sh finds the
+# compiler under ${RUSTUP_HOME}/toolchains/*/bin and calls it by its full path.
+COPY --from=rust /usr/local/rustup/toolchains /usr/local/rustup/toolchains
+ENV RUSTUP_HOME=/usr/local/rustup
 COPY --from=tools /opt/python /opt/python
 COPY --from=tools /opt/venv /opt/venv
 # The real gh lives off the PATH; /usr/local/bin/gh is the shim that gives it the box's token (step 2.1c).

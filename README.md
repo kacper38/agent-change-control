@@ -696,10 +696,28 @@ or gap, 2 usage):
 - `bin/box run NAME` opens a terminal session in box NAME; `bin/box run NAME
   --brief FILE` runs one headless session on FILE and prints the path of its
   `result.json`; `bin/box doctor` starts a box without tokens and shows each
-  check (uid not 0, every version at its pin, `https://example.com`
+  check (uid not 0, every version at its pin, `rustc` and `cargo` included,
+  `cargo-clippy` and `rustfmt` beside them, `https://example.com`
   unreachable, no Docker socket, no host home, the marker root's) and then
-  `ruff check tools` and both `pytest` runs inside it; `bin/box build` builds
+  `ruff check tools`, both `pytest` runs and `tools/rs/build.sh build`,
+  `test`, `clippy` and `fmt` (a check only) inside it; `bin/box build` builds
   `agent-box:<git SHA>` from `tools/box/pins.env`.
+- The image carries the Rust toolchain of `tools/rs/toolchain` (1.100.0,
+  item #139): from `RUST_IMAGE`, the image `tools/rs/vendor.sh` pins,
+  `rust:1.100.0-slim-bookworm@sha256:bb875b0f8ce726053e259034848c471840e96bfe591fd52556178ae9a05e6126`,
+  with `clippy` and `rustfmt` added by `rustup` at the image build (fetched
+  from `static.rust-lang.org` by version), and Debian's linker by the pinned
+  versions of `RUST_APT_PINS`. Only the toolchain folder ships, under
+  `RUSTUP_HOME=/usr/local/rustup`: no `rustup` and no proxy on the `PATH`,
+  so a session builds its work with `tools/rs/build.sh` as on the host. The
+  image grows from 1.39 GB to about 2.4 GB.
+- At every start the wrapper builds the judge's Rust program once per judge
+  commit, in a throwaway container of the box's image with no network, no
+  token and the judge read-only, into `~/.agent-box/judge-bin/<SHA>/`
+  (`guard` and its answer to `build` as `build.json`), mounted read-only at
+  `/judge-bin`. A failed build, or a program whose source digest is not the
+  judge's, starts no box. Nothing in the box uses `/judge-bin` before Phase 3
+  step 3.7.
 - Inside: the CLI with `--dangerously-skip-permissions` as uid 1000, no
   capabilities, TCP 443 to the model API and GitHub only, port 53 to the
   container's resolver only, the
@@ -832,8 +850,9 @@ names its own App, and until it does the hook does nothing.
 - It is not: compiled in CI (step 3.2b; until then CI runs the Python tests
   of both scripts, with a fake toolchain and a fake docker, and holds
   `vendor.sha256` against `vendor/`; nothing in CI compares `vendor/` with
-  the registry, which `vendor.sh check` does), in the box image (step
-  3.2c), in `kit.manifest`, or run on x86_64 or Windows.
+  the registry, which `vendor.sh check` does), in `kit.manifest`, or run on
+  x86_64 or Windows. The box image carries the toolchain since step 3.2c
+  (Box, above).
 
 ### Evidence pack
 

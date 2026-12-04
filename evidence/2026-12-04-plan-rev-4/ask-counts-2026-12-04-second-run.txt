@@ -1,0 +1,15 @@
+$ python3 -I ask-counts.py decisions.jsonl 2026-11-03T16:54:09Z 2026-12-03T16:54:09Z 2026-12-03T17:30:36Z
+ask-counts, run 2026-12-04 15:42:24 UTC
+this script: sha256 251d14a135f3d1676da28ca7a2321b2227bca10f5ac9e6c7085a370f3e484c04
+log: decisions.jsonl, 1636 lines, 395234 bytes, sha256 e6b13c9533b75602dd2948f844ea7ca4e62eb67bdf418f63ac9f4f9e95776b0d
+ask-counts: lines of the decision log from 2026-11-03T16:54:09Z
+delete-guard, up to 2026-12-03T16:54:09Z: 106 asks; 96 of them in a line answered `ask` with a call id; 96 of those ran
+delete-guard, up to 2026-12-03T17:30:36Z: 108 asks; 98 of them in a line answered `ask` with a call id; 98 of those ran
+delete-guard, asks logged after 2026-12-03T16:54:09Z and up to 2026-12-03T17:30:36Z: 2 (2026-12-03T17:21:30Z, 2026-12-03T17:28:35Z)
+guard-config, up to 2026-12-03T16:54:09Z: 80 asks; 78 of them in a line answered `ask` with a call id; 78 of those ran
+guard-config, up to 2026-12-03T17:30:36Z: 80 asks; 78 of them in a line answered `ask` with a call id; 78 of those ran
+guard-config, asks logged after 2026-12-03T16:54:09Z and up to 2026-12-03T17:30:36Z: 0
+lines that are not JSON: 0
+lines without a time in that form, left out: 0
+lines with rules as a list of names or none, read as ledger.py reads them: 2
+# exit 0

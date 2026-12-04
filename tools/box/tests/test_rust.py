@@ -1,7 +1,16 @@
 """Item #139 (Phase 3 step 3.2c): the toolchain in the image, the judge's program built once per judge commit, the
 doctor's Rust checks. Offline; nothing here starts a container: docker is faked, and the build script that runs in
 the container is run here on a copy of tools/rs with a fake toolchain, as tools/rs/tests/test_build_sh.py does."""
+import hashlib
+import json
+import os
 import re
+import shutil
+import subprocess
+
+import pytest
+
+PROGRAM_BUILD = '{"lock": "l", "rustc": "rustc 1.100.0", "source": "%s", "target": "t"}'
 
 
 def stages(box_dir) -> list:
@@ -54,3 +63,202 @@ def test_the_linker_pins_are_installed_in_the_final_stage_only(box_dir):
     assert re.search(r"^ARG RUST_APT_PINS$", final, re.M)
     (install,) = [ln for ln in final.splitlines() if "${RUST_APT_PINS}" in ln]
     assert "apt-get install" in install and "--no-install-recommends" in install
+
+
+# --- the source digest -----------------------------------------------------------------------------------------
+
+FAKE_RUSTC = ("#!/bin/sh\ncase ${1:-} in\n    --version) echo 'rustc PIN (fake)' ;;\n"
+              "    -vV) printf 'rustc PIN (fake)\\nhost: fake-triple\\n' ;;\n    *) exit 1 ;;\nesac\n")
+# build: a program that answers `build` with the facts build.sh handed to cargo, as the real program does
+FAKE_CARGO = r"""#!/bin/sh
+case ${1:-} in --version) echo 'cargo PIN (fake)'; exit 0 ;; esac
+if [ "$1" = build ]; then
+    mkdir -p "$CARGO_TARGET_DIR/release"
+    facts="{\"lock\": \"$GUARD_LOCK_SHA256\", \"rustc\": \"$GUARD_RUSTC\", \"source\": \"$GUARD_SOURCE_SHA256\""
+    facts="$facts, \"target\": \"$GUARD_TARGET\"}"
+    printf '#!/bin/sh\n[ "$1" = build ] && echo '"'%s'"'\n' "$facts" > "$CARGO_TARGET_DIR/release/guard"
+    chmod 755 "$CARGO_TARGET_DIR/release/guard"
+fi
+"""
+
+
+def fake_rustup(home, pin) -> str:
+    """A RUSTUP_HOME whose one toolchain is the fake of the pin."""
+    tc = home / "toolchains" / "fake" / "bin"
+    tc.mkdir(parents=True)
+    for name, text in (("cargo", FAKE_CARGO), ("rustc", FAKE_RUSTC)):
+        (tc / name).write_text(text.replace("PIN", pin), encoding="utf-8")
+        (tc / name).chmod(0o755)
+    return str(home)
+
+
+def copy_rs(box_dir, dst):
+    shutil.copytree(box_dir.parent / "rs", dst, ignore=shutil.ignore_patterns("target", "bin", ".cargo-home"))
+
+
+def test_the_script_in_the_container_writes_the_program_and_its_build_answer(box, box_dir, tmp_path):
+    """JUDGE_BUILD as the container runs it, on a copy of this clone's tools/rs with a fake toolchain under
+    RUSTUP_HOME: build.sh computes the source digest and hands it to cargo; box.py's recipe must give the same."""
+    judge, out = tmp_path / "judge", tmp_path / "out"
+    copy_rs(box_dir, judge / "tools" / "rs")
+    out.mkdir()
+    pin = (box_dir.parent / "rs" / "toolchain").read_text(encoding="utf-8").strip()
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "TMPDIR": str(tmp_path),
+           "RUSTUP_HOME": fake_rustup(tmp_path / "rustup", pin)}
+    r = subprocess.run(["sh", "-c", box.JUDGE_BUILD, "sh", str(judge), str(out)], env=env, capture_output=True,
+                       text=True, timeout=120)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert sorted(os.listdir(out)) == ["build.json", "guard"]
+    facts = json.loads((out / "build.json").read_text(encoding="utf-8"))
+    assert facts["source"] == box.source_digest(str(judge / "tools" / "rs"))
+    assert facts["source"] == box.source_digest(str(box_dir.parent / "rs"))
+    assert not (judge / "tools" / "rs" / "target").exists(), "the build ran in a copy, not in the judge"
+
+
+def test_the_digest_follows_the_recipe_of_build_sh(box, tmp_path):
+    rs = tmp_path / "rs"
+    for name in ("Cargo.toml", "Cargo.lock", "toolchain", ".cargo/config.toml", "build.sh", "vendor.sha256",
+                 "guard/src/main.rs", "guard/Cargo.toml", "vendor/x/lib.rs", "tests/t.py"):
+        (rs / name).parent.mkdir(parents=True, exist_ok=True)
+        (rs / name).write_text(name, encoding="utf-8")
+    names = sorted(["Cargo.toml", "Cargo.lock", "toolchain", ".cargo/config.toml", "build.sh", "vendor.sha256",
+                    "guard/src/main.rs", "guard/Cargo.toml"], key=str.encode)
+    lines = "".join(f"{hashlib.sha256(n.encode()).hexdigest()}  {n}\n" for n in names)
+    assert box.source_digest(str(rs)) == hashlib.sha256(lines.encode()).hexdigest()
+    before = box.source_digest(str(rs))
+    (rs / "vendor" / "x" / "lib.rs").write_text("other", encoding="utf-8")  # vendor.sha256 stands for vendor/
+    (rs / "tests" / "t.py").write_text("other", encoding="utf-8")
+    assert box.source_digest(str(rs)) == before
+    (rs / "guard" / "src" / "main.rs").write_text("other", encoding="utf-8")
+    assert box.source_digest(str(rs)) != before
+
+
+# --- the judge's program ---------------------------------------------------------------------------------------
+
+SHA = "a" * 40
+
+
+def make_judge(tmp_path):
+    rs = tmp_path / "judge" / SHA / "tools" / "rs"
+    for name in ("Cargo.toml", "Cargo.lock", "toolchain", ".cargo/config.toml", "build.sh", "vendor.sha256",
+                 "guard/src/main.rs"):
+        (rs / name).parent.mkdir(parents=True, exist_ok=True)
+        (rs / name).write_text(name, encoding="utf-8")
+    return str(tmp_path / "judge" / SHA)
+
+
+def fake_docker(box, monkeypatch, code=0, build_json=None, also=None):
+    """subprocess.run faked as the container: writes guard and build.json into the folder mounted at /out."""
+    seen = []
+
+    def fake_run(argv, **kw):
+        seen.append(argv)
+        out = [a for a in argv if a.endswith(",dst=/out")][0].split(",")[1][len("src="):]
+        judge = [a for a in argv if ",dst=/judge," in a + ","][0].split(",")[1][len("src="):]
+        if also:
+            also()
+        if code == 0:
+            with open(os.path.join(out, "guard"), "w", encoding="utf-8") as fh:
+                fh.write("program")
+            text = build_json if build_json is not None else \
+                PROGRAM_BUILD % box.source_digest(os.path.join(judge, "tools", "rs"))
+            with open(os.path.join(out, "build.json"), "w", encoding="utf-8") as fh:
+                fh.write(text)
+        return subprocess.CompletedProcess(argv, code, "line one\nline two\nbuild.sh: cargo build failed (exit 101)\n"
+                                           if code else "", "")
+
+    monkeypatch.setattr(box.subprocess, "run", fake_run)
+    return seen
+
+
+def left(tmp_path):
+    folder = tmp_path / "judge-bin"
+    return sorted(os.listdir(folder)) if folder.is_dir() else []
+
+
+def test_the_program_is_built_in_a_container_with_no_network_no_token_and_the_judge_read_only(box, monkeypatch,
+                                                                                               tmp_path):
+    judge = make_judge(tmp_path)
+    seen = fake_docker(box, monkeypatch)
+    folder = box.judge_program("agent-box:abc", str(tmp_path), SHA, judge)
+    assert folder == str(tmp_path / "judge-bin" / SHA) == box.judge_bin_folder(str(tmp_path), SHA)
+    assert sorted(os.listdir(folder)) == ["build.json", "guard"] and left(tmp_path) == [SHA]
+    (argv,) = seen
+    assert argv[:3] == ["docker", "run", "--rm"] and "agent-box:abc" in argv
+    for flag, value in (("--network", "none"), ("--user", "1000:1000"), ("--entrypoint", "sh"),
+                        ("--security-opt", "no-new-privileges")):
+        assert argv[argv.index(flag) + 1] == value, flag
+    assert argv[argv.index("-e") + 1] == "HOME=/tmp" and argv.count("-e") == 1
+    mounts = [argv[i + 1] for i, a in enumerate(argv) if a == "--mount"]
+    assert len(mounts) == 2
+    assert f"type=bind,src={judge},dst=/judge,readonly" in mounts
+    assert [m for m in mounts if m.endswith(",dst=/out") and "/judge-bin/." in m]
+    assert not any(token in a for a in argv for token in box.TOKEN_ENV.values())
+    assert not any("TOKEN" in a or "github" in a for a in argv)
+    assert argv[-5:] == ["-c", box.JUDGE_BUILD, "sh", "/judge", "/out"]
+
+
+def test_an_existing_folder_is_taken_as_it_is(box, monkeypatch, tmp_path):
+    judge = make_judge(tmp_path)
+    (tmp_path / "judge-bin" / SHA).mkdir(parents=True)
+    monkeypatch.setattr(box.subprocess, "run", lambda *a, **k: pytest.fail("a container was started"))
+    assert box.judge_program("agent-box:abc", str(tmp_path), SHA, judge) == str(tmp_path / "judge-bin" / SHA)
+
+
+def test_a_failed_build_names_its_exit_and_last_lines_and_leaves_no_folder(box, monkeypatch, tmp_path):
+    judge = make_judge(tmp_path)
+    fake_docker(box, monkeypatch, code=1)
+    with pytest.raises(box.BoxError, match=r"(?s)exit 1\).*cargo build failed \(exit 101\)") as exc:
+        box.judge_program("agent-box:abc", str(tmp_path), SHA, judge)
+    assert "line two" in str(exc.value)
+    assert left(tmp_path) == []
+
+
+def test_a_judge_without_build_sh_starts_no_container(box, monkeypatch, tmp_path):
+    judge = make_judge(tmp_path)
+    os.unlink(os.path.join(judge, "tools", "rs", "build.sh"))
+    monkeypatch.setattr(box.subprocess, "run", lambda *a, **k: pytest.fail("a container was started"))
+    with pytest.raises(box.BoxError, match="tools/rs/build.sh"):
+        box.judge_program("agent-box:abc", str(tmp_path), SHA, judge)
+    assert left(tmp_path) == []
+
+
+@pytest.mark.parametrize("text", ["", "not json", "[1, 2]", '"source"', '{"lock": "l"}', '{"source": 7}'])
+def test_a_build_answer_that_is_not_one_object_with_a_source_stops_the_start(box, monkeypatch, tmp_path, text):
+    judge = make_judge(tmp_path)
+    fake_docker(box, monkeypatch, build_json=text)
+    with pytest.raises(box.BoxError, match="build.json"):
+        box.judge_program("agent-box:abc", str(tmp_path), SHA, judge)
+    assert left(tmp_path) == []
+
+
+def test_a_program_that_reports_another_source_stops_the_start(box, monkeypatch, tmp_path):
+    judge = make_judge(tmp_path)
+    fake_docker(box, monkeypatch, build_json=PROGRAM_BUILD % ("0" * 64))
+    with pytest.raises(box.BoxError, match="source digest") as exc:
+        box.judge_program("agent-box:abc", str(tmp_path), SHA, judge)
+    assert "0" * 64 in str(exc.value) and box.source_digest(os.path.join(judge, "tools", "rs")) in str(exc.value)
+    assert left(tmp_path) == []
+
+
+def test_two_builds_of_one_sha_end_with_one_folder(box, monkeypatch, tmp_path):
+    """The other start renames its folder into place while this one builds: this one takes that folder."""
+    judge = make_judge(tmp_path)
+
+    def other_start():
+        other = tmp_path / "judge-bin" / SHA
+        other.mkdir()
+        (other / "guard").write_text("the other's", encoding="utf-8")
+
+    fake_docker(box, monkeypatch, also=other_start)
+    folder = box.judge_program("agent-box:abc", str(tmp_path), SHA, judge)
+    assert left(tmp_path) == [SHA]
+    assert (tmp_path / "judge-bin" / SHA / "guard").read_text(encoding="utf-8") == "the other's"
+    assert folder == str(tmp_path / "judge-bin" / SHA)
+
+
+def test_the_judge_bin_folder_is_mounted_read_only_beside_the_judge(box, tmp_path):
+    m = box.mounts(str(tmp_path), "b1", str(tmp_path / "judge" / SHA), "/m.json")
+    assert len(m) == 6 and m[-1] == (str(tmp_path / "judge-bin" / SHA), "/judge-bin", True)
+    assert (str(tmp_path / "judge" / SHA), "/judge", True) in m
+    box.check_mounts(m)

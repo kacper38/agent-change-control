@@ -94,10 +94,10 @@ def test_managed_settings_fail_closed_on_a_hook_outside_the_judge(box, tmp_path)
 
 def test_mounts_are_the_five_and_the_judge_and_the_token_are_read_only(box, tmp_path):
     m = box.mounts(str(tmp_path), "b1", "/j", "/m.json")
-    assert [(dst, ro) for _, dst, ro in m] == [("/work", False), ("/box-home", False), ("/judge", True),
-                                               ("/etc/claude-code/managed-settings.json", True),
-                                               ("/run/agent-box/github", True)]
-    assert m[-1][0] == str(tmp_path / "boxes" / "b1" / "github")  # the folder, so a rename on the host shows inside
+    assert [(dst, ro) for _, dst, ro in m[:5]] == [("/work", False), ("/box-home", False), ("/judge", True),
+                                                   ("/etc/claude-code/managed-settings.json", True),
+                                                   ("/run/agent-box/github", True)]  # the sixth: test_rust.py
+    assert m[4][0] == str(tmp_path / "boxes" / "b1" / "github")  # the folder, so a rename on the host shows inside
     box.check_mounts(m)
 
 
@@ -613,6 +613,7 @@ def fake_prepare(box, monkeypatch, tmp_path, clone_exit):
     judge = tmp_path / "judge"
     judge.mkdir()
     monkeypatch.setattr(box, "take_judge", lambda root: ("b" * 40, str(judge)))
+    monkeypatch.setattr(box, "judge_program", lambda image, root, sha, j: box.judge_bin_folder(root, sha))
     monkeypatch.setattr(box, "managed_settings", lambda j: {})
     monkeypatch.setattr(box, "TokenFeed", Feed)
     seen = []

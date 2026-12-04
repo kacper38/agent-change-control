@@ -9,7 +9,10 @@
 Standard library only, Python >= 3.9; runs on the owner's Mac. The image build is the one download, and it runs
 in the container runtime that is already there. Everything a box keeps lives under ~/.agent-box (never the
 owner's own Claude home): claude-home/ (CLAUDE_CONFIG_DIR for every box, transcripts kept 90 days), judge/<SHA>/
-(a read-only copy of main, taken at each start, whose hooks are the only ones that run), boxes/NAME/clone/ (the
+(a read-only copy of main, taken at each start, whose hooks are the only ones that run), judge-bin/<SHA>/ (the
+judge's Rust program and its build.json, built once per judge SHA in a container of the box's image with no network
+and no token, mounted read-only at /judge-bin; a build that fails or whose program reports another source digest
+than the judge's starts no box), boxes/NAME/clone/ (the
 box's own clone of the repository, made inside the box over HTTPS) and boxes/NAME/results/. The container gets
 none of the owner's home, no Docker socket and only these mounts. The Claude token comes from the Keychain entry
 agent-box-claude (plan section 7) and reaches the container by variable name only. GitHub access is the App's
@@ -421,6 +424,85 @@ def take_judge(root: str) -> tuple:
     return sha, folder
 
 
+# --- the judge's program (Phase 3 step 3.2c, item #139) -----------------------------------------------------------
+
+JUDGE_BIN_MOUNT = "/judge-bin"
+# The files of tools/rs whose digest the program holds, beside every file under guard/ (header of tools/rs/build.sh;
+# vendor.sha256 stands for vendor/).
+RS_SOURCE_FILES = ("Cargo.toml", "Cargo.lock", "toolchain", ".cargo/config.toml", "build.sh", "vendor.sha256")
+# Run by sh in the container, $1 the judge and $2 the output folder: the build runs in a copy, since the judge is
+# read-only and build.sh writes target/ and bin/ beside itself.
+JUDGE_BUILD = ('set -eu; work=$(mktemp -d); cp -R "$1/tools/rs" "$work/rs"; cd "$work/rs"; sh ./build.sh build; '
+               'cp bin/guard "$2/guard"; "$2/guard" build > "$2/build.json"')
+
+
+def source_digest(rs: str) -> str:
+    """The source digest build.sh hands the program, by the recipe in its header: SHA-256 of the lines
+    "<sha256 of the file>  <path relative to tools/rs>", sorted by path in byte order. Computed here without running
+    anything of the judge's."""
+    names = list(RS_SOURCE_FILES)
+    for folder, _, files in os.walk(os.path.join(rs, "guard")):
+        names += [pathlib.PurePath(os.path.relpath(os.path.join(folder, f), rs)).as_posix() for f in files]
+    lines = []
+    for name in sorted(names, key=lambda n: n.encode()):
+        with open(os.path.join(rs, name), "rb") as fh:
+            lines.append(f"{hashlib.sha256(fh.read()).hexdigest()}  {name}\n")
+    return hashlib.sha256("".join(lines).encode()).hexdigest()
+
+
+def judge_bin_folder(root: str, sha: str) -> str:
+    return os.path.join(root, "judge-bin", sha)
+
+
+def judge_program(image: str, root: str, sha: str, judge: str) -> str:
+    """<root>/judge-bin/<SHA>/ with the judge's program as guard and its answer to `build` as build.json, built once
+    per judge SHA in a throwaway container of the box's image: no network, uid 1000, no token, the judge read-only.
+    A folder that exists is taken as it is; a new one appears by one rename, so a half-built folder is never taken
+    and two starts at once end with one. Fails closed: from step 3.7 on the judge's hooks call this program, so a
+    failed build, an unreadable answer or a source digest other than the judge's starts no box."""
+    folder = judge_bin_folder(root, sha)
+    if os.path.isdir(folder):
+        return folder
+    if not os.path.isfile(os.path.join(judge, "tools", "rs", "build.sh")):
+        raise BoxError(f"the judge {sha[:12]} has no tools/rs/build.sh, so its program cannot be built; look at "
+                       f"{judge}")
+    os.makedirs(os.path.dirname(folder), exist_ok=True)
+    tmp = tempfile.mkdtemp(prefix=f".{sha[:12]}-", dir=os.path.dirname(folder))
+    try:
+        argv = ["docker", "run", "--rm", "--network", "none", "--user", "1000:1000", "--entrypoint", "sh",
+                "--security-opt", "no-new-privileges", "-e", "HOME=/tmp",
+                "--mount", f"type=bind,src={judge},dst=/judge,readonly", "--mount", f"type=bind,src={tmp},dst=/out",
+                image, "-c", JUDGE_BUILD, "sh", "/judge", "/out"]
+        r = subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, stdin=subprocess.DEVNULL)
+        if r.returncode != 0:
+            last = "\n  ".join((r.stdout or "").strip().splitlines()[-10:]) or "no output"
+            raise BoxError(f"building the judge's program for {sha[:12]} in {image} failed (exit {r.returncode}); "
+                           f"its last lines:\n  {last}")
+        try:
+            with open(os.path.join(tmp, "build.json"), encoding="utf-8") as fh:
+                facts = json.loads(fh.read())
+        except (OSError, ValueError) as exc:
+            raise BoxError(f"the judge's program for {sha[:12]} gave no readable build.json: {exc}") from None
+        if not isinstance(facts, dict) or not isinstance(facts.get("source"), str):
+            raise BoxError(f"the judge's program for {sha[:12]} answered `build` without a source in one JSON object "
+                           f"(build.json: {json.dumps(facts)[:200]})")
+        try:
+            want = source_digest(os.path.join(judge, "tools", "rs"))
+        except OSError as exc:
+            raise BoxError(f"cannot compute the source digest of the judge {sha[:12]}: {exc}") from None
+        if facts["source"] != want:
+            raise BoxError(f"the judge's program for {sha[:12]} reports the source digest {facts['source']}, the "
+                           f"judge's tools/rs has {want}; look at tools/rs/build.sh of the judge")
+        try:
+            os.rename(tmp, folder)
+        except OSError:
+            if not os.path.isdir(folder):  # another start built the same SHA at the same time: take that one
+                raise BoxError(f"cannot move the judge's program for {sha[:12]} to {folder}") from None
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)  # our own temporary folder, gone after the rename or a failure
+    return folder
+
+
 def managed_settings(judge: str) -> dict:
     """The judge's hooks as managed settings, the only hooks that run in the box; fails closed on a hook that does
     not resolve to the judge."""
@@ -436,13 +518,15 @@ def managed_settings(judge: str) -> dict:
 
 
 def mounts(root: str, name: str, judge: str, managed: str) -> list:
-    """[(host source, container target, read-only)]: the only mounts a box gets."""
+    """[(host source, container target, read-only)]: the only mounts a box gets. judge is <root>/judge/<SHA>; its
+    program is <root>/judge-bin/<SHA> (judge_program), which nothing in the box uses before step 3.7."""
     box = os.path.join(root, "boxes", name)
     return [(os.path.join(box, "clone"), "/work", False),
             (os.path.join(root, "claude-home"), "/box-home", False),
             (judge, "/judge", True),
             (managed, "/etc/claude-code/managed-settings.json", True),
-            (token_folder(root, name), TOKEN_MOUNT, True)]
+            (token_folder(root, name), TOKEN_MOUNT, True),
+            (judge_bin_folder(root, os.path.basename(judge)), JUDGE_BIN_MOUNT, True)]
 
 
 def token_folder(root: str, name: str) -> str:
@@ -511,6 +595,7 @@ def prepare(name: str, seat: str) -> tuple:
     env = token_env()
     image = clean_image()
     judge_sha, judge = take_judge(root)
+    judge_program(image, root, judge_sha, judge)
     box = os.path.join(root, "boxes", name)
     for folder in (os.path.join(box, "clone"), os.path.join(box, "results"), os.path.join(root, "claude-home")):
         os.makedirs(folder, exist_ok=True)

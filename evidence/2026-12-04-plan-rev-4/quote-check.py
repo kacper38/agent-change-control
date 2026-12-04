@@ -6,10 +6,12 @@
 Every span of the plan between two double quote marks has one class in quotations.json, by its exact text:
   web    taken from a web page: the page is fetched and the words are looked for in its text
   repo   taken from a file of this repository: looked for in that file
-  owner  the owner's words: looked for in the export of his messages (owner-words-export.py)
+  owner  the owner's words: looked for in the messages of the export (owner-words-export.py), that is in what
+         stands between `Text: ` and the `Row` line that closes each message, and nowhere else in that file
   term   a term or a label of this plan, no quotation: listed, not compared
 A span without a class fails the run, so a quotation added later cannot go unchecked. Nothing is written but the
-report on standard output; a fetched page is named by its length and sha256 and is not kept.
+report on standard output; a fetched page is named by its length and sha256 and is not kept. The report names the
+sha256 of the four files it was made from: the plan, this script, the table and the export.
 
 Compared after the same reduction on both sides: HTML tags and entities resolved, typographic quote marks and
 dashes made plain, backticks dropped (the plan marks code with them, a page does not), runs of white space made one
@@ -33,6 +35,11 @@ import urllib.request
 AGENT = "agent-change-control-quote-check/1 (python-urllib; reads public pages a plan quotes)"
 PLAIN = {"\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"', "\u2013": "-", "\u2014": "-",
          "\u2011": "-", "\u00a0": " ", "\u200b": "", "\u00ad": "", "`": ""}
+MESSAGE = re.compile(r"^Text: (.*?)\n^Row \d+, sha256 of the row [0-9a-f]{64}$", re.S | re.M)  # one in the export
+
+
+def digest(path: pathlib.Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def reduce(text: str) -> str:
@@ -121,8 +128,11 @@ def main(argv: list) -> int:
         cls[quote] = ("term", "")
     now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
     print(f"quote-check, run {now}")
-    print(f"plan: {pathlib.Path(argv[0]).name}, sha256 {hashlib.sha256(plan.encode('utf-8')).hexdigest()}")
-    print(f"this script: sha256 {hashlib.sha256(pathlib.Path(__file__).read_bytes()).hexdigest()}")
+    owner_texts = [reduce(text) for text in MESSAGE.findall(owner_file.read_text(encoding="utf-8"))]
+    print(f"plan: {pathlib.Path(argv[0]).name}, sha256 {digest(pathlib.Path(argv[0]))}")
+    print(f"this script: sha256 {digest(pathlib.Path(__file__))}")
+    print(f"table: {pathlib.Path(argv[1]).name}, sha256 {digest(pathlib.Path(argv[1]))}")
+    print(f"owner's words: {owner_file.name}, sha256 {digest(owner_file)}, {len(owner_texts)} messages")
     print()
     found_spans = spans(plan)
     bad = 0
@@ -145,7 +155,6 @@ def main(argv: list) -> int:
         pages[page["url"]] = (page_texts(body) if body is not None else None, note)
         print(f"PAGE  {page['url']}\n      {note}")
     print()
-    owner_text = reduce(owner_file.read_text(encoding="utf-8"))
     files = {}
     for number, text in found_spans:
         if text is None or text not in cls:
@@ -166,10 +175,11 @@ def main(argv: list) -> int:
                 files[where] = reduce((root / where).read_text(encoding="utf-8"))
             ok, why = wanted in files[where], "not in the file"
         else:
-            ok, why = wanted in owner_text, "not in the export of his messages"
+            ok, why = any(wanted in message for message in owner_texts), "not in a message of the export"
         counts[kind][0 if ok else 1] += 1
         bad += 0 if ok else 1
-        print(f"{'found ' if ok else 'FAIL  '} line {number} [{kind}: {where}]{'' if ok else ' ' + why}\n        {text}")
+        mark = "found " if ok else "FAIL  "
+        print(f"{mark} line {number} [{kind}: {where}]{'' if ok else ' ' + why}\n        {text}")
     print()
     for kind, (ok, missing) in counts.items():
         print(f"{kind}: {ok} found, {missing} not found")

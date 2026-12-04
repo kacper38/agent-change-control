@@ -723,7 +723,9 @@ or gap, 2 usage):
   program whose source digest is not the judge's, starts no box. The folder
   is checked at every start, a fresh build included: `guard` a regular file,
   the source in `build.json` the judge's digest, `guard` still at the sha256
-  `guard.sha256` records. A folder that fails starts no box and is not
+  `guard.sha256` records. The folder holds these three regular files and no
+  link, and the host reads the build's output without following links,
+  after the build container has exited. A folder that fails starts no box and is not
   deleted: the owner looks at it and removes it, and the next start builds
   it anew. The record lies beside the program, so the check catches a
   changed or damaged file, not someone who can write in the owner's home

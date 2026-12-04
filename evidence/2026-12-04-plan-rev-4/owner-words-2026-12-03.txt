@@ -1,0 +1,35 @@
+The owner's words on plan rev 4 (item #141), 2026-12-03
+
+What this is: every message the owner typed in the session that wrote plan rev 4, between the two times named at
+the end, copied word for word from the session's transcript by owner-words-export.py, which lies beside this file.
+The transcript stays on the owner's machine and is not in this repository; its file name and the rows are named, so
+the owner can run the script on it again. The times are UTC, as the transcript records them.
+
+Typed: 2026-12-03T16:45:38.219Z (typed)
+Text: please revise plan of further dev, and revise it, take into account current findings and trends online, stuff like artex dark factories and newest docs from ai companies please
+Row 17, sha256 of the row 89144a8ce5be295fa75ab524ba8c468f714c4d5e463309cc86965bacf8b35315
+
+Typed: 2026-12-03T16:48:33.547Z (typed while the session worked)
+Text: you can also revise phase 3
+Row 109, sha256 of the row 8d0a8fb796910f6aff747c44254026c1150b2b7cebf670237c64f3bc03966055
+
+Typed: 2026-12-03T19:47:07.799Z (typed)
+Text: by port you mean port to rust ?
+Row 828, sha256 of the row 8d75c3c24f07980c2ef8162357e62db6f0003dbf0e9625bc111914a1287b931a
+
+Typed: 2026-12-03T19:49:45.002Z (typed)
+Text: and the artex i meant penetrating system, I think its made in a insightful way/ well I mostly agree with revised plan, but I think we should run more in parallel and end it by end of january
+Row 917, sha256 of the row 20475cb24922de7f13ff0ab2093d737a1312f187fa11f679a2c97b38455cbfb7
+
+Typed: 2026-12-03T20:18:13.116Z (typed)
+Text: ok, can be even more boxes, or for some work no box ? or cloud session ? then for example now, what do you need to start multiple agents to code in parallel ?
+Row 1179, sha256 of the row f781c6fd16840083dda646d328a70c65bac8ee5dddd902c5c10f2760133cab7f
+
+Typed: 2026-12-03T20:27:24.056Z (typed)
+Text: I agree to all the recommendations and changes to make it go faster while keeping quality
+Row 1223, sha256 of the row 3479478b6cf991803c152817b180b7783ff9618b326538be05b97c65d7f84887
+
+Messages: 6, from 2026-12-03T16:00 to 2026-12-03T20:30
+Queued rows left out because they open with a tag (reports of subagents, ends of tasks): 11
+Copied from: ec70d6bb-332e-4e38-a62b-4c7157d0eee1.jsonl
+owner-words-export.py sha256 2a2dd967211ad70cb3943eb075efee70c094f0f79b9505ffe4972b79e4e9e271

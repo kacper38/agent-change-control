@@ -2,6 +2,7 @@
 doctor's Rust checks. Offline; nothing here starts a container: docker is faked, and the build script that runs in
 the container is run here on a copy of tools/rs with a fake toolchain, as tools/rs/tests/test_build_sh.py does."""
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -11,6 +12,14 @@ import subprocess
 import pytest
 
 PROGRAM_BUILD = '{"lock": "l", "rustc": "rustc 1.100.0", "source": "%s", "target": "t"}'
+
+
+@pytest.fixture(scope="module")
+def doctor(box_dir):
+    spec = importlib.util.spec_from_file_location("box_doctor", box_dir / "doctor.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
 def stages(box_dir) -> list:
@@ -262,3 +271,62 @@ def test_the_judge_bin_folder_is_mounted_read_only_beside_the_judge(box, tmp_pat
     assert len(m) == 6 and m[-1] == (str(tmp_path / "judge-bin" / SHA), "/judge-bin", True)
     assert (str(tmp_path / "judge" / SHA), "/judge", True) in m
     box.check_mounts(m)
+
+
+# --- the doctor ------------------------------------------------------------------------------------------------
+
+def toolchain(folder, names):
+    folder.mkdir(parents=True)
+    for name in names:
+        (folder / name).write_text(f"#!/bin/sh\necho {name}\n", encoding="utf-8")
+        (folder / name).chmod(0o755)
+    return folder
+
+
+def test_the_doctor_finds_the_toolchain_as_build_sh_does_and_never_a_proxy(doctor, tmp_path, monkeypatch):
+    toolchain(tmp_path / "toolchains" / "a-proxy" / "bin", ("cargo", "rustc", "rustup"))
+    real = toolchain(tmp_path / "toolchains" / "b-real" / "bin", ("cargo", "rustc"))
+    monkeypatch.setenv("RUSTUP_HOME", str(tmp_path))
+    assert doctor.rust_bin() == str(real)
+    monkeypatch.setenv("RUSTUP_HOME", str(tmp_path / "none"))
+    assert doctor.rust_bin() == ""
+
+
+def test_the_doctor_wants_rustc_and_cargo_at_the_pin_by_their_full_paths(doctor, box, monkeypatch, tmp_path):
+    pins = box.read_pins()
+    wanted = doctor.wanted_versions(pins)
+    assert wanted["rustc"] == wanted["cargo"] == pins["RUST_TOOLCHAIN"]
+    tc = toolchain(tmp_path / "toolchains" / "x" / "bin", ("cargo", "rustc"))
+    monkeypatch.setenv("RUSTUP_HOME", str(tmp_path))
+    called = []
+    monkeypatch.setattr(doctor, "output", lambda argv: called.append(argv) or f"x {pins['RUST_TOOLCHAIN']} (y)")
+    found = {name: (w, f) for name, w, f in doctor.version_checks(pins)}
+    assert found["rustc"] == found["cargo"] == (pins["RUST_TOOLCHAIN"], pins["RUST_TOOLCHAIN"])
+    assert [str(tc / "rustc"), "--version"] in called and [str(tc / "cargo"), "--version"] in called
+
+
+def test_the_doctor_needs_clippy_and_rustfmt_beside_the_compiler(doctor, monkeypatch, tmp_path):
+    monkeypatch.setenv("RUSTUP_HOME", str(tmp_path))
+    toolchain(tmp_path / "toolchains" / "x" / "bin", ("cargo", "rustc", "cargo-clippy"))
+    [(ok, line)] = doctor.rust_checks()
+    assert not ok and "rustfmt" in line
+    (tmp_path / "toolchains" / "x" / "bin" / "rustfmt").write_text("", encoding="utf-8")
+    (tmp_path / "toolchains" / "x" / "bin" / "rustfmt").chmod(0o755)
+    [(ok, line)] = doctor.rust_checks()
+    assert ok, line
+
+
+def test_the_doctor_runs_the_four_verbs_of_build_sh_in_the_kit_after_the_python_checks(doctor, monkeypatch):
+    seen = []
+
+    def fake_run(argv, **kw):
+        seen.append((argv, kw.get("cwd")))
+        return subprocess.CompletedProcess(argv, 1 if argv[-1] == "clippy" else 0, "done\n", "")
+
+    monkeypatch.setattr(doctor.subprocess, "run", fake_run)
+    results = doctor.kit_checks("/kit")
+    assert [argv for argv, _ in seen][-4:] == [["sh", "tools/rs/build.sh", verb]
+                                               for verb in ("build", "test", "clippy", "fmt")]
+    assert seen[0][0][:2] == ["ruff", "check"] and all(cwd == "/kit" for _, cwd in seen)
+    assert [ok for ok, _ in results][-4:] == [True, True, False, True]
+    assert results[-2][1].startswith("build.sh clippy: exit 1")

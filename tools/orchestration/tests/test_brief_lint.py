@@ -7,8 +7,13 @@ import pathlib
 import pytest
 
 HERE = pathlib.Path(__file__).resolve().parent
-FIELDS = ["Goal", "Decisions not to reopen", "Scope", "Writable paths", "Forbidden paths", "Forbidden actions",
-          "What to ignore", "Done evidence", "Output format", "Report fields", "Size limit"]
+FIELDS = ["Goal", "Decisions not to reopen", "Scope", "Writable paths", "Decision block", "Forbidden paths",
+          "Forbidden actions", "What to ignore", "Done evidence", "Output format", "Report fields", "Size limit"]
+DEFAULTS = {"Done evidence": "`pytest -q` exits 0", "Size limit": "At most 3 files.",
+            "Decision block": "Heading: `## item #12 — the report command prints JSON`"}
+NO_HEADING = ('field "Decision block" names no heading (a line "Heading: `## ...`") '
+              'and does not say "No block: <why>"')
+TWO_LINES = 'field "Decision block" holds more than one "Heading:" or "No block:" line'
 
 
 @pytest.fixture(scope="module")
@@ -22,8 +27,7 @@ def bl():
 def brief(**bodies):
     parts = ["# Brief: example packet\n"]
     for f in FIELDS:
-        body = bodies.get(f, "`pytest -q` exits 0" if f == "Done evidence" else "At most 3 files." if f == "Size limit"
-                          else f"Text for {f}.")
+        body = bodies.get(f, DEFAULTS.get(f, f"Text for {f}."))
         if body is not None:
             parts.append(f"## {f}\n\n{body}\n")
     return "\n".join(parts)
@@ -65,6 +69,50 @@ def test_done_evidence_needs_a_command(bl, tmp_path):
 def test_size_limit_needs_a_number(bl, tmp_path):
     problems, _ = lint(bl, tmp_path, brief(**{"Size limit": "small"}))
     assert len(problems) == 1 and "Size limit" in problems[0]
+
+
+@pytest.mark.parametrize("body", [
+    "Heading: `## item #12 — the report command prints JSON`",
+    "Heading: `## plan rev 4, row 4.2 — the host profile`\n\nIts heading comes with this packet's batch.",
+    "No block: the packet is read-only.",
+    "<!-- the heading -->\nNo block: the host writes the block.",
+])
+def test_the_decision_block_passes_in_either_form(bl, tmp_path, body):
+    assert lint(bl, tmp_path, brief(**{"Decision block": body}))[0] == []
+
+
+@pytest.mark.parametrize("body", [
+    "We write one block in DECISIONS.md.",
+    "Heading: ## item #12 — the report command prints JSON",
+    "Heading: `item #12 — the report command prints JSON`",
+    "Heading: `## item #12` and its block",
+    "The heading: `## item #12 — the report command prints JSON`",
+    "No block:",
+    "No block:   ",
+    "<!-- Heading: `## item #12 — the report command prints JSON` -->\nThe block goes under it.",
+    "<!--\nNo block: read-only.\n-->\nThe block goes under it.",
+])
+def test_a_decision_block_without_a_heading_fails(bl, tmp_path, body):
+    assert lint(bl, tmp_path, brief(**{"Decision block": body}))[0] == [NO_HEADING]
+
+
+@pytest.mark.parametrize("body", [
+    "Heading: `## item #12 — the report command prints JSON`\nNo block: the host writes it.",
+    "Heading: `## item #12 — the report command prints JSON`\n\nHeading: `## item #13 — a second heading`",
+])
+def test_a_decision_block_with_two_lines_fails(bl, tmp_path, body):
+    assert lint(bl, tmp_path, brief(**{"Decision block": body}))[0] == [TWO_LINES]
+
+
+def test_main_prints_the_decision_block_message(bl, tmp_path, capsys):
+    _, p = lint(bl, tmp_path, brief(**{"Decision block": "a block in DECISIONS.md"}))
+    assert bl.main([str(p)]) == 1
+    assert capsys.readouterr().out == f"brief_lint: {p}: {NO_HEADING}\n"
+
+
+def test_an_empty_decision_block_keeps_the_empty_message(bl, tmp_path):
+    assert lint(bl, tmp_path, brief(**{"Decision block": "<!-- Heading: `## x` -->"}))[0] == [
+        'field "Decision block" is empty']
 
 
 def test_unreadable_file_and_usage(bl, tmp_path, capsys):

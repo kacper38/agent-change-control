@@ -18,8 +18,12 @@
 
 - `src/app/cli.py`
 - `tests/test_cli.py`
-- `DECISIONS.md` (one line)
+- `DECISIONS.md` (the block under the heading named below)
 - `result.json` at the worktree root (the worker result; not committed)
+
+## Decision block
+
+Heading: `## item #12 — the report command prints JSON`
 
 ## Forbidden paths
 

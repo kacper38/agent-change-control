@@ -20,6 +20,16 @@
 
 <!-- The only files and folders the worker may create or change. -->
 
+## Decision block
+
+<!-- One line, in one of two forms. `Heading: ` and then, in a code span, the packet's own heading in `DECISIONS.md`
+     as it stands on `main`: the worker writes its block under that heading only, starts it with the date and
+     changes no heading line. Or `No block: ` and why the packet writes nothing to `DECISIONS.md` (it is read-only,
+     or the host writes the block; `merge-ready` still wants an added line in every pull request).
+     The rule: a pull request writes its `DECISIONS.md` block under its own heading only, and that heading is on
+     `main` before the packet starts; headings come in batches, with a plan's pull request or in one pull request
+     for the items filed since. -->
+
 ## Forbidden paths
 
 <!-- Paths the worker must not touch, even to read-then-restore (CI, guard, secrets, other packets' files). -->

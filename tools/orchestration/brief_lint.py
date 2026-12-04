@@ -5,18 +5,23 @@
 
 A brief is Markdown; its fields are `## ` headings with the names in FIELDS, in any order, each body running to
 the next `## ` heading. HTML comments do not count as content, so the bare template fails. `Done evidence` must
-hold the command (an inline code span or a fenced block); `Size limit` must hold a number. Other headings are
-ignored. Exit codes: 0 every file passes, 1 a problem or an unreadable file, 2 usage.
+hold the command (an inline code span or a fenced block); `Size limit` must hold a number. `Decision block` must
+hold exactly one line of one of two forms, each from the start of its line: `Heading: ` and then one code span
+that starts with `## `, holds no backtick and ends the line (the packet's own heading in DECISIONS.md); or
+`No block: ` and then why the packet writes no block. Other lines may stand beside it. The lint reads the brief
+only, never DECISIONS.md. Other headings are ignored. Exit codes: 0 every file passes, 1 a problem or an
+unreadable file, 2 usage.
 """
 from __future__ import annotations
 
 import re
 import sys
 
-FIELDS = ("Goal", "Decisions not to reopen", "Scope", "Writable paths", "Forbidden paths", "Forbidden actions",
-          "What to ignore", "Done evidence", "Output format", "Report fields", "Size limit")
+FIELDS = ("Goal", "Decisions not to reopen", "Scope", "Writable paths", "Decision block", "Forbidden paths",
+          "Forbidden actions", "What to ignore", "Done evidence", "Output format", "Report fields", "Size limit")
 COMMENT = re.compile(r"<!--.*?-->", re.S)
 CODE = re.compile(r"`[^`\n]+`|^\s*```", re.M)
+BLOCK_LINE = re.compile(r"^(?:Heading: `## [^`\n]+`[ \t]*|No block: .*\S.*)$", re.M)
 
 
 def sections(text: str) -> list:
@@ -53,6 +58,13 @@ def lint(text: str) -> list:
             problems.append('field "Done evidence" names no command (an inline code span or a fenced block)')
         elif field == "Size limit" and not re.search(r"[0-9]", body):
             problems.append('field "Size limit" holds no number')
+        elif field == "Decision block":
+            count = len(BLOCK_LINE.findall(body))
+            if count == 0:
+                problems.append('field "Decision block" names no heading (a line "Heading: `## ...`") '
+                                'and does not say "No block: <why>"')
+            elif count > 1:
+                problems.append('field "Decision block" holds more than one "Heading:" or "No block:" line')
     return problems
 
 

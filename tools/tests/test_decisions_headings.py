@@ -1,0 +1,122 @@
+"""`DECISIONS.md` headings (tracker item #142, plan rev 4, row P1): two pull requests that each write a block under
+their own heading merge in either order; two that each append at the end conflict. A rewritten heading conflicts
+with the block above it, and a second batch conflicts with the block of an open last heading. Each test runs git in
+a repository of its own; the last one reads the real file."""
+from __future__ import annotations
+
+import collections
+import pathlib
+import re
+import subprocess
+
+import pytest
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+INTRO = "# Decision log\n\nOne line per decision: what, why, what would change it.\n\n"
+CLOSED = "## 2026-12-01 — a closed block\n\n- 2026-12-01: a decision, its why, what would change it.\n\n"
+H1, H2, H3 = "## item #1 — the first packet", "## item #2 — the second packet", "## item #3 — the third packet"
+OWN = "## item #4 — the batch\n\n- 2026-12-04: the batch's own block.\n"
+BASE = INTRO + CLOSED + f"{H1}\n\n{H2}\n\n{H3}\n\n" + OWN
+BASE_OPEN = INTRO + CLOSED + f"{H1}\n\n{H2}\n\n{H3}\n\n"  # a batch that ends with an open heading
+BLOCK_A = "- 2026-12-05: block a, a decision, its why, what would change it."
+BLOCK_B = "- 2026-12-06: block b, a decision, its why, what would change it."
+BLOCK_C = "- 2026-12-07: block c, a decision, its why, what would change it."
+BOTH = INTRO + CLOSED + f"{H1}\n\n{BLOCK_A}\n\n{H2}\n\n{BLOCK_B}\n\n{H3}\n\n" + OWN
+BATCH = "## item #5 — the next packet\n\n## item #6 — the next batch\n\n- 2026-12-08: the next batch's own block.\n"
+
+
+def git(repo: pathlib.Path, *args: str) -> str:
+    r = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    return r.stdout.strip()
+
+
+def merge(repo: pathlib.Path, branch: str) -> int:
+    """`git merge` of a branch into `main`, as a pull request's merge commit; its exit code."""
+    return subprocess.run(["git", "merge", "-q", "--no-ff", "--no-edit", branch], cwd=repo, capture_output=True,
+                          text=True).returncode
+
+
+def commit(repo: pathlib.Path, text: str, message: str) -> None:
+    (repo / "DECISIONS.md").write_text(text, encoding="utf-8")
+    git(repo, "add", "DECISIONS.md")
+    git(repo, "commit", "-q", "-m", message)
+
+
+def repository(tmp_path: pathlib.Path, base: str, branches: dict) -> pathlib.Path:
+    """`main` holds `base` as DECISIONS.md; each branch, made from `main`, is one commit of its text."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git(repo, "init", "-q", "-b", "main")
+    git(repo, "config", "user.email", "t@example.com")
+    git(repo, "config", "user.name", "t")
+    git(repo, "config", "commit.gpgsign", "false")
+    commit(repo, base, "base")
+    for name, text in branches.items():
+        git(repo, "switch", "-q", "-c", name, "main")
+        commit(repo, text, name)
+    git(repo, "switch", "-q", "main")
+    return repo
+
+
+def fill(text: str, heading: str, block: str) -> str:
+    """The block written under its heading, as a pull request does."""
+    assert text.count(f"{heading}\n\n") == 1, heading
+    return text.replace(f"{heading}\n\n", f"{heading}\n\n{block}\n\n", 1)
+
+
+def append(text: str, block: str) -> str:
+    """A heading and its block appended at the end, as pull requests did up to 2026-12-04."""
+    return text.rstrip("\n") + "\n\n" + block
+
+
+def conflicted(repo: pathlib.Path) -> bool:
+    unmerged = git(repo, "diff", "--name-only", "--diff-filter=U")
+    return unmerged == "DECISIONS.md" and "<<<<<<<" in (repo / "DECISIONS.md").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("order", [("a", "b"), ("b", "a")])
+def test_two_blocks_under_their_own_headings_merge_in_either_order(tmp_path, order):
+    repo = repository(tmp_path, BASE, {"a": fill(BASE, H1, BLOCK_A), "b": fill(BASE, H2, BLOCK_B)})
+    for branch in order:
+        assert merge(repo, branch) == 0, branch
+    assert git(repo, "status", "--porcelain") == ""
+    assert (repo / "DECISIONS.md").read_text(encoding="utf-8") == BOTH
+
+
+def test_two_blocks_appended_at_the_end_conflict(tmp_path):
+    x = append(BASE, "## 2026-12-05 — item x\n\n- 2026-12-05: block x.\n")
+    y = append(BASE, "## 2026-12-05 — item y\n\n- 2026-12-05: block y.\n")
+    repo = repository(tmp_path, BASE, {"x": x, "y": y})
+    assert merge(repo, "x") == 0
+    assert merge(repo, "y") != 0
+    assert conflicted(repo)
+
+
+def test_a_rewritten_heading_conflicts_with_the_block_above_it(tmp_path):
+    rewritten = BASE.replace(f"{H2}\n", f"## 2026-12-06 — {H2[3:]}\n", 1)
+    repo = repository(tmp_path, BASE, {"a": fill(BASE, H1, BLOCK_A), "r": rewritten})
+    assert merge(repo, "a") == 0
+    assert merge(repo, "r") != 0
+    assert conflicted(repo)
+
+
+@pytest.mark.parametrize("base, merges", [(BASE, True), (BASE_OPEN, False)], ids=["closed-end", "open-end"])
+def test_a_second_batch_merges_only_behind_a_closed_end(tmp_path, base, merges):
+    repo = repository(tmp_path, base, {"fill": fill(base, H3, BLOCK_C), "batch": append(base, BATCH)})
+    assert merge(repo, "fill") == 0
+    assert (merge(repo, "batch") == 0) is merges
+    if merges:
+        assert git(repo, "status", "--porcelain") == ""
+        text = (repo / "DECISIONS.md").read_text(encoding="utf-8")
+        assert f"{H3}\n\n{BLOCK_C}\n\n" in text and text.endswith(BATCH)
+    else:
+        assert conflicted(repo)
+
+
+def test_the_real_file_has_unique_headings_and_no_backtick_in_an_undated_one():
+    lines = (ROOT / "DECISIONS.md").read_text(encoding="utf-8").splitlines()
+    headings = [line for line in lines if line.startswith("## ")]
+    assert headings
+    assert [h for h, n in collections.Counter(headings).items() if n > 1] == []
+    assert [h for h in headings if not re.match(r"## \d{4}-\d{2}-\d{2}", h) and "`" in h] == []

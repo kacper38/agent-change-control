@@ -1,0 +1,17 @@
+{"type":"user","userType":"external","timestamp":"2026-01-01T10:00:00.000Z","message":{"role":"user","content":"synthetic: a typed message"}}
+{"type":"queue-operation","operation":"enqueue","timestamp":"2026-01-01T10:01:00.000Z","content":"synthetic: typed while the session worked"}
+{"type":"queue-operation","operation":"enqueue","timestamp":"2026-01-01T10:02:00.000Z","content":"/context"}
+{"type":"user","userType":"external","timestamp":"2026-01-01T10:03:00.000Z","message":{"role":"user","content":"<command-name>/model</command-name>\n<command-message>model</command-message>"}}
+{"type":"user","userType":"external","timestamp":"2026-01-01T10:03:01.000Z","message":{"role":"user","content":"<local-command-stdout>synthetic: what the command printed</local-command-stdout>"}}
+{"type":"user","userType":"external","isMeta":true,"timestamp":"2026-01-01T10:04:00.000Z","message":{"role":"user","content":"synthetic: a skill's text, marked by the harness as its own"}}
+{"type":"user","userType":"external","isCompactSummary":true,"timestamp":"2026-01-01T10:05:00.000Z","message":{"role":"user","content":"synthetic: a compaction summary"}}
+{"type":"user","userType":"external","timestamp":"2026-01-01T10:06:00.000Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_synthetic","content":"synthetic: a tool's result"}]}}
+{"type":"user","userType":"external","timestamp":"2026-01-01T10:07:00.000Z","message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user]"}]}}
+{"type":"queue-operation","operation":"enqueue","timestamp":"2026-01-01T10:08:00.000Z","content":"<task-notification>\n<task-id>synthetic</task-id>\n</task-notification>"}
+{"type":"queue-operation","operation":"remove","timestamp":"2026-01-01T10:09:00.000Z","content":"synthetic: typed while the session worked"}
+{"type":"user","userType":"external","timestamp":"2026-01-01T10:10:00.000Z","message":{"role":"user","content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"c3ludGhldGlj"}},{"type":"text","text":"synthetic: a message with an image, a shape the script does not know"}]}}
+{"type":"user","userType":"external","message":{"role":"user","content":"synthetic: a row of the two kinds without a time"}}
+{"type":"user","userType":"external","timestamp":"2026-01-01T10:12:00.000Z","message":{"role":"user","content":"synthetic: a line cut off before its end
+{"type":"user","userType":"external","timestamp":"2026-01-03T10:00:00.000Z","message":{"role":"user","content":"synthetic: typed after the second time, so not in the export"}}
+{"type":"assistant","timestamp":"2026-01-01T10:13:00.000Z","message":{"role":"assistant","content":[{"type":"text","text":"synthetic: the session's own row, not one of the two kinds"}]}}
+{"type":"queue-operation","operation":"enqueue","timestamp":"2026-01-01T10:14:00.000Z","content":"<div> synthetic: a queued text that opens with a tag the script does not list"}

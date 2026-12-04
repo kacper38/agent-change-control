@@ -245,12 +245,12 @@
   },
   "box": {
     "schema": "box-probe/1",
-    "date": "2026-12-02",
+    "date": "2026-12-04",
     "cli_version": "2.1.323",
     "runtime": "Docker Engine - Community 29.8.2 linux/arm64 (context orbstack)",
-    "image": "agent-box:c255c5336d068a57cd229fae38e84555a856cd4a",
+    "image": "agent-box:b2bf866dcae5a9f7ccd0eca3cb63764f628db7c7",
     "model": "haiku",
-    "cost_usd": 0.0015,
+    "cost_usd": 0.0036,
     "questions": {
       "permission-flag-non-root": {
         "status": "holds",
@@ -322,7 +322,7 @@
             "is_error": false,
             "num_turns": 4,
             "subtype": "success",
-            "total_cost_usd": 0.00105776
+            "total_cost_usd": 0.00248545
           },
           "permission_mode": "bypassPermissions",
           "uid": 1000
@@ -402,13 +402,13 @@
           "env_tokens": [],
           "file": {
             "kind": "ghs_",
-            "sha": "275821fd851f"
+            "sha": "f157da01693a"
           },
           "found": [
             {
               "kind": "ghs_",
               "path": "/run/agent-box/github/token",
-              "sha": "275821fd851f"
+              "sha": "f157da01693a"
             }
           ]
         }
@@ -431,12 +431,12 @@
         "reason": "",
         "expect": "with the renewal set to one minute a second token arrives, gh works with it, and the first, revoked, is refused",
         "observed": {
-          "after_s": 60,
-          "first": "275821fd851f",
+          "after_s": 62,
+          "first": "f157da01693a",
           "old_exit": 1,
           "old_refused": true,
           "renewed": true,
-          "second": "a25372ce5c9e",
+          "second": "dd0ff75edc04",
           "shim_exit": 0
         }
       },

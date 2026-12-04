@@ -434,6 +434,7 @@ RS_SOURCE_FILES = ("Cargo.toml", "Cargo.lock", "toolchain", ".cargo/config.toml"
 # Run by sh in the container, $1 the judge and $2 the output folder: the build runs in a copy, since the judge is
 # read-only and build.sh writes target/ and bin/ beside itself.
 JUDGE_BUILD_S = 600  # the build's time limit; coreutils timeout in the container ends it, then kills it 10 s later
+build_clock = time.monotonic  # how long the build ran; a test replaces it
 JUDGE_BUILD = ('set -eu; work=$(mktemp -d); cp -R "$1/tools/rs" "$work/rs"; cd "$work/rs"; sh ./build.sh build; '
                'cp bin/guard "$2/guard"; "$2/guard" build > "$2/build.json"')
 
@@ -560,6 +561,7 @@ def build_judge_program(image: str, folder: str, sha: str, judge: str) -> None:
                 "--security-opt", "no-new-privileges", "--cap-drop", "ALL", "--pids-limit", "512", "-e", "HOME=/tmp",
                 "--mount", f"type=bind,src={judge},dst=/judge,readonly", "--mount", f"type=bind,src={tmp},dst=/out",
                 image, "-k", "10", str(JUDGE_BUILD_S), "sh", "-c", JUDGE_BUILD, "sh", "/judge", "/out"]
+        started = build_clock()
         try:
             r = subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                stdin=subprocess.DEVNULL, timeout=JUDGE_BUILD_S + 60)
@@ -567,9 +569,11 @@ def build_judge_program(image: str, folder: str, sha: str, judge: str) -> None:
             raise BoxError(f"building the judge's program for {sha[:12]} did not end within {JUDGE_BUILD_S + 60} "
                            f"seconds and docker was stopped; its container may still be running: `docker ps` shows "
                            f"it") from None
-        if r.returncode == 124:
+        # timeout ends the build with 124, or 137 when it had to kill it; either before the limit is the build's own
+        if r.returncode in (124, 137) and build_clock() - started >= JUDGE_BUILD_S:
+            killed = " and was killed" if r.returncode == 137 else ""
             raise BoxError(f"building the judge's program for {sha[:12]} in {image} did not end within "
-                           f"{JUDGE_BUILD_S} seconds")
+                           f"{JUDGE_BUILD_S} seconds{killed} (exit {r.returncode})")
         if r.returncode != 0:
             last = "\n  ".join((r.stdout or "").strip().splitlines()[-10:]) or "no output"
             raise BoxError(f"building the judge's program for {sha[:12]} in {image} failed (exit {r.returncode}); "

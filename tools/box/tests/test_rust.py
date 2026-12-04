@@ -336,12 +336,32 @@ def test_a_failed_build_names_its_exit_and_last_lines_and_leaves_no_folder(box, 
     assert left(tmp_path) == []
 
 
-def test_a_build_that_runs_out_of_time_stops_the_start_and_leaves_no_folder(box, monkeypatch, tmp_path):
+def clock(box, monkeypatch, seconds):
+    """box.build_clock faked: the build takes seconds."""
+    ticks = iter([1000.0, 1000.0 + seconds])
+    monkeypatch.setattr(box, "build_clock", lambda: next(ticks))
+
+
+@pytest.mark.parametrize("code, killed", [(124, False), (137, True)])
+def test_a_build_that_runs_out_of_time_stops_the_start_and_leaves_no_folder(box, monkeypatch, tmp_path, code,
+                                                                            killed):
     judge = make_judge(tmp_path)
-    fake_docker(box, monkeypatch, code=124)
-    with pytest.raises(box.BoxError, match="did not end within 600 seconds"):
+    fake_docker(box, monkeypatch, code=code)
+    clock(box, monkeypatch, box.JUDGE_BUILD_S + 10)
+    with pytest.raises(box.BoxError, match="did not end within 600 seconds") as exc:
         box.judge_program("agent-box:abc", str(tmp_path), SHA, judge)
+    assert ("killed" in str(exc.value)) is killed and "failed" not in str(exc.value)
     assert left(tmp_path) == []
+
+
+@pytest.mark.parametrize("code", [124, 137])
+def test_exit_124_or_137_before_the_limit_is_a_failed_build(box, monkeypatch, tmp_path, code):
+    judge = make_judge(tmp_path)
+    fake_docker(box, monkeypatch, code=code)
+    clock(box, monkeypatch, 5)
+    with pytest.raises(box.BoxError, match=rf"failed \(exit {code}\)") as exc:
+        box.judge_program("agent-box:abc", str(tmp_path), SHA, judge)
+    assert "did not end within" not in str(exc.value) and left(tmp_path) == []
 
 
 def _outside(tmp_path, text="the owner's file\n"):

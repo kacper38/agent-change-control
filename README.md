@@ -713,7 +713,8 @@ or gap, 2 usage):
   image grows from 1.39 GB to about 2.4 GB.
 - At every start the wrapper builds the judge's Rust program once per judge
   commit, in a throwaway container of the box's image with no network, no
-  token and the judge read-only, into `~/.agent-box/judge-bin/<SHA>/`
+  token, no capabilities, at most 512 processes, the judge read-only and 600
+  seconds (coreutils `timeout`; the start fails when they run out), into `~/.agent-box/judge-bin/<SHA>/`
   (`guard`, its answer to `build` as `build.json` and its sha256 as
   `guard.sha256`), mounted read-only at `/judge-bin`. A failed build, or a
   program whose source digest is not the judge's, starts no box. The folder

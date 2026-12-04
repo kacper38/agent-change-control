@@ -432,6 +432,7 @@ JUDGE_BIN_MOUNT = "/judge-bin"
 RS_SOURCE_FILES = ("Cargo.toml", "Cargo.lock", "toolchain", ".cargo/config.toml", "build.sh", "vendor.sha256")
 # Run by sh in the container, $1 the judge and $2 the output folder: the build runs in a copy, since the judge is
 # read-only and build.sh writes target/ and bin/ beside itself.
+JUDGE_BUILD_S = 600  # the build's time limit; coreutils timeout in the container ends it, then kills it 10 s later
 JUDGE_BUILD = ('set -eu; work=$(mktemp -d); cp -R "$1/tools/rs" "$work/rs"; cd "$work/rs"; sh ./build.sh build; '
                'cp bin/guard "$2/guard"; "$2/guard" build > "$2/build.json"')
 
@@ -516,11 +517,20 @@ def build_judge_program(image: str, folder: str, sha: str, judge: str) -> None:
     os.makedirs(os.path.dirname(folder), exist_ok=True)
     tmp = tempfile.mkdtemp(prefix=f".{sha[:12]}-", dir=os.path.dirname(folder))
     try:
-        argv = ["docker", "run", "--rm", "--network", "none", "--user", "1000:1000", "--entrypoint", "sh",
-                "--security-opt", "no-new-privileges", "-e", "HOME=/tmp",
+        argv = ["docker", "run", "--rm", "--network", "none", "--user", "1000:1000", "--entrypoint", "timeout",
+                "--security-opt", "no-new-privileges", "--cap-drop", "ALL", "--pids-limit", "512", "-e", "HOME=/tmp",
                 "--mount", f"type=bind,src={judge},dst=/judge,readonly", "--mount", f"type=bind,src={tmp},dst=/out",
-                image, "-c", JUDGE_BUILD, "sh", "/judge", "/out"]
-        r = subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, stdin=subprocess.DEVNULL)
+                image, "-k", "10", str(JUDGE_BUILD_S), "sh", "-c", JUDGE_BUILD, "sh", "/judge", "/out"]
+        try:
+            r = subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                               stdin=subprocess.DEVNULL, timeout=JUDGE_BUILD_S + 60)
+        except subprocess.TimeoutExpired:
+            raise BoxError(f"building the judge's program for {sha[:12]} did not end within {JUDGE_BUILD_S + 60} "
+                           f"seconds and docker was stopped; its container may still be running: `docker ps` shows "
+                           f"it") from None
+        if r.returncode == 124:
+            raise BoxError(f"building the judge's program for {sha[:12]} in {image} did not end within "
+                           f"{JUDGE_BUILD_S} seconds")
         if r.returncode != 0:
             last = "\n  ".join((r.stdout or "").strip().splitlines()[-10:]) or "no output"
             raise BoxError(f"building the judge's program for {sha[:12]} in {image} failed (exit {r.returncode}); "

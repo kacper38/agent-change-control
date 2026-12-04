@@ -194,8 +194,8 @@ def test_the_program_is_built_in_a_container_with_no_network_no_token_and_the_ju
     assert sorted(os.listdir(folder)) == ["build.json", "guard", "guard.sha256"] and left(tmp_path) == [SHA]
     (argv,) = seen
     assert argv[:3] == ["docker", "run", "--rm"] and "agent-box:abc" in argv
-    for flag, value in (("--network", "none"), ("--user", "1000:1000"), ("--entrypoint", "sh"),
-                        ("--security-opt", "no-new-privileges")):
+    for flag, value in (("--network", "none"), ("--user", "1000:1000"), ("--entrypoint", "timeout"),
+                        ("--security-opt", "no-new-privileges"), ("--cap-drop", "ALL"), ("--pids-limit", "512")):
         assert argv[argv.index(flag) + 1] == value, flag
     assert argv[argv.index("-e") + 1] == "HOME=/tmp" and argv.count("-e") == 1
     mounts = [argv[i + 1] for i, a in enumerate(argv) if a == "--mount"]
@@ -204,7 +204,10 @@ def test_the_program_is_built_in_a_container_with_no_network_no_token_and_the_ju
     assert [m for m in mounts if m.endswith(",dst=/out") and "/judge-bin/." in m]
     assert not any(token in a for a in argv for token in box.TOKEN_ENV.values())
     assert not any("TOKEN" in a or "github" in a for a in argv)
-    assert argv[-5:] == ["-c", box.JUDGE_BUILD, "sh", "/judge", "/out"]
+    assert box.JUDGE_BUILD_S == 600
+    assert argv[argv.index("agent-box:abc"):] == ["agent-box:abc", "-k", "10", "600", "sh", "-c", box.JUDGE_BUILD,
+                                                  "sh", "/judge", "/out"]
+    assert "--read-only" not in argv and not [a for a in argv if a.startswith("--memory")]
 
 
 def built_folder(box, tmp_path, judge):
@@ -290,6 +293,28 @@ def test_a_failed_build_names_its_exit_and_last_lines_and_leaves_no_folder(box, 
         box.judge_program("agent-box:abc", str(tmp_path), SHA, judge)
     assert "line two" in str(exc.value)
     assert left(tmp_path) == []
+
+
+def test_a_build_that_runs_out_of_time_stops_the_start_and_leaves_no_folder(box, monkeypatch, tmp_path):
+    judge = make_judge(tmp_path)
+    fake_docker(box, monkeypatch, code=124)
+    with pytest.raises(box.BoxError, match="did not end within 600 seconds"):
+        box.judge_program("agent-box:abc", str(tmp_path), SHA, judge)
+    assert left(tmp_path) == []
+
+
+def test_a_docker_call_past_its_timeout_names_docker_ps_and_leaves_no_folder(box, monkeypatch, tmp_path):
+    judge = make_judge(tmp_path)
+    seen = []
+
+    def hang(argv, **kw):
+        seen.append(kw.get("timeout"))
+        raise subprocess.TimeoutExpired(argv, kw.get("timeout"))
+
+    monkeypatch.setattr(box.subprocess, "run", hang)
+    with pytest.raises(box.BoxError, match=r"(?s)may still be running.*docker ps"):
+        box.judge_program("agent-box:abc", str(tmp_path), SHA, judge)
+    assert seen == [box.JUDGE_BUILD_S + 60] and left(tmp_path) == []
 
 
 def test_a_judge_without_build_sh_starts_no_container(box, monkeypatch, tmp_path):

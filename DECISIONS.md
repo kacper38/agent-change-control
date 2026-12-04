@@ -1,7 +1,10 @@
 # Decisions
 
 One line per decision: what, why, what would change it ("revisit if"), and the rough
-monthly figure when cost is a dimension. Newest block last. Compliance angle inline.
+monthly figure when cost is a dimension. Compliance angle inline. Up to 2026-12-04 a block was
+appended at the end under a dated heading. Since item #142 a pull request writes its block under
+its own heading only, and the block starts with its date; headings reach `main` in batches before
+their packets start, so a heading with nothing under it is a block not written yet.
 
 ## 2026-10-29 — plan rev 5 approved (docs/PLAN-2026-10-mature-setup.md)
 
@@ -958,6 +961,62 @@ monthly figure when cost is a dimension. Newest block last. Compliance angle inl
 - K's probe (g), its last part, seen at O's merge: the owner's `/approve a99c316…` at 12:55:35 UTC, `agent-approval-check` `success` by `github-actions[bot]` at 12:55:50 UTC, the merge by `kacper38` at 12:59:19 UTC as `7af25c2` (read through the API on 2026-12-03). His first attempt, before the status turned green, was refused by the forge (session 17545880's record; a refused merge leaves no event on GitHub). So a required status from GitHub Actions blocks the merge until it is green and lets it through after: probe (g) is answered in full.
 - Act 14, the end of L-fleet and L-rules-off: asked in a dialog before his `/approve`, between "Set both back now", "New end for both" and "One back, one new end"; his answer "Set both back now", by 2026-12-03 15:00:16 UTC. He ran in his terminal a one-line `python3 -c` the session printed on his request ("give me cmds to do that as one click"), which keeps a `.bak` copy of each file and removes the two keys, and said "done". Read back by the session at 15:13:22 UTC: `.claude/settings.local.json` holds only `permissions` (no `env`, so no `FLEET_VERIFY`), `.claude/guard.local.json` holds only `_about` (no `rules_off`); both files written 15:13 UTC. So L-fleet and L-rules-off ended on 2026-12-03: the `fleet` plugin's verifier and the asks of `guard-config` and `delete-guard` are back in his checkout. The two `.bak` files are his.
 - Left for the owner: his `/approve <head>` on this pull request, after which the session merges it as the App (`merge-ready` first); act 16, one `owner done` line for #106 to #112 with `--accept-all`, the last use of P5-3; act 18, the look at VS Code; closing item #10.
+
+## item #143 — stay current without a model (plan rev 4, row 4.0, first part)
+
+## item #144 — the probe on a schedule (plan rev 4, row 4.0, second part)
+
+## item #130 — a command word or option the shell builds at run time (plan rev 4, row 3.2d)
+
+## item #149 — guard 0.14.0 (plan rev 4, row 3.2d)
+
+## item #145 — probes for the boundary (plan rev 4, row 4.1)
+
+## plan rev 4, row 4.2 — the host profile
+
+## plan rev 4, row 4.3 — owner acts are signed
+
+## plan rev 4, row 4.4 — the work profile
+
+## item #121 — a build with the network off (plan rev 4, row 4.5)
+
+## item #146 — secrets in committed text (plan rev 4, row 4.6)
+
+## plan rev 4, row 4.7 — what a credential reaches, and an adversarial trial of the boundary
+
+## item #147 — the review in CI (plan rev 4, row 5.1)
+
+## item #148 — the verifier and the trial (plan rev 4, row 5.2)
+
+## plan rev 4, row 5.3 — what was in force, and a crosswalk
+
+## item #150 — the Phase 3 plan as plan rev 4 amends it (plan rev 4, section 4)
+
+## item #138 — the two workflow files of the port (Phase 3 plan, step 3.2b, pull request C)
+
+## item #140 — patterns and standard-library twins (Phase 3 plan, step 3.3, pull request E)
+
+## Phase 3 plan, step 3.4 — the core (pull request F)
+
+## Phase 3 plan, step 3.5 — the shell reader (pull request G)
+
+## Phase 3 plan, step 3.6a — the rules, first group (pull request H)
+
+## Phase 3 plan, step 3.6b — the rules, second group (pull request I)
+
+## Phase 3 plan, step 3.6c — the rules, third group (pull request J)
+
+## Phase 3 plan, step 3.6d — the rules, fourth group (pull request K)
+
+## Phase 3 plan, step 3.7 — shadow, the launcher and the shadow driver (pull request L1)
+
+## Phase 3 plan, step 3.7 — shadow, the wirings call the launcher (pull request L2)
+
+## Phase 3 plan, step 3.8 — the switch (pull request M)
+
+## Phase 3 plan, step 3.9 — deletion and the kit (pull request N)
+
+## item #142 — two open pull requests no longer collide in DECISIONS.md (plan rev 4, row P1)
 
 ## 2026-12-03 — Phase 3 gate G0: the plan's facts read again at guard 0.13.0, a gap in step 3.9 for the owner, and his acceptance of the 25 vendored crates (`docs/PLAN-2026-11-phase-3.md`, section 3)
 

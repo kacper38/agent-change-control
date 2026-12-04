@@ -706,8 +706,11 @@ or gap, 2 usage):
   item #139): from `RUST_IMAGE`, the image `tools/rs/vendor.sh` pins,
   `rust:1.100.0-slim-bookworm@sha256:bb875b0f8ce726053e259034848c471840e96bfe591fd52556178ae9a05e6126`,
   with `clippy` and `rustfmt` added by `rustup` at the image build (fetched
-  from `static.rust-lang.org` by version), and Debian's linker by the pinned
-  versions of `RUST_APT_PINS`. Only the toolchain folder ships, under
+  from `static.rust-lang.org` by version), and Debian's C toolchain for the
+  link step: `RUST_APT_PINS` names `gcc`, the compiler driver `gcc-14`, the
+  linker's package `binutils` and the C library by version; their
+  dependencies come at the versions Debian's archive holds at the image
+  build, as for `APT_PINS`. Only the toolchain folder ships, under
   `RUSTUP_HOME=/usr/local/rustup`: no `rustup` and no proxy on the `PATH`,
   so a session builds its work with `tools/rs/build.sh` as on the host. The
   image grows from 1.39 GB to about 2.4 GB.

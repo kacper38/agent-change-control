@@ -40,9 +40,10 @@ def test_the_rust_image_is_the_one_vendor_sh_pins_and_the_toolchain_its_version(
     assert pins["RUST_IMAGE"].startswith(f"rust:{pins['RUST_TOOLCHAIN']}-")
 
 
-def test_the_linker_pins_name_libc_and_gcc_by_exact_version(box):
+def test_the_linker_pins_name_libc_gcc_the_compiler_driver_and_binutils_by_exact_version(box):
     items = dict(item.split("=", 1) for item in box.read_pins()["RUST_APT_PINS"].split())
-    assert set(items) == {"libc6", "libc-bin", "libc6-dev", "gcc"}
+    assert set(items) == {"libc6", "libc-bin", "libc6-dev", "gcc", "gcc-14", "binutils"}
+    assert items["gcc-14"] and items["binutils"], "the compiler driver and the linker's package need a version"
     assert items["libc6"] == items["libc-bin"] == items["libc6-dev"], "libc6-dev needs the exact libc6"
     assert all(re.fullmatch(r"[\w.:+~-]+", v) and re.search(r"\d", v) for v in items.values()), items
 

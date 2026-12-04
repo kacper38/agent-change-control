@@ -1,0 +1,5 @@
+Recorded 2026-12-04 20:21:32 UTC on the host by the session's wrapper: the command and what it printed; the checkout's path is shown as CHECKOUT, the owner's
+home folder as ~.
+$ sh -c 'd=$HOME/.agent-box/judge-bin; ls -d "$d" || exit 0; for f in "$d"/* "$d"/*/*; do stat -f "%Sp %z bytes, changed %Sm, %N" -t "%Y-%m-%dT%H:%M:%S%z" "$f"; done; for s in "$d"/*/; do (cd "$s" && shasum -a 256 guard && cat guard.sha256 build.json); done'
+ls: ~/.agent-box/judge-bin: No such file or directory
+# exit 0

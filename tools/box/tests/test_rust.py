@@ -370,6 +370,21 @@ def test_the_judge_bin_folder_is_mounted_read_only_beside_the_judge(box, tmp_pat
     box.check_mounts(m)
 
 
+def test_the_kit_ships_no_part_of_the_box(box_dir):
+    """Review 1 of #152, finding 7: a judge without tools/rs/build.sh stops every start, which is right only while
+    the box serves this repository alone, whose main holds build.sh since step 3.2. Shipping the box to another
+    repository fails here and brings that decision back to the table."""
+    shipped = []
+    for line in (box_dir.parents[1] / "kit.manifest").read_text(encoding="utf-8").splitlines():
+        fields = line.split("#", 1)[0].split()
+        shipped += [f.rstrip("/") for f in fields[1:3] if not f.startswith("@")]
+    assert shipped, "kit.manifest names no path"
+    for path in shipped:
+        for box_path in ("bin/box", "tools/box"):
+            assert not (path in (box_path, ".", "") or path.startswith(box_path + "/")
+                        or box_path.startswith(path + "/")), f"kit.manifest ships {path}, a part of the box"
+
+
 # --- the doctor ------------------------------------------------------------------------------------------------
 
 def toolchain(folder, names):

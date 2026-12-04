@@ -728,7 +728,10 @@ or gap, 2 usage):
   it anew. The record lies beside the program, so the check catches a
   changed or damaged file, not someone who can write in the owner's home
   folder and change both. Nothing in the box uses `/judge-bin` before Phase 3
-  step 3.7.
+  step 3.7. A judge without `tools/rs/build.sh` starts no box: the box is
+  this repository's own tool (`kit.manifest` ships neither `tools/box` nor
+  `bin/box`, and a test fails when it does), so the judge is always this
+  repository's `main`, which holds `tools/rs/build.sh` since step 3.2.
 - Inside: the CLI with `--dangerously-skip-permissions` as uid 1000, no
   capabilities, TCP 443 to the model API and GitHub only, port 53 to the
   container's resolver only, the

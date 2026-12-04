@@ -714,9 +714,16 @@ or gap, 2 usage):
 - At every start the wrapper builds the judge's Rust program once per judge
   commit, in a throwaway container of the box's image with no network, no
   token and the judge read-only, into `~/.agent-box/judge-bin/<SHA>/`
-  (`guard` and its answer to `build` as `build.json`), mounted read-only at
-  `/judge-bin`. A failed build, or a program whose source digest is not the
-  judge's, starts no box. Nothing in the box uses `/judge-bin` before Phase 3
+  (`guard`, its answer to `build` as `build.json` and its sha256 as
+  `guard.sha256`), mounted read-only at `/judge-bin`. A failed build, or a
+  program whose source digest is not the judge's, starts no box. The folder
+  is checked at every start, a fresh build included: `guard` a regular file,
+  the source in `build.json` the judge's digest, `guard` still at the sha256
+  `guard.sha256` records. A folder that fails starts no box and is not
+  deleted: the owner looks at it and removes it, and the next start builds
+  it anew. The record lies beside the program, so the check catches a
+  changed or damaged file, not someone who can write in the owner's home
+  folder and change both. Nothing in the box uses `/judge-bin` before Phase 3
   step 3.7.
 - Inside: the CLI with `--dangerously-skip-permissions` as uid 1000, no
   capabilities, TCP 443 to the model API and GitHub only, port 53 to the

@@ -454,15 +454,62 @@ def judge_bin_folder(root: str, sha: str) -> str:
     return os.path.join(root, "judge-bin", sha)
 
 
+def file_sha256(path: str) -> str:
+    with open(path, "rb") as fh:
+        return hashlib.sha256(fh.read()).hexdigest()
+
+
+def check_judge_program(folder: str, judge: str) -> None:
+    """The check of a program folder at every start, a fresh build included: guard a regular file and not a link,
+    build.json one JSON object whose source is the judge's source digest, and guard.sha256 naming the sha256 guard
+    has now. The record lies beside the program: it catches a changed or damaged file, not someone who can write in
+    the owner's home folder and change both. Nothing is deleted on a failure."""
+    def refuse(what: str):
+        raise BoxError(f"the judge's program in {folder} does not pass the check: {what}; nothing is deleted: look "
+                       f"at the folder and remove it, and the next start builds it anew")
+
+    guard = os.path.join(folder, "guard")
+    if os.path.islink(guard):
+        refuse("guard is a link")
+    if not os.path.isfile(guard):
+        refuse("guard is missing or not a regular file")
+    try:
+        with open(os.path.join(folder, "build.json"), encoding="utf-8") as fh:
+            facts = json.loads(fh.read())
+    except (OSError, ValueError) as exc:
+        refuse(f"build.json is not readable ({exc})")
+    try:
+        want = source_digest(os.path.join(judge, "tools", "rs"))
+    except OSError as exc:
+        raise BoxError(f"cannot compute the source digest of the judge in {judge}: {exc}") from None
+    got = facts.get("source") if isinstance(facts, dict) else None
+    if got != want:
+        refuse(f"build.json names the source {json.dumps(got)[:80]}, the judge's tools/rs has {want}")
+    try:
+        with open(os.path.join(folder, "guard.sha256"), encoding="utf-8") as fh:
+            record = fh.read()
+    except OSError:
+        refuse("guard.sha256 is missing or not readable")
+    now = file_sha256(guard)
+    if record != f"{now}  guard\n":
+        refuse(f"guard has the sha256 {now}, guard.sha256 records {record.strip()[:80]!r}")
+
+
 def judge_program(image: str, root: str, sha: str, judge: str) -> str:
-    """<root>/judge-bin/<SHA>/ with the judge's program as guard and its answer to `build` as build.json, built once
-    per judge SHA in a throwaway container of the box's image: no network, uid 1000, no token, the judge read-only.
-    A folder that exists is taken as it is; a new one appears by one rename, so a half-built folder is never taken
-    and two starts at once end with one. Fails closed: from step 3.7 on the judge's hooks call this program, so a
-    failed build, an unreadable answer or a source digest other than the judge's starts no box."""
+    """<root>/judge-bin/<SHA>/ with the judge's program as guard, its answer to `build` as build.json and the
+    program's sha256 as guard.sha256, built once per judge SHA in a throwaway container of the box's image: no
+    network, uid 1000, no token, the judge read-only. A new folder appears by one rename, so a half-built folder is
+    never taken and two starts at once end with one; every folder, new or not, passes check_judge_program before it
+    is returned. Fails closed: from step 3.7 on the judge's hooks call this program, so a failed build, an
+    unreadable answer, a source digest other than the judge's or a failed check starts no box."""
     folder = judge_bin_folder(root, sha)
-    if os.path.isdir(folder):
-        return folder
+    if not os.path.isdir(folder):
+        build_judge_program(image, folder, sha, judge)
+    check_judge_program(folder, judge)
+    return folder
+
+
+def build_judge_program(image: str, folder: str, sha: str, judge: str) -> None:
     if not os.path.isfile(os.path.join(judge, "tools", "rs", "build.sh")):
         raise BoxError(f"the judge {sha[:12]} has no tools/rs/build.sh, so its program cannot be built; look at "
                        f"{judge}")
@@ -493,6 +540,8 @@ def judge_program(image: str, root: str, sha: str, judge: str) -> str:
         if facts["source"] != want:
             raise BoxError(f"the judge's program for {sha[:12]} reports the source digest {facts['source']}, the "
                            f"judge's tools/rs has {want}; look at tools/rs/build.sh of the judge")
+        with open(os.path.join(tmp, "guard.sha256"), "w", encoding="utf-8") as fh:
+            fh.write(f"{file_sha256(os.path.join(tmp, 'guard'))}  guard\n")
         try:
             os.rename(tmp, folder)
         except OSError:
@@ -500,7 +549,6 @@ def judge_program(image: str, root: str, sha: str, judge: str) -> str:
                 raise BoxError(f"cannot move the judge's program for {sha[:12]} to {folder}") from None
     finally:
         shutil.rmtree(tmp, ignore_errors=True)  # our own temporary folder, gone after the rename or a failure
-    return folder
 
 
 def managed_settings(judge: str) -> dict:
@@ -517,16 +565,16 @@ def managed_settings(judge: str) -> dict:
             "cleanupPeriodDays": TRANSCRIPT_DAYS, "model": MODEL}
 
 
-def mounts(root: str, name: str, judge: str, managed: str) -> list:
-    """[(host source, container target, read-only)]: the only mounts a box gets. judge is <root>/judge/<SHA>; its
-    program is <root>/judge-bin/<SHA> (judge_program), which nothing in the box uses before step 3.7."""
+def mounts(root: str, name: str, judge: str, managed: str, program: str) -> list:
+    """[(host source, container target, read-only)]: the only mounts a box gets. judge is <root>/judge/<SHA>;
+    program is the folder judge_program returned and checked, which nothing in the box uses before step 3.7."""
     box = os.path.join(root, "boxes", name)
     return [(os.path.join(box, "clone"), "/work", False),
             (os.path.join(root, "claude-home"), "/box-home", False),
             (judge, "/judge", True),
             (managed, "/etc/claude-code/managed-settings.json", True),
             (token_folder(root, name), TOKEN_MOUNT, True),
-            (judge_bin_folder(root, os.path.basename(judge)), JUDGE_BIN_MOUNT, True)]
+            (program, JUDGE_BIN_MOUNT, True)]
 
 
 def token_folder(root: str, name: str) -> str:
@@ -595,7 +643,7 @@ def prepare(name: str, seat: str) -> tuple:
     env = token_env()
     image = clean_image()
     judge_sha, judge = take_judge(root)
-    judge_program(image, root, judge_sha, judge)
+    program = judge_program(image, root, judge_sha, judge)
     box = os.path.join(root, "boxes", name)
     for folder in (os.path.join(box, "clone"), os.path.join(box, "results"), os.path.join(root, "claude-home")):
         os.makedirs(folder, exist_ok=True)
@@ -603,7 +651,7 @@ def prepare(name: str, seat: str) -> tuple:
     with open(managed + ".tmp", "w", encoding="utf-8") as fh:
         json.dump(managed_settings(judge), fh, indent=2)
     os.replace(managed + ".tmp", managed)
-    mount_list = mounts(root, name, judge, managed)
+    mount_list = mounts(root, name, judge, managed, program)
     check_mounts(mount_list)
     feed = TokenFeed(token_folder(root, name), app_minter(identity_tool), app_revoker(identity_tool),
                      os.path.join(box, "token.log"))

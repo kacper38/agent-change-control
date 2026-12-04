@@ -191,7 +191,7 @@ def test_the_program_is_built_in_a_container_with_no_network_no_token_and_the_ju
     seen = fake_docker(box, monkeypatch)
     folder = box.judge_program("agent-box:abc", str(tmp_path), SHA, judge)
     assert folder == str(tmp_path / "judge-bin" / SHA) == box.judge_bin_folder(str(tmp_path), SHA)
-    assert sorted(os.listdir(folder)) == ["build.json", "guard"] and left(tmp_path) == [SHA]
+    assert sorted(os.listdir(folder)) == ["build.json", "guard", "guard.sha256"] and left(tmp_path) == [SHA]
     (argv,) = seen
     assert argv[:3] == ["docker", "run", "--rm"] and "agent-box:abc" in argv
     for flag, value in (("--network", "none"), ("--user", "1000:1000"), ("--entrypoint", "sh"),
@@ -207,11 +207,80 @@ def test_the_program_is_built_in_a_container_with_no_network_no_token_and_the_ju
     assert argv[-5:] == ["-c", box.JUDGE_BUILD, "sh", "/judge", "/out"]
 
 
-def test_an_existing_folder_is_taken_as_it_is(box, monkeypatch, tmp_path):
+def built_folder(box, tmp_path, judge):
+    """<root>/judge-bin/<SHA>/ as a build leaves it: guard, build.json with the judge's digest, guard.sha256."""
+    folder = tmp_path / "judge-bin" / SHA
+    folder.mkdir(parents=True)
+    (folder / "guard").write_text("program", encoding="utf-8")
+    (folder / "build.json").write_text(PROGRAM_BUILD % box.source_digest(os.path.join(judge, "tools", "rs")),
+                                       encoding="utf-8")
+    (folder / "guard.sha256").write_text(f"{hashlib.sha256(b'program').hexdigest()}  guard\n", encoding="utf-8")
+    return folder
+
+
+def snapshot(folder) -> dict:
+    return {name: (os.path.islink(folder / name), (folder / name).read_bytes() if (folder / name).exists() else None)
+            for name in sorted(os.listdir(folder))}
+
+
+def test_an_existing_folder_that_passes_the_check_is_taken_without_a_build(box, monkeypatch, tmp_path):
     judge = make_judge(tmp_path)
-    (tmp_path / "judge-bin" / SHA).mkdir(parents=True)
+    built_folder(box, tmp_path, judge)
     monkeypatch.setattr(box.subprocess, "run", lambda *a, **k: pytest.fail("a container was started"))
     assert box.judge_program("agent-box:abc", str(tmp_path), SHA, judge) == str(tmp_path / "judge-bin" / SHA)
+
+
+def _no_guard(folder):
+    (folder / "guard").unlink()
+
+
+def _guard_a_link(folder):
+    (folder / "real").write_text("program", encoding="utf-8")
+    (folder / "guard").unlink()
+    (folder / "guard").symlink_to(folder / "real")
+
+
+def _build_json_unreadable(folder):
+    (folder / "build.json").write_text("not json", encoding="utf-8")
+
+
+def _other_source(folder):
+    (folder / "build.json").write_text(PROGRAM_BUILD % ("0" * 64), encoding="utf-8")
+
+
+def _no_record(folder):
+    (folder / "guard.sha256").unlink()
+
+
+def _guard_changed(folder):
+    (folder / "guard").write_text("changed after the build", encoding="utf-8")
+
+
+@pytest.mark.parametrize("spoil, what", [(_no_guard, "guard is missing"), (_guard_a_link, "guard is a link"),
+                                         (_build_json_unreadable, "build.json is not readable"),
+                                         (_other_source, "names the source"),
+                                         (_no_record, "guard.sha256 is missing"),
+                                         (_guard_changed, "guard.sha256 records")])
+def test_an_existing_folder_that_fails_the_check_stops_the_start_and_stays(box, monkeypatch, tmp_path, spoil, what):
+    judge = make_judge(tmp_path)
+    folder = built_folder(box, tmp_path, judge)
+    spoil(folder)
+    before = snapshot(folder)
+    monkeypatch.setattr(box.subprocess, "run", lambda *a, **k: pytest.fail("a container was started"))
+    with pytest.raises(box.BoxError) as exc:
+        box.judge_program("agent-box:abc", str(tmp_path), SHA, judge)
+    message = str(exc.value)
+    assert str(folder) in message and what in message and "nothing is deleted" in message
+    assert snapshot(folder) == before and left(tmp_path) == [SHA]
+
+
+def test_a_fresh_build_records_the_guards_sha256_and_passes_the_check(box, monkeypatch, tmp_path):
+    judge = make_judge(tmp_path)
+    fake_docker(box, monkeypatch)
+    folder = box.judge_program("agent-box:abc", str(tmp_path), SHA, judge)
+    record = (tmp_path / "judge-bin" / SHA / "guard.sha256").read_text(encoding="utf-8")
+    assert record == f"{hashlib.sha256(b'program').hexdigest()}  guard\n"
+    assert box.check_judge_program(folder, judge) is None
 
 
 def test_a_failed_build_names_its_exit_and_last_lines_and_leaves_no_folder(box, monkeypatch, tmp_path):
@@ -255,9 +324,11 @@ def test_two_builds_of_one_sha_end_with_one_folder(box, monkeypatch, tmp_path):
     judge = make_judge(tmp_path)
 
     def other_start():
-        other = tmp_path / "judge-bin" / SHA
-        other.mkdir()
-        (other / "guard").write_text("the other's", encoding="utf-8")
+        built_folder(box, tmp_path, judge)
+        other = b"the other's"
+        (tmp_path / "judge-bin" / SHA / "guard").write_bytes(other)
+        (tmp_path / "judge-bin" / SHA / "guard.sha256").write_text(f"{hashlib.sha256(other).hexdigest()}  guard\n",
+                                                                   encoding="utf-8")
 
     fake_docker(box, monkeypatch, also=other_start)
     folder = box.judge_program("agent-box:abc", str(tmp_path), SHA, judge)
@@ -267,7 +338,7 @@ def test_two_builds_of_one_sha_end_with_one_folder(box, monkeypatch, tmp_path):
 
 
 def test_the_judge_bin_folder_is_mounted_read_only_beside_the_judge(box, tmp_path):
-    m = box.mounts(str(tmp_path), "b1", str(tmp_path / "judge" / SHA), "/m.json")
+    m = box.mounts(str(tmp_path), "b1", str(tmp_path / "judge" / SHA), "/m.json", str(tmp_path / "judge-bin" / SHA))
     assert len(m) == 6 and m[-1] == (str(tmp_path / "judge-bin" / SHA), "/judge-bin", True)
     assert (str(tmp_path / "judge" / SHA), "/judge", True) in m
     box.check_mounts(m)

@@ -98,3 +98,13 @@ def test_prepare_builds_the_judges_program_before_any_token_and_mounts_it(box, m
     monkeypatch.setattr(box, "TokenFeed", lambda *a, **k: pytest.fail("a token was minted"))
     with pytest.raises(box.BoxError, match="the judge's program"):
         box.prepare("b1", "b1")
+
+
+def test_prepare_mounts_the_folder_judge_program_returned(box, monkeypatch, tmp_path):
+    """Review 1 of #152: the sixth mount is the folder judge_program returned and checked, not one worked out again."""
+    fake_prepare(box, monkeypatch, tmp_path)
+    elsewhere = str(tmp_path / "elsewhere" / "program")
+    monkeypatch.setattr(box, "judge_program", lambda image, root, sha, judge: elsewhere)
+    mounts = box.prepare("b1", "b1")[2]
+    assert len(mounts) == 6 and mounts[-1] == (elsewhere, "/judge-bin", True)
+    assert not [src for src, _, _ in mounts if "judge-bin" in src]

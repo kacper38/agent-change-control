@@ -1,0 +1,13 @@
+A planted break for quote-check.py (item #141).
+A copy of the plan got one more line: Planted: he said "the owner can run the script on it again".
+A copy of quotations.json got that sentence under `owner`. The sentence stands in the heading of
+owner-words-2026-12-03.txt and in none of its messages, so the run has to fail on it and on nothing else.
+$ python3 quote-check.py PLAN-with-the-planted-line.md quotations-with-the-planted-line.json REPO owner-words-2026-12-03.txt
+The run's FAIL lines and its last four lines:
+FAIL   line 260 [owner: owner-words-2026-12-03.txt] not in a message of the export
+        the owner can run the script on it again
+web: 22 found, 0 not found
+repo: 11 found, 0 not found
+owner: 11 found, 1 not found
+spans in the plan: 51; result: FAIL (1)
+# exit 1; FAIL lines: 1

@@ -4,8 +4,11 @@ What this is: everything the owner typed in the session that wrote plan rev 4, b
 end, copied word for word from the session's transcript by owner-words-export.py, which lies beside this file.
 The lines after the entries count every other row of that time that could have held words of his, by class; a
 tool's result is read only for his answer to a question and his refusal of a call (the script names the limit).
+Rows of other kinds are not read; they are counted by type in the line before the transcript's name.
 The transcript stays on the owner's machine and is not in this repository; its file name and the rows are named, so
 the owner can run the script on it again. The times are UTC, as the transcript records them.
+The script redacts nothing: a message or a command's arguments can hold a path, a name or a secret, so a person
+reads an export before it is committed to a public repository.
 
 Typed: 2026-12-03T16:44:55.442Z (a slash command)
 Command: /model
@@ -57,6 +60,9 @@ Rows of the two kinds in that time: 256, each in one class:
      11  a report the harness wrote for the session: agent-message 5, cross-session-message 1, task-notification 5
      13  a queue row that takes a message off the queue: remove 13
       0  a shape this script does not know
-The transcript: ec70d6bb-332e-4e38-a62b-4c7157d0eee1.jsonl, 2942 lines, the first with a time at 2026-12-03T16:44:52.036Z, the last at 2026-12-04T15:06:19.172Z
-owner-words-export.py sha256 f4c21f51357a4e81ded11aef0a9bb150dfea07ffe44239b695d0ba73e64f85e9
+Rows of other kinds in the whole file, counted by type and not read: ai-title 240, api-request 280, api-request-blob 183, api-request-shape 8, assistant 789, atis-latch 241, attachment 321, file-history-delta 54, file-history-snapshot 10, frame-link 200, last-prompt 241, mode 241, permission-mode 241, pr-link 110, session-owner 241, system 21, tools-used 12
+The transcript: ec70d6bb-332e-4e38-a62b-4c7157d0eee1.jsonl, 4034 lines, the first with a time at 2026-12-03T16:44:52.036Z, the last at 2026-12-04T15:42:39.795Z
+The transcript as read: 15948436 bytes, sha256 5f396a11dc5b2843d6ac10c5b9b8cb5bcc376f89416b47dcd688ed8f8218bfdf
+Run at 2026-12-04 15:42:39 UTC
+owner-words-export.py sha256 f74b68b7912b47f1e8b92728e68e0e465427b4baa9ccbb6a65d8c38144fc448a
 Complete: every line was read, and every row of the two kinds in that time has a class.

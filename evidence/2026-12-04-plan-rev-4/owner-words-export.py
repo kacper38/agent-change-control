@@ -1,16 +1,23 @@
 #!/usr/bin/env python3
 """Copy what the owner typed in a session between two times, word for word from the session's transcript, each
 entry with the row it stands in, and count every other row that could have held his words. Read-only; the
-transcript is the harness's JSON-lines file and stays on the owner's machine.
+transcript is the harness's JSON-lines file and stays on the owner's machine. It redacts nothing: a message or a
+command's arguments can hold a path, a name or a secret, so a person reads an export before it is committed to a
+public repository.
 
   python3 owner-words-export.py TRANSCRIPT.jsonl FROM TO > owner-words-2026-12-03.txt
   FROM and TO are UTC times as the transcript writes them, compared as text: 2026-12-03T16:00 2026-12-04T00:00
 
 Two kinds of row can hold his words: a `user` row, and a `queue-operation` row, which the harness writes when he
 types while the session works (such a message reaches the session inside a later row and has no `user` row of its
-own). Rows that only repeat a typed message (the delivery of a queued one, the harness's note of the last prompt)
-are not read. Every row of the two kinds between the two times gets exactly one class, and the last lines count
-each class, so whatever is left out is left out by name. Four classes are copied:
+own). Three kinds of row repeat what he typed, as seen in the owner's transcripts on 2026-12-04: the delivery of a
+queued message (an `attachment` row), the harness's note of the last prompt (a `last-prompt` row), and the
+harness's copy of a message as it sent it to the model (an `api-request-blob` row: a `hash` and a `message`, no
+time). These and the rows of every other kind are counted by type over the whole file, in one line, and not read;
+many carry no time. That such a row holds nothing typed that has no `user` or `queue-operation` row of its own is
+how the harness is seen to work, not something this script proves. Every row of the two kinds between the two
+times gets exactly one class, and the last lines count each class, so whatever is left out is left out by name.
+Four classes are copied:
 
   copied       a message he typed: a `user` row of an external user with plain text, or a queued text (`Text:`)
   command      a slash command he ran, as he typed it, with its arguments; its output is not copied (`Command:`)
@@ -28,22 +35,25 @@ and eight are counted:
   bookkeeping  a queue row that takes a message off the queue again (every operation but `enqueue`)
   unknown      a shape this script does not know, such as a message with an image or a tag not listed here
 
-A tool's result is read for two marks only, the ones by which the harness hands his words on inside one: a result
-with answers to the question tool (a `toolUseResult` that has `answers` or `questions`, or a text that starts with
-ANSWERED), and a refused call (a text that starts with REFUSED). Named limit: that the harness has no third way is
-not proven. tool-result-marks.py, beside this file, searched the 150 transcripts of this repository on the owner's
-machine on 2026-12-04: 19,623 rows hold tool results, 34 of them answers and 3 refused calls, and none carries
-another of the wordings it looks for (tool-result-marks-2026-12-04.txt).
+A tool's result is read for two marks only, the ones by which the harness hands his words on inside one: his
+answers to the question tool (a text that starts with ANSWERED), and a refused call (a text that starts with
+REFUSED). Only the texts with a mark are copied, not another tool's output in the same row. A row whose
+`toolUseResult` has `answers` or `questions` but no text that starts with ANSWERED, and a row with both marks, are
+`unknown`. Named limit: that the harness has no third way is not proven. tool-result-marks.py, beside this file,
+counts both marks and other wordings across the owner's transcripts; what it found is in its outputs, the files
+tool-result-marks-*.txt beside this script, each with the time it was run.
 
 The export fails when it cannot vouch that nothing typed is missing: a line that is not JSON (it cannot be placed
 in time), a row of the two kinds without a time, or a row of class `unknown`. It still prints what it has, names
 those lines by number for a person to read, ends with a line that starts INCOMPLETE, and exits 1.
 
 The row shapes are the harness's own and are not documented: the classes are the shapes seen in those transcripts,
-and a plain text that fits no other class is copied, never dropped.
+and a plain text that fits no other class is copied, never dropped. One limit of that: a queued text that starts
+with `/name` is printed as a command, whatever follows it.
 Exit codes: 0 complete, 1 incomplete, 2 usage. Standard library only.
 """
 import collections
+import datetime
 import hashlib
 import json
 import pathlib
@@ -56,8 +66,11 @@ What this is: everything the owner typed in the session that wrote plan rev 4, b
 end, copied word for word from the session's transcript by owner-words-export.py, which lies beside this file.
 The lines after the entries count every other row of that time that could have held words of his, by class; a
 tool's result is read only for his answer to a question and his refusal of a call (the script names the limit).
+Rows of other kinds are not read; they are counted by type in the line before the transcript's name.
 The transcript stays on the owner's machine and is not in this repository; its file name and the rows are named, so
 the owner can run the script on it again. The times are UTC, as the transcript records them.
+The script redacts nothing: a message or a command's arguments can hold a path, a name or a secret, so a person
+reads an export before it is committed to a public repository.
 """
 CLASSES = (("copied", "a message he typed, copied above"),
            ("command", "a slash command he ran, copied above as he typed it"),
@@ -118,12 +131,16 @@ def result_text(block: dict) -> str:
 def from_results(row: dict, blocks: list) -> tuple:
     """(class, detail) of a row that holds only tool results: his answer, his refusal, or a tool's output."""
     texts = [result_text(block) for block in blocks]
+    answers = [text for text in texts if text.startswith(ANSWERED)]
+    refusals = [text for text in texts if text.startswith(REFUSED)]
     result = row.get("toolUseResult")
-    if (isinstance(result, dict) and ("answers" in result or "questions" in result)) or any(
-            text.startswith(ANSWERED) for text in texts):
-        return "answer", "\n".join(texts)
-    if any(text.startswith(REFUSED) for text in texts):
-        return "refusal", "\n".join(text for text in texts if text.startswith(REFUSED))
+    asked = isinstance(result, dict) and ("answers" in result or "questions" in result)
+    if (asked and not answers) or (answers and refusals):
+        return "unknown", ""
+    if answers:
+        return "answer", "\n".join(answers)
+    if refusals:
+        return "refusal", "\n".join(refusals)
     return "tool", ""
 
 
@@ -162,9 +179,10 @@ def main(argv: list) -> int:
     path, start, end = pathlib.Path(argv[0]), argv[1], argv[2]
     print(HEAD)
     counts, details = collections.Counter(), collections.defaultdict(collections.Counter)
-    not_json, no_time, unknown = [], [], []
+    not_json, no_time, unknown, others = [], [], [], collections.Counter()
     lines, first, last = 0, "", ""
-    for number, line in enumerate(path.read_bytes().split(b"\n"), 1):
+    data = path.read_bytes()
+    for number, line in enumerate(data.split(b"\n"), 1):
         if not line.strip():
             continue
         lines += 1
@@ -179,6 +197,8 @@ def main(argv: list) -> int:
         if stamp:
             first, last = first or stamp, stamp
         if row.get("type") not in ("user", "queue-operation"):
+            kind = row.get("type")
+            others[kind if isinstance(kind, str) and kind else "(no type, or not text)"] += 1
             continue
         if not stamp:
             no_time.append(number)
@@ -204,7 +224,11 @@ def main(argv: list) -> int:
     for kind, label in CLASSES:
         named = ", ".join(f"{name} {n}" for name, n in sorted(details[kind].items()))
         print(f"  {counts[kind]:5d}  {label}{': ' + named if named else ''}")
+    named = ", ".join(f"{name} {n}" for name, n in sorted(others.items()))
+    print(f"Rows of other kinds in the whole file, counted by type and not read: {named or 'none'}")
     print(f"The transcript: {path.name}, {lines} lines, the first with a time at {first}, the last at {last}")
+    print(f"The transcript as read: {len(data)} bytes, sha256 {hashlib.sha256(data).hexdigest()}")
+    print(f"Run at {datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')}")
     print(f"owner-words-export.py sha256 {hashlib.sha256(pathlib.Path(__file__).read_bytes()).hexdigest()}")
     problems = []
     if not_json:

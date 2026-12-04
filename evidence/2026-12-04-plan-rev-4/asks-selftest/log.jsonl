@@ -1,0 +1,6 @@
+{"ts":"2026-01-01T10:00:00Z","session":"synthetic-s1","call":"c1","verdict":"ask","rules":{"delete-guard":"ask"}}
+{"ts":"2026-01-01T10:00:05Z","session":"synthetic-s1","call":"c1","verdict":"ran","rules":{"delete-guard":"ask"}}
+{"ts":"2026-01-01T11:00:00Z","session":"synthetic-s1","call":"c2","verdict":"ask","rules":{"guard-config":"ask","delete-guard":"allow"}}
+{"ts":"2026-01-02T10:00:00Z","session":"synthetic-s2","call":"c3","verdict":"ask","rules":{"delete-guard":"ask"}}
+{"ts":"2026-01-01T12:00:00Z","session":"synthetic-s1","verdict":"allow"}
+{"ts":"2026-01-01T13:00:00Z","session":"synthetic-s3","call":"c4","verdict":"ask","rules":["delete-guard"]}

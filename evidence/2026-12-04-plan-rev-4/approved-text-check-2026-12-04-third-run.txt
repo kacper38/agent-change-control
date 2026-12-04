@@ -1,0 +1,16 @@
+The text the owner approved, got back from the plan in the repository (item #141), third run.
+Run 2026-12-04 16:25:37 UTC. The image, by tag and by id:
+$ docker image inspect --format '{{.Id}}' agent-box:1f83059d391573f0badfc0e2a99b32727b39d8af
+sha256:9904681f157047cbfd90f150930cf43e28ce1e7f7f378344122f0e3f46de1c87
+The command, as the session's wrapper started it; CHECKOUT stands for the path of the checkout on the
+owner's machine:
+$ docker run --rm --network none --user 1000:1000 --entrypoint sh -e HOME=/tmp --mount type=bind,src=CHECKOUT,dst=/repo,readonly agent-box:1f83059d391573f0badfc0e2a99b32727b39d8af -c 'set -e; sha256sum /repo/docs/PLAN-2026-12-rev-4.md /repo/evidence/2026-12-04-plan-rev-4/changes-since-approval.diff; git --version; mkdir -p /tmp/x/docs; cp /repo/docs/PLAN-2026-12-rev-4.md /tmp/x/docs/; cd /tmp/x; git apply -R --unidiff-zero /repo/evidence/2026-12-04-plan-rev-4/changes-since-approval.diff; sha256sum docs/PLAN-2026-12-rev-4.md; echo '"'"'d33167bdc38fc30d3546e0ebe61a3affe59026e32d49b10c2dd2c7f86f6b3f6f  docs/PLAN-2026-12-rev-4.md'"'"' | sha256sum -c -'
+d458cdb0112e2e334d8a1b9de3e9ba547e1d1911192ed2a4acd3fcf0f5c868da  /repo/docs/PLAN-2026-12-rev-4.md
+ef65e9f3a5d572e7f5c7b82fc03b4c4e21c429a2e7b91d615f8f0a51ace9c21d  /repo/evidence/2026-12-04-plan-rev-4/changes-since-approval.diff
+git version 2.47.3
+d33167bdc38fc30d3546e0ebe61a3affe59026e32d49b10c2dd2c7f86f6b3f6f  docs/PLAN-2026-12-rev-4.md
+docs/PLAN-2026-12-rev-4.md: OK
+# exit 0
+The first two lines name the files the run read, the plan and the diff. The line before the last is
+the sha256 of the plan after the diff was applied backwards; the last line is sha256sum's own
+comparison of it with the sha256 of the approved text, which the command names.

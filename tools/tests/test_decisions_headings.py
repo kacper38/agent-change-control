@@ -5,6 +5,7 @@ a repository of its own; the last one reads the real file."""
 from __future__ import annotations
 
 import collections
+import os
 import pathlib
 import re
 import subprocess
@@ -23,10 +24,13 @@ BLOCK_B = "- 2026-12-06: block b, a decision, its why, what would change it."
 BLOCK_C = "- 2026-12-07: block c, a decision, its why, what would change it."
 BOTH = INTRO + CLOSED + f"{H1}\n\n{BLOCK_A}\n\n{H2}\n\n{BLOCK_B}\n\n{H3}\n\n" + OWN
 BATCH = "## item #5 — the next packet\n\n## item #6 — the next batch\n\n- 2026-12-08: the next batch's own block.\n"
+# git runs without the caller's `GIT_` variables and without global or system configuration (review 1)
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+ENV.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
 
 
 def git(repo: pathlib.Path, *args: str) -> str:
-    r = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True)
+    r = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, env=ENV)
     assert r.returncode == 0, r.stderr
     return r.stdout.strip()
 
@@ -34,7 +38,7 @@ def git(repo: pathlib.Path, *args: str) -> str:
 def merge(repo: pathlib.Path, branch: str) -> int:
     """`git merge` of a branch into `main`, as a pull request's merge commit; its exit code."""
     return subprocess.run(["git", "merge", "-q", "--no-ff", "--no-edit", branch], cwd=repo, capture_output=True,
-                          text=True).returncode
+                          text=True, env=ENV).returncode
 
 
 def commit(repo: pathlib.Path, text: str, message: str) -> None:

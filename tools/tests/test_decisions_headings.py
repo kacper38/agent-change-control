@@ -24,20 +24,23 @@ BLOCK_B = "- 2026-12-06: block b, a decision, its why, what would change it."
 BLOCK_C = "- 2026-12-07: block c, a decision, its why, what would change it."
 BOTH = INTRO + CLOSED + f"{H1}\n\n{BLOCK_A}\n\n{H2}\n\n{BLOCK_B}\n\n{H3}\n\n" + OWN
 BATCH = "## item #5 — the next packet\n\n## item #6 — the next batch\n\n- 2026-12-08: the next batch's own block.\n"
-# git runs without the caller's `GIT_` variables and without global or system configuration (review 1)
+# git runs without the caller's `GIT_` variables, without global or system configuration and without the global or
+# the system-wide attributes file (review 1); the system-wide file has no test, since planting one would write
+# outside the test's folder
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-ENV.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+ENV.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", GIT_ATTR_NOSYSTEM="1")
+GIT = ["git", "-c", f"core.attributesFile={os.devnull}"]  # `-c` works on every git version
 
 
 def git(repo: pathlib.Path, *args: str) -> str:
-    r = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, env=ENV)
+    r = subprocess.run([*GIT, *args], cwd=repo, capture_output=True, text=True, env=ENV)
     assert r.returncode == 0, r.stderr
     return r.stdout.strip()
 
 
 def merge(repo: pathlib.Path, branch: str) -> int:
     """`git merge` of a branch into `main`, as a pull request's merge commit; its exit code."""
-    return subprocess.run(["git", "merge", "-q", "--no-ff", "--no-edit", branch], cwd=repo, capture_output=True,
+    return subprocess.run([*GIT, "merge", "-q", "--no-ff", "--no-edit", branch], cwd=repo, capture_output=True,
                           text=True, env=ENV).returncode
 
 
@@ -95,6 +98,14 @@ def test_two_blocks_appended_at_the_end_conflict(tmp_path):
     assert merge(repo, "x") == 0
     assert merge(repo, "y") != 0
     assert conflicted(repo)
+
+
+def test_a_global_attributes_file_with_merge_union_changes_nothing(tmp_path, monkeypatch):
+    planted = tmp_path / "xdg"
+    (planted / "git").mkdir(parents=True)
+    (planted / "git" / "attributes").write_text("DECISIONS.md merge=union\n", encoding="utf-8")
+    monkeypatch.setitem(ENV, "XDG_CONFIG_HOME", str(planted))
+    test_two_blocks_appended_at_the_end_conflict(tmp_path)
 
 
 def test_a_rewritten_heading_conflicts_with_the_block_above_it(tmp_path):

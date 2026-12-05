@@ -1,7 +1,10 @@
 # Decisions
 
 One line per decision: what, why, what would change it ("revisit if"), and the rough
-monthly figure when cost is a dimension. Newest block last. Compliance angle inline.
+monthly figure when cost is a dimension. Compliance angle inline. Up to 2026-12-04 a block was
+appended at the end under a dated heading. Since item #142 a pull request writes its block under
+its own heading only, and the block starts with its date; headings reach `main` in batches before
+their packets start, so a heading with nothing under it is a block not written yet.
 
 ## 2026-10-29 — plan rev 5 approved (docs/PLAN-2026-10-mature-setup.md)
 
@@ -958,6 +961,79 @@ monthly figure when cost is a dimension. Newest block last. Compliance angle inl
 - K's probe (g), its last part, seen at O's merge: the owner's `/approve a99c316…` at 12:55:35 UTC, `agent-approval-check` `success` by `github-actions[bot]` at 12:55:50 UTC, the merge by `kacper38` at 12:59:19 UTC as `7af25c2` (read through the API on 2026-12-03). His first attempt, before the status turned green, was refused by the forge (session 17545880's record; a refused merge leaves no event on GitHub). So a required status from GitHub Actions blocks the merge until it is green and lets it through after: probe (g) is answered in full.
 - Act 14, the end of L-fleet and L-rules-off: asked in a dialog before his `/approve`, between "Set both back now", "New end for both" and "One back, one new end"; his answer "Set both back now", by 2026-12-03 15:00:16 UTC. He ran in his terminal a one-line `python3 -c` the session printed on his request ("give me cmds to do that as one click"), which keeps a `.bak` copy of each file and removes the two keys, and said "done". Read back by the session at 15:13:22 UTC: `.claude/settings.local.json` holds only `permissions` (no `env`, so no `FLEET_VERIFY`), `.claude/guard.local.json` holds only `_about` (no `rules_off`); both files written 15:13 UTC. So L-fleet and L-rules-off ended on 2026-12-03: the `fleet` plugin's verifier and the asks of `guard-config` and `delete-guard` are back in his checkout. The two `.bak` files are his.
 - Left for the owner: his `/approve <head>` on this pull request, after which the session merges it as the App (`merge-ready` first); act 16, one `owner done` line for #106 to #112 with `--accept-all`, the last use of P5-3; act 18, the look at VS Code; closing item #10.
+
+## item #143 — stay current without a model (plan rev 4, row 4.0, first part)
+
+## item #144 — the probe on a schedule (plan rev 4, row 4.0, second part)
+
+## item #130 — a command word or option the shell builds at run time (plan rev 4, row 3.2d)
+
+## item #149 — guard 0.14.0 (plan rev 4, row 3.2d)
+
+## item #145 — probes for the boundary (plan rev 4, row 4.1)
+
+## plan rev 4, row 4.2 — the host profile
+
+## plan rev 4, row 4.3 — owner acts are signed
+
+## plan rev 4, row 4.4 — the work profile
+
+## item #121 — a build with the network off (plan rev 4, row 4.5)
+
+## item #146 — secrets in committed text (plan rev 4, row 4.6)
+
+## plan rev 4, row 4.7 — what a credential reaches, and an adversarial trial of the boundary
+
+## item #147 — the review in CI (plan rev 4, row 5.1)
+
+## item #148 — the verifier and the trial (plan rev 4, row 5.2)
+
+## plan rev 4, row 5.3 — what was in force, and a crosswalk
+
+## item #150 — the Phase 3 plan as plan rev 4 amends it (plan rev 4, section 4)
+
+## item #138 — the two workflow files of the port (Phase 3 plan, step 3.2b, pull request C)
+
+## item #140 — patterns and standard-library twins (Phase 3 plan, step 3.3, pull request E)
+
+## Phase 3 plan, step 3.4 — the core (pull request F)
+
+## Phase 3 plan, step 3.5 — the shell reader (pull request G)
+
+## Phase 3 plan, step 3.6a — the rules, first group (pull request H)
+
+## Phase 3 plan, step 3.6b — the rules, second group (pull request I)
+
+## Phase 3 plan, step 3.6c — the rules, third group (pull request J)
+
+## Phase 3 plan, step 3.6d — the rules, fourth group (pull request K)
+
+## Phase 3 plan, step 3.7 — shadow, the launcher and the shadow driver (pull request L1)
+
+## Phase 3 plan, step 3.7 — shadow, the wirings call the launcher (pull request L2)
+
+## Phase 3 plan, step 3.8 — the switch (pull request M)
+
+## Phase 3 plan, step 3.9 — deletion and the kit (pull request N)
+
+## item #142 — two open pull requests no longer collide in DECISIONS.md (plan rev 4, row P1)
+
+- 2026-12-04, headings and no `merge=union`: a pull request writes its block under its own heading, which is on `main` before its packet starts. Why: it is the same on every forge and in a local merge, since nothing but git's three-way merge is used, and no line is merged without being seen (two writers at one place still conflict; a union merge would take both sides unread). The probe that plan rev 4's row P1 named, on a scratch repository and on the forge, is not run. "The same on every forge" is reasoned and not tried, since the tests run local git only; the first pull requests merged under headings show it on GitHub; Azure Repos stays untried until a target repository there uses the convention. Revisit if batches cost more of the owner's approvals than the collisions did, or two pull requests still collide in this file more than once a month: the probe is then the next step.
+- The heading's form: one line, unique in the file, with no backtick and no single quote (the worker's first command quotes it), `## item #N — title (plan, row)` or `## plan, row — title` while the row has no item; it is never changed once written, not even by its own pull request, and the date goes into the block's first line. Why: a rewritten heading conflicts with the block of the heading above it (`test_a_rewritten_heading_conflicts_with_the_block_above_it`). Revisit if a heading has to say more than its one line: a new heading then, in the next batch, and a dated line under the old one.
+- A batch goes at the end of the file and ends with the heading and block of the pull request that brings it, so the file never ends with an open heading; one such pull request is open at a time. Why: a second batch behind an open last heading conflicts with the block that fills that heading, and behind a filled block it merges (`test_a_second_batch_merges_only_behind_a_closed_end`). Revisit if two batches are ever needed open at once.
+- This first batch stands directly above the block of the heading that starts `## 2026-12-03 — Phase 3 gate G0`, not at the end. Why: pull requests #151 and #152 are open and each appends at the end; tried with their real files when this packet was designed, a batch above that heading merges with both in every order and a batch at the end conflicts with each. Revisit: no; the next batch goes at the end.
+- The brief's field `Decision block` (`brief_lint.py`, now twelve fields): one line in one of three forms, `Heading: ` or `Batch heading: ` and the heading in a code span, or `No block: ` and why; the lint refuses a field with none and one with more than one. The lint reads the brief and never opens `DECISIONS.md`: it ships to every target repository (`kit.manifest`, `managed`), runs before a worktree exists, and the heading of a pull request that brings a batch is not on `main` by design. Whether the heading exists is the worker's first command, `grep -c -x -F -- '<heading>' DECISIONS.md`: it must print `1` under `Heading:` and `0` under `Batch heading:`. Revisit at the first packet under `Heading:` whose heading was not on `main`, or under `Batch heading:` that brought no batch: the check then belongs in `assert_run.py worker`.
+- The exception: the pull request that brings a batch is the one packet whose own heading is not on `main` when it starts; its brief says `Batch heading:`, its first command must print `0`, and it adds its heading at the end of the batch with its block. Why: a batch must end with a filled heading in the same pull request (the bullet on batches), and a form the lint counts gives the exception one spelling; the lint does not check that the form applies. Revisit if a second kind of packet needs a heading that is not on `main`: then the rule is wrong, not the list of exceptions.
+- `AGENTS.md`, section Orchestration, stays at 12 lines (plan row 1.3; `test_agents_md_has_an_orchestration_section_of_at_most_12_lines` keeps its name and bound): the rule is the last bullet, in two lines, and two older bullets are re-wrapped with every word kept, so these lines are longer than the rest of the file's. Revisit if the section needs a thirteenth line: the bound is then the owner's to move.
+- A departure from the item's Scope line: the new bullet is rule OR-6 and gets a judgment row in `docs/RULES.md`, a file the Scope does not name, because `tools/tests/test_rules_table.py` fails a rule of `AGENTS.md` without a row. Revisit: no; that test exists to stop a rule without its row.
+- No heading for item #139 (pull request #152) or item #141 (pull request #151): their blocks are written, at the end, in the old way. Revisit: no; both predate the rule.
+- Cost, an estimate: about 35 pull requests are left (plan rev 4, finding 12); a collision in this file costs a new head, one more fresh review ($0.35 to $2.07 each in the last rounds) and one more approval of the owner's, so at most about $12 to $72 of reviews if each of the 35 collided once. The owner's approvals bind, not the dollars: each batch costs one pull request, against up to one extra approval per collision.
+- Compliance: each block enters through a pull request whose diff shows it under its heading, so the record stays the reviewed git history; two writers at one place get a conflict, never a silent union (ALCOA+: attributable, original, no line merged unread).
+- Deferred: no check at merge time that a block stands under the brief's heading (`merge-ready` wants an added line and no more; `tools/orchestration/assert_run.py` is not changed here); revisit at the first block found under another heading. Nor does anything check that a packet under `Batch heading:` is the pull request that brings a batch, or that one such pull request is open at a time: the lint counts the form, and the worker's first command shows only that the heading is not on `main` yet. A heading that two pull requests add is caught late, as a merge conflict where both add it at the same place, or by `test_the_real_file_has_unique_headings_and_no_backtick_or_quote_in_an_undated_one` once both stand in one file. The kit: the lint is `managed`, so a target repository's briefs need the field `Decision block` from its next `install.sh`.
+- Review 1 (the host's `bin/fresh-review`, opus, $1.73, at `94de13c`): COMMENT, two MAJOR and three MINOR. 1, the section's 12 lines met by re-wrapping two bullets: kept, and put to the owner as the first of three choices in the pull request's description, the other way being the bound at 14 lines with the section wrapped as the rest of the file; 2, no way through the worker's first command for the pull request that brings a batch: the exception is written into the skill and the template's comment (the brief says so beside its `Heading:` line, the first command then prints `0`, the worker adds the heading at the end of the file with its block, behind the batch's other headings); 3, the forge not tried: the limit is named in the first bullet, the probe stays out; 4, the tests' git inherited the caller's environment: it is now shut off from the caller's `GIT_` variables, the global and system configuration, and the global and the system-wide attributes file (`test_a_global_attributes_file_with_merge_union_changes_nothing` plants a global one with `merge=union`, and two appended blocks still conflict); 5, a single quote in a heading would break the worker's quoted command: a heading holds none, refused by `brief_lint.py` and by the real-file test.
+- Review 2 (the host's `bin/fresh-review`, opus, $1.51, the change from `94de13c` to `0514860`): COMMENT, no BLOCKER, no MAJOR, three MINOR. 1, the batch's exception rested on a free-text line the lint did not see: the field gets a third form, `Batch heading:`, which the lint counts with the other two, and the skill and the template's comment drop the free-text line; 2, the revisit condition fired at every batch and the exception stood only in the Review 1 bullet: the condition now names a packet under `Heading:`, and the exception is a decision line of its own; `AGENTS.md` keeps its bullet, which is the item's first acceptance criterion word for word and says where headings come from, in a section whose first line sends the reader to the skill, which holds the procedure and its one exception; 3, `GIT_CONFIG_GLOBAL` needs git 2.32: a module-scoped fixture gives the helpers' git an empty `HOME` and `XDG_CONFIG_HOME`, and `test_the_helpers_git_has_no_home_even_without_git_config_global` shows that no global configuration is read without that variable.
+- Review 3 (the host's `bin/fresh-review`, opus, $0.40, the change from `0514860` to `448ef6d`): COMMENT, four MINOR. 1, the lint counts `Batch heading:` without checking that the packet brings a batch: the exception's line now says the form gives the exception one spelling and the lint does not check that it applies, the revisit of the field's line names a packet under `Batch heading:` that brought no batch, and `Deferred` names the gap; 2, the home test passed on any git failure: after checking that `HOME` is the fixture's folder, it plants a marker there with exclusive creation and passes only on exit 0 with exactly the marker, seen failing first on a planted bad argument and on the caller's `HOME`; 3, the Review 1 bullet had been brought up to date: it has its words of `0514860` again, since a review's bullet records what was answered at that review; 4, the checks bullet credited runs to a tree they did not run on: each check now names the commit it ran at.
+- Checks, each with the commit it ran at. The whole suite, by the host on Python 3.13 and on 3.9: at `94de13c` 12511 passed and 10 skipped; at `0514860` 12515 passed and 10 skipped; at `448ef6d`, which holds the lint's third form and the home fixture, 12520 passed and 10 skipped. On the working tree at `94de13c`, before the code: the planted single quote failed one case each of `test_a_decision_block_without_a_heading_fails` and `test_a_backtick_or_a_quote_in_an_undated_heading_is_refused`. On the working tree at `0514860`, before the code: the passing `Batch heading:` case, the `Batch heading:` beside a `Heading:` line and the new home test failed (the home test counted 14 lines of the caller's global configuration). At `448ef6d`: `ruff check tools` passes; the brief's four test files (`test_brief_lint.py`, `test_skill.py`, `test_decisions_headings.py`, `test_rules_table.py`), 92 passed on each Python; `brief_lint.py` prints `ok` for `brief-example.md`; `commit_msg.py` passes each message. On the working tree at `448ef6d`, with the home test's new body: a planted bad argument failed it with "git exit 129, 0 lines", and the fixture's `HOME` line taken out failed it with "the helpers' HOME is not the fixture's folder; nothing was written", before it wrote anything; both were undone; then `ruff check tools` passes, the four test files 92 passed on each Python, `brief_lint.py` prints `ok` for `brief-example.md`, and `commit_msg.py` passes each of the two messages before its commit. The commit that adds this line changes this block only, and the one before it one test; CI runs the whole suite at the pull request's head.
 
 ## 2026-12-03 — Phase 3 gate G0: the plan's facts read again at guard 0.13.0, a gap in step 3.9 for the owner, and his acceptance of the 25 vendored crates (`docs/PLAN-2026-11-phase-3.md`, section 3)
 

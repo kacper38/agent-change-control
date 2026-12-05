@@ -154,10 +154,18 @@ fn probe_e_what_the_regex_crate_makes_of_each_pattern_as_written() {
     ];
     for (probe, pattern) in probes {
         let (r, micros) = timed(pattern, &[]);
+        let smallest = smallest_limit(pattern, &[]);
+        // the crate's own default, not this file's constant: no size_limit is set on the builder
+        let own = RegexBuilder::new(pattern).build();
+        assert!(own.is_ok(), "{probe}: refused at the crate's default limit");
+        assert!(
+            smallest.is_some_and(|s| s <= DEFAULT_LIMIT / 2),
+            "{probe}: smallest size limit {smallest:?}, over half of {DEFAULT_LIMIT}"
+        );
         out.push(
             json!({"probe": probe, "text": pattern, "compiles_at_default_limit": r.is_ok(),
             "error": r.err().map(|e| reason(&e)), "micros": micros,
-            "smallest_size_limit": smallest_limit(pattern, &[])}),
+            "smallest_size_limit": smallest}),
         );
     }
 

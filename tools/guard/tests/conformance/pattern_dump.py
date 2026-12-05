@@ -10,7 +10,9 @@ file compiles (re._compile replaced before the load, re's own frames skipped, as
 facts.py records it); a call of a function of `re` inside a function whose pattern is a constant (syntax tree); a
 call whose pattern is built from data, with a recipe below (BUILT). Read from the file and its tree, never from a
 rule's run, so python3.9 and python3.13 write the same bytes. check fails, naming the id, when the dump differs
-(only lines moved is said so), a pattern has no site, a pattern method's call belongs to no pattern, a hand
+(only lines moved is said so), a pattern has no site, a pattern method's call belongs to no pattern, a pattern
+is reached through a value the tool does not follow (a list, a bound method handed on), a function of re other
+than compile is called outside every def, a hand
 pattern's site has no `reads`, a look-around, backreference or conditional has no way or a pattern without one has
 a way other than `direct`, a built site has no recipe, or a way-A pattern fails plan section 4's conditions with
 no finding. Exit 0 good, 1 a check failed, 2 usage or a guard that does not load. Standard library, Python 3.9+.
@@ -54,10 +56,12 @@ G0_BEYOND_LOAD = ("_gc_targets:re.match:1", "_git_local_remote:re.match:1", "_gr
 # a pattern reached through a collection: the function that applies it and its local name there
 COLLECTION_SITES = {"_DEPLOY_RES": ("_deploy_text", "rx"), "_HI_COARSE": ("host_install_what", "rx"),
                     "_SECRET_RES": ("redact", "rx")}
-# a pattern built at run time: (function, the escaped name) -> its values
-BUILT = {("rule_protected_branch", "p"): "each protected branch name the corpus configures: DEFAULTS, the cases' "
-                                         "guard.json and guard.local.json, their calls' KZ_PROTECTED_BRANCHES",
-         ("_receipt_failed", "sha"): "a commit name, forty lower-case hex digits (_FULL_SHA_RE): forty zeros"}
+# a pattern built at run time: (function, the escaped name) -> (its values in words, the function that gives them)
+BUILT = {("rule_protected_branch", "p"): ("each protected branch name the corpus configures: DEFAULTS, the cases' "
+                                          "guard.json and guard.local.json, their calls' KZ_PROTECTED_BRANCHES",
+                                          lambda module: protected_branch_names(module)),
+         ("_receipt_failed", "sha"): ("a commit name, forty lower-case hex digits (_FULL_SHA_RE): forty zeros",
+                                      lambda _module: ["0" * 40])}
 # plan section 4's table of 17 (the ref of a protected branch once, for every name)
 PLAN = {"DELETE_RE": "A", "_SQL_CLIENT_RE": "A", "_HEREDOC_RE": "C", "_REDIRECT_RE": "B", "_EMPTY_TOKEN_RE": "A",
         "_LAST_ARG_RE": "A", "_CASE_WORD_RE": "A", "_USERINFO_URL_RE": "B", "_DEPLOY_RES[6]": "B",
@@ -403,7 +407,7 @@ def build(guard: pathlib.Path):
             isinstance(t, ast.Name) and t.id == name for t in s.targets)]
         made = [n for n in _calls(stmt[0].value) if _is_re(n.func, "compile")] if len(stmt) == 1 else []
         for rid, obj, i in members:
-            call = made[0] if len(made) == 1 else made[i] if made and len(made) == len(value) else None
+            call = made[0] if len(made) == 1 else made[i] if i is not None and len(made) == len(rows) else None
             if call is None or id(obj) not in by_object:
                 raise Fail(f"{rid}: the tool cannot tell which compile call in the file made it")
             add(rid, by_object[id(obj)], call.lineno)
@@ -415,7 +419,12 @@ def build(guard: pathlib.Path):
     numbered = collections.Counter()
     for call in calls:
         function = _function(parents, call)
-        if not (_is_re(call.func) and call.func.attr in FLAG_ARG) or function is None:
+        if not (_is_re(call.func) and call.func.attr in FLAG_ARG):
+            continue
+        if function is None:
+            if call.func.attr != "compile":
+                problems.append(f"line {call.lineno}: re.{call.func.attr} outside every def is a call the tool "
+                                "does not follow")
             continue
         method, arg = call.func.attr, call.args[0]
         pair, site = (None, _call_flags(call)), _site(call, method, function, of_re=True)
@@ -424,12 +433,12 @@ def build(guard: pathlib.Path):
             add(f"{function}:re.{method}:{numbered[function]}", (arg.value, pair[1]), call.lineno, site=site)
             continue
         recipe = _recipe(arg)
-        values = BUILT.get((function, recipe[1])) if recipe else None
-        if values is None:
+        entry = BUILT.get((function, recipe[1])) if recipe else None
+        if entry is None:
             problems.append(f"line {call.lineno}: a pattern built at run time has no recipe ({function})")
             continue
-        prefix, escaped, suffix = recipe
-        for value in protected_branch_names(module) if escaped == "p" else ["0" * 40]:
+        (prefix, escaped, suffix), (values, give) = recipe, entry
+        for value in give(module):
             add(f"{function}:re.{method}[{value}]", (prefix + re.escape(value) + suffix, pair[1]), call.lineno,
                 {"escaped": escaped, "prefix": prefix, "suffix": suffix, "values": values}, dict(site))
 
@@ -454,9 +463,10 @@ def build(guard: pathlib.Path):
     for node in ast.walk(tree):  # a name read other than as a site's receiver: a value the tool does not follow
         if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and (
                 node.id in names or node.id in COLLECTION_SITES):
-            parent = parents.get(node)
-            if not (isinstance(parent, ast.Attribute) and parent.attr in APPLY) and _function(parents, node) != \
-                    COLLECTION_SITES.get(node.id, ("",))[0]:
+            parent = parents.get(node)  # a site is a call of NAME.method; a bound method handed on is not
+            called = isinstance(parent, ast.Attribute) and parent.attr in APPLY and getattr(
+                parents.get(parent), "func", None) is parent
+            if not called and _function(parents, node) != COLLECTION_SITES.get(node.id, ("",))[0]:
                 problems.append(f"line {node.lineno}: {node.id} is reached through a value the tool does not follow")
 
     # features, way, reads, way A's conditions, the plan's table

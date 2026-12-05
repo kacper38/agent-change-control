@@ -5,6 +5,8 @@ import pathlib
 import subprocess
 import sys
 
+import pytest
+
 HERE = pathlib.Path(__file__).resolve().parent
 TOOL = HERE / "pattern_dump.py"
 DUMP = HERE / "patterns" / "patterns.jsonl"
@@ -70,6 +72,38 @@ def test_the_hand_patterns_are_exactly_those_with_a_look_around_a_backreference_
 
 def test_every_record_has_a_site():
     assert [r["id"] for r in _records() if not r["sites"]] == []
+
+
+_TAIL = "\n\ndef _planted(s, rx, words):\n    return "
+# (what is changed, its replacement or None to append, exit code, what standard error names); each a rule of check
+PLANTED = {
+    "an assertion moved inside": ('(r"/approve(?![\\w-])"', '(r"/appr(?![\\w-])ove"', 1,
+                                  "_APPROVE_START_RE: way A, a condition fails and no finding says so"),
+    "a call of no pattern": (None, _TAIL + "rx.search(s)\n", 1, "`rx.search` belongs to no pattern"),
+    "a built call, no recipe": (None, _TAIL + 're.search("x" + re.escape(s), s)\n', 1,
+                                "a pattern built at run time has no recipe (_planted)"),
+    "a hand pattern, its assertion gone": ('(r"/approve(?![\\w-])"', '(r"/approve"', 1,
+                                           "_APPROVE_START_RE: way A but nothing a hand translation is for"),
+    "a pattern with no site": (None, '\n_PLANTED_RE = re.compile(r"x")\n', 1, "_PLANTED_RE: no site"),
+    "a pattern in a list in a function": (None, _TAIL + "[_CASE_RE]\n", 1,
+                                          "_CASE_RE is reached through a value the tool does not follow"),
+    "a bound method handed on": (None, _TAIL + "list(map(_CASE_RE.match, words))\n", 1,
+                                 "_CASE_RE is reached through a value the tool does not follow"),
+    "re.search in a module-level lambda": (None, '\n_PLANTED = lambda s: re.search(r"x", s)\n', 1,
+                                           "re.search outside every def is a call the tool does not follow"),
+    "two compile calls for one name": (None, '\n_PLANTED_RE = re.compile(r"x") if VERSION else re.compile(r"y")\n',
+                                       2, "_PLANTED_RE: the tool cannot tell which compile call in the file made it"),
+}
+
+
+@pytest.mark.parametrize("name", sorted(PLANTED))
+def test_a_planted_change_fails_check_by_name(tmp_path, name):
+    old, new, code, needle = PLANTED[name]
+    if old is None:
+        old = GUARD.read_text(encoding="utf-8").splitlines(keepends=True)[-1]
+        new = old + new
+    r = _check_copy(tmp_path, old, new)
+    assert (r.returncode, needle in r.stderr, "Traceback" in r.stderr) == (code, True, False), r.stderr[-2000:]
 
 
 def test_a_position_is_read_at_a_patterns_method_only():

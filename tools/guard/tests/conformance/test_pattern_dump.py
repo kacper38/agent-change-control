@@ -93,6 +93,8 @@ PLANTED = {
                                            "re.search outside every def is a call the tool does not follow"),
     "two compile calls for one name": (None, '\n_PLANTED_RE = re.compile(r"x") if VERSION else re.compile(r"y")\n',
                                        2, "_PLANTED_RE: the tool cannot tell which compile call in the file made it"),
+    "one more protected branch in DEFAULTS": ('"protected_branches": ["main"],', '"protected_branches": ["main", '
+                                              '"planted"],', 1, "the built patterns' values are"),
 }
 
 
@@ -104,6 +106,24 @@ def test_a_planted_change_fails_check_by_name(tmp_path, name):
         new = old + new
     r = _check_copy(tmp_path, old, new)
     assert (r.returncode, needle in r.stderr, "Traceback" in r.stderr) == (code, True, False), r.stderr[-2000:]
+
+
+def test_a_groups_inline_flag_is_a_feature():
+    assert [r["id"] for r in _records() if "inline:IGNORECASE" in r["features"]] == ["_GLOBAL_CONFIG_RE"]
+
+
+def test_the_white_space_forms_count_as_no_argument(tmp_path):
+    text = GUARD.read_text(encoding="utf-8")
+    first = text.count("\n") + 4  # two blank lines and the def before it
+    copy = tmp_path / "guard.py"
+    copy.write_text(text + "\n\ndef _planted(s):\n    a = s.split(None, 1)\n    b = s.strip(None)\n"
+                    "    return s.split(sep=None), a, b\n", encoding="utf-8")
+    r = _tool("inventory", "--guard", str(copy))
+    assert r.returncode == 0, r.stderr
+    rows = {int(n): row.split(" | ")[1] for row in r.stdout.splitlines() if row.startswith("text |")
+            for n in row.split(" | lines ")[1].split(", ")}
+    assert [rows[n] for n in range(first, first + 3)] == [
+        ".split no argument maxsplit", ".strip no argument", ".split no argument"]
 
 
 def test_a_position_is_read_at_a_patterns_method_only():

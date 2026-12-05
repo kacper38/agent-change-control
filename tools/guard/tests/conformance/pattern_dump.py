@@ -4,6 +4,7 @@
   pattern_dump.py write                 writes patterns/patterns.jsonl from tools/guard/guard.py
   pattern_dump.py check [--guard FILE]  exit 1 when the dump is not what FILE gives or a rule below fails
   pattern_dump.py evidence DIR          the corpus run, the standard-library inventory and probe (e) into DIR
+  pattern_dump.py inventory [--guard FILE]  prints the inventory's rows that evidence writes
 
 A pattern is a (text, flags) pair a call standing in guard.py hands to `re`, from three sources: what loading the
 file compiles (re._compile replaced before the load, re's own frames skipped, as evidence/2026-11-27-phase-3-plan/
@@ -222,7 +223,8 @@ def _recipe(node):
 
 
 def walk(tree, found):
-    """evidence/2026-11-27-phase-3-plan/facts.py's walk, unchanged: the names of what a parse tree uses."""
+    """evidence/2026-11-27-phase-3-plan/facts.py's walk, and a group's inline flags (`inline:NAME` switched on,
+    `inline:-NAME` off): the names of what a parse tree uses."""
     for op, av in tree:
         name = str(op)
         if name in ("ASSERT", "ASSERT_NOT"):
@@ -248,6 +250,8 @@ def walk(tree, found):
             found["atomic_group"] += 1
             walk(av, found)
         elif name == "SUBPATTERN":
+            for sign, bits in (("", av[1]), ("-", av[2])):
+                found.update(f"inline:{sign}{n}" for n in FLAG_NAMES if bits & int(getattr(re, n)))
             walk(av[3], found)
         elif name in ("MAX_REPEAT", "MIN_REPEAT", "POSSESSIVE_REPEAT"):
             if name != "MAX_REPEAT":
@@ -416,7 +420,7 @@ def build(guard: pathlib.Path):
         problems.append(f"a pattern compiled at load is bound to no module-level name: {pair[0][:80]!r}")
 
     # 2 and 3. a call of a function of `re` inside a function: a constant, or built by a recipe
-    numbered = collections.Counter()
+    numbered, built_values = collections.Counter(), {}
     for call in calls:
         function = _function(parents, call)
         if not (_is_re(call.func) and call.func.attr in FLAG_ARG):
@@ -438,6 +442,7 @@ def build(guard: pathlib.Path):
             problems.append(f"line {call.lineno}: a pattern built at run time has no recipe ({function})")
             continue
         (prefix, escaped, suffix), (values, give) = recipe, entry
+        built_values[f"{function}:{escaped}"] = sorted(give(module))
         for value in give(module):
             add(f"{function}:re.{method}[{value}]", (prefix + re.escape(value) + suffix, pair[1]), call.lineno,
                 {"escaped": escaped, "prefix": prefix, "suffix": suffix, "values": values}, dict(site))
@@ -472,8 +477,11 @@ def build(guard: pathlib.Path):
     # features, way, reads, way A's conditions, the plan's table
     report = []
     for rid, rec in sorted(records.items()):
-        found = collections.Counter()
-        walk(sre_parse.parse(rec["text"], sum(int(getattr(re, n)) for n in rec["flags"])), found)
+        found, flags = collections.Counter(), sum(int(getattr(re, n)) for n in rec["flags"])
+        parsed = sre_parse.parse(rec["text"], flags)
+        walk(parsed, found)  # and a flag the text sets for the whole pattern
+        found.update(f"inline:{n}" for n in FLAG_NAMES if parsed.state.flags & ~flags & int(getattr(re, n))
+                     and n != "UNICODE")
         rec["features"] = sorted(set(found) | class_features(rec["text"]))
         hard, hand = any(k in found for k in HARD), _keyed(HAND, rid)
         rec["way"] = hand[0] if hand else None if hard else "direct"
@@ -512,6 +520,7 @@ def build(guard: pathlib.Path):
 
     ordered = [records[r] for r in sorted(records)]
     header = {"schema": "guard-patterns/1", "guard_version": module.VERSION, "count": len(ordered),
+              "built_values": built_values,  # the corpus's branch names: data the guard's sha256 does not cover
               "guard_sha256": hashlib.sha256(guard.read_bytes()).hexdigest(), "semantic_sha256": semantic(ordered)}
     return header, ordered, problems, (report, seen, others)
 
@@ -573,6 +582,9 @@ def cmd_check(args) -> int:
             elif old[rid] != new[rid]:
                 problems.append(f"{rid}: " + ("its lines moved" if _unlined(old[rid]) == _unlined(new[rid])
                                               else "changed"))
+        if old_header.get("built_values") != header["built_values"]:
+            problems.append(f"the built patterns' values are {header['built_values']}, the dump names "
+                            f"{old_header.get('built_values')}: the corpus or DEFAULTS configures other names")
         if old_header.get("guard_sha256") != header["guard_sha256"]:
             problems.append(f"the guard's sha256 is {header['guard_sha256']}, the dump names "
                             f"{old_header.get('guard_sha256')}")
@@ -692,8 +704,9 @@ def inventory(source: str) -> list:
             table[f"method | .{f.attr}"].append(call.lineno)
             receiver = f.value.id if isinstance(f.value, ast.Name) else None
             if f.attr in ("split", "rsplit", "strip", "lstrip", "rstrip", "splitlines") and receiver not in patterns:
-                kws = [kw.arg for kw in call.keywords]
-                bare = not call.args and kws in ([], ["maxsplit"])
+                kws, none = [kw.arg for kw in call.keywords], lambda n: isinstance(n, ast.Constant) and n.value is None
+                bare = all(map(none, call.args[:1])) and all(  # None is Python's white-space form
+                    kw.arg == "maxsplit" or (kw.arg == "sep" and none(kw.value)) for kw in call.keywords)
                 maxsplit = "maxsplit" in kws or (f.attr in ("split", "rsplit") and len(call.args) >= 2)
                 table[f"text | .{f.attr} {'no argument' if bare else 'argument'}"
                       f"{' maxsplit' if maxsplit else ''}"].append(call.lineno)
@@ -727,6 +740,15 @@ def inventory(source: str) -> list:
     return out
 
 
+def inventory_rows(guard: pathlib.Path) -> list:
+    return ["== kind | name | count | lines"] + inventory(guard.read_text("utf-8"))
+
+
+def cmd_inventory(args) -> int:
+    print("\n".join(inventory_rows(pathlib.Path(args.guard).resolve() if args.guard else GUARD)))
+    return 0
+
+
 def cmd_evidence(args) -> int:
     folder = pathlib.Path(args.dir).resolve()
     folder.mkdir(parents=True, exist_ok=True)
@@ -743,8 +765,7 @@ def cmd_evidence(args) -> int:
         f"compiled by the standard library while this tool loaded the guard: {len(others)}"] + [
         f"    flags {f} | {t[:120]!r}" for t, f in sorted(others)]
     (folder / f"corpus-run-python{version}.txt").write_text("\n".join(text) + "\n", encoding="utf-8")
-    (folder / "stdlib-inventory.txt").write_text(
-        "\n".join([first, "== kind | name | count | lines"] + inventory(GUARD.read_text("utf-8"))) + "\n", "utf-8")
+    (folder / "stdlib-inventory.txt").write_text("\n".join([first] + inventory_rows(GUARD)) + "\n", "utf-8")
     probe = ROOT / "tools" / "rs" / "target" / "tmp" / "probe-e.jsonl"
     if probe.is_file():
         line = _line({"command": f"{command}, copied from tools/rs/target/tmp/probe-e.jsonl (written by "
@@ -763,9 +784,11 @@ def main(argv=None) -> int:
     sub.add_parser("write")
     sub.add_parser("check").add_argument("--guard")
     sub.add_parser("evidence").add_argument("dir")
+    sub.add_parser("inventory").add_argument("--guard")
     args = ap.parse_args(argv)
     try:
-        return {"write": cmd_write, "check": cmd_check, "evidence": cmd_evidence}[args.verb](args)
+        return {"write": cmd_write, "check": cmd_check, "evidence": cmd_evidence,
+                "inventory": cmd_inventory}[args.verb](args)
     except Fail as exc:
         print(f"pattern_dump: {exc}", file=sys.stderr)
         return 2

@@ -118,6 +118,23 @@ def test_the_egress_tests_lines_that_build_a_value_are_plain_text(ss):
     assert [(n, ss.hits(ln)) for n, ln in enumerate(lines, 1) if ss.hits(ln)] == []
 
 
+# Calibration (from the clone's oldest commit to 2a485d3): the shapes of the eight findings in which the table,
+# un-narrowed, took `sk-` inside a word for a key (in tools/rs/vendor/memchr-2.8.3/src/vector.rs, two files of
+# evidence/2026-11-28-rust-toolchain/ and DECISIONS.md). Each row is a letter before `sk` and then that shape.
+CALIBRATION = [
+    "aa-aaaaaaaaaaaaa-aa-aaa-aaaa", "aa-000-aaaaaaa-aaaaa-aaa-aaaa-aa", "aa-000-aaaaa-0-000-0-aaaaa",
+    "aa-000-aaaaaa-aaaaa-aaaaa", "aa-000-aaaaa-aaa-aaaaa-aaaaa", "aa-Aaaaa-aaa-aaaaa-aaaaaa",
+    "aa-Aaaa-aaa-aaaaa-aaaaaa", "aa-aaaaaa-0000-00-00-aaaaaa-aaa",
+]
+
+
+@pytest.mark.parametrize("found", CALIBRATION)
+def test_a_name_with_sk_inside_a_word_is_no_key(ss, egress, found):
+    text = "see the ta" + "sk" + found[2:].replace("a", "x").replace("A", "X").replace("0", "1") + " file"
+    assert dict(egress.SECRET_RES)["openai-anthropic-key"].search(text), "the un-narrowed table finds it"
+    assert ss.hits(text) == []
+
+
 # c. a range, in a repository of the test's own
 def git(repo: pathlib.Path, *args: str) -> str:
     r = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, env=ENV)

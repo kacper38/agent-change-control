@@ -103,7 +103,7 @@ CLEAN = [
     "      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6",
     "id: 123e4567-e89b-12d3-a456-426614174000",
     "acc-canary-", "the canary matches acc-canary-[0-9a-f]{32}",
-    "risk-assessment-of-the-box-toolchain", "handover-task-page-and-dashboard-2026-11-21",
+    "risk-" + "assessment-of-the-box-toolchain", "handover-task-" + "page-and-dashboard-2026-11-21",
 ]
 
 

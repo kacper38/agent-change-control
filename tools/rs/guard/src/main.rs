@@ -15,6 +15,10 @@ use std::process::ExitCode;
 #[cfg(not(test))]
 use {regex as _, sha2 as _};
 
+// Twins of what the guard uses from Python (item #140): tests only, until the step that calls one drops cfg(test).
+#[cfg(test)]
+mod py;
+
 /// The Python guard's version (`VERSION` in tools/guard/guard.py); tools/rs/tests/test_vendor.py compares them.
 const VERSION: &str = "0.13.0";
 /// SHA-256 of Cargo.lock.

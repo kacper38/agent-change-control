@@ -1,0 +1,44 @@
+{"count": 43, "per_fn": {"json.dump_indent2_sorted": 14, "json.dumps": 15, "json.dumps_sorted": 14}, "schema": "guard-twins/1"}
+{"args": [null], "fn": "json.dumps", "out": "null"}
+{"args": [true], "fn": "json.dumps", "out": "true"}
+{"args": [false], "fn": "json.dumps", "out": "false"}
+{"args": [0], "fn": "json.dumps", "out": "0"}
+{"args": [-1], "fn": "json.dumps", "out": "-1"}
+{"args": [9223372036854775807], "fn": "json.dumps", "out": "9223372036854775807"}
+{"args": [-9223372036854775808], "fn": "json.dumps", "out": "-9223372036854775808"}
+{"args": [""], "fn": "json.dumps", "out": "\"\""}
+{"args": ["a\"\\/\b\f\n\r\t\u0000\u001f\u007f\u0080\u00e9\u2028\uffff\ud83d\ude00\udbff\udfff"], "fn": "json.dumps", "out": "\"a\\\"\\\\/\\b\\f\\n\\r\\t\\u0000\\u001f\\u007f\\u0080\\u00e9\\u2028\\uffff\\ud83d\\ude00\\udbff\\udfff\""}
+{"args": [[]], "fn": "json.dumps", "out": "[]"}
+{"args": [{"d": []}], "fn": "json.dumps", "out": "{}"}
+{"args": [[1, [null, ["x"]], {"d": [["k", []]]}]], "fn": "json.dumps", "out": "[1, [null, [\"x\"]], {\"k\": []}]"}
+{"args": [{"d": [["b", 1], ["a", [true, {"d": [["z", null], ["y", "\n"]]}]], ["", {"d": []}]]}], "fn": "json.dumps", "out": "{\"b\": 1, \"a\": [true, {\"z\": null, \"y\": \"\\n\"}], \"\": {}}"}
+{"args": [{"d": [["\ud83d\ude00", 1], ["\uff00", 2], ["\u00e9", 3], ["Z", 4], ["a", 5]]}], "fn": "json.dumps", "out": "{\"\\ud83d\\ude00\": 1, \"\\uff00\": 2, \"\\u00e9\": 3, \"Z\": 4, \"a\": 5}"}
+{"args": [null], "fn": "json.dumps_sorted", "out": "null"}
+{"args": [true], "fn": "json.dumps_sorted", "out": "true"}
+{"args": [false], "fn": "json.dumps_sorted", "out": "false"}
+{"args": [0], "fn": "json.dumps_sorted", "out": "0"}
+{"args": [-1], "fn": "json.dumps_sorted", "out": "-1"}
+{"args": [9223372036854775807], "fn": "json.dumps_sorted", "out": "9223372036854775807"}
+{"args": [-9223372036854775808], "fn": "json.dumps_sorted", "out": "-9223372036854775808"}
+{"args": [""], "fn": "json.dumps_sorted", "out": "\"\""}
+{"args": ["a\"\\/\b\f\n\r\t\u0000\u001f\u007f\u0080\u00e9\u2028\uffff\ud83d\ude00\udbff\udfff"], "fn": "json.dumps_sorted", "out": "\"a\\\"\\\\/\\b\\f\\n\\r\\t\\u0000\\u001f\\u007f\\u0080\\u00e9\\u2028\\uffff\\ud83d\\ude00\\udbff\\udfff\""}
+{"args": [[]], "fn": "json.dumps_sorted", "out": "[]"}
+{"args": [{"d": []}], "fn": "json.dumps_sorted", "out": "{}"}
+{"args": [[1, [null, ["x"]], {"d": [["k", []]]}]], "fn": "json.dumps_sorted", "out": "[1, [null, [\"x\"]], {\"k\": []}]"}
+{"args": [{"d": [["b", 1], ["a", [true, {"d": [["z", null], ["y", "\n"]]}]], ["", {"d": []}]]}], "fn": "json.dumps_sorted", "out": "{\"\": {}, \"a\": [true, {\"y\": \"\\n\", \"z\": null}], \"b\": 1}"}
+{"args": [{"d": [["\ud83d\ude00", 1], ["\uff00", 2], ["\u00e9", 3], ["Z", 4], ["a", 5]]}], "fn": "json.dumps_sorted", "out": "{\"Z\": 4, \"a\": 5, \"\\u00e9\": 3, \"\\uff00\": 2, \"\\ud83d\\ude00\": 1}"}
+{"args": [null], "fn": "json.dump_indent2_sorted", "out": "null"}
+{"args": [true], "fn": "json.dump_indent2_sorted", "out": "true"}
+{"args": [false], "fn": "json.dump_indent2_sorted", "out": "false"}
+{"args": [0], "fn": "json.dump_indent2_sorted", "out": "0"}
+{"args": [-1], "fn": "json.dump_indent2_sorted", "out": "-1"}
+{"args": [9223372036854775807], "fn": "json.dump_indent2_sorted", "out": "9223372036854775807"}
+{"args": [-9223372036854775808], "fn": "json.dump_indent2_sorted", "out": "-9223372036854775808"}
+{"args": [""], "fn": "json.dump_indent2_sorted", "out": "\"\""}
+{"args": ["a\"\\/\b\f\n\r\t\u0000\u001f\u007f\u0080\u00e9\u2028\uffff\ud83d\ude00\udbff\udfff"], "fn": "json.dump_indent2_sorted", "out": "\"a\\\"\\\\/\\b\\f\\n\\r\\t\\u0000\\u001f\\u007f\\u0080\\u00e9\\u2028\\uffff\\ud83d\\ude00\\udbff\\udfff\""}
+{"args": [[]], "fn": "json.dump_indent2_sorted", "out": "[]"}
+{"args": [{"d": []}], "fn": "json.dump_indent2_sorted", "out": "{}"}
+{"args": [[1, [null, ["x"]], {"d": [["k", []]]}]], "fn": "json.dump_indent2_sorted", "out": "[\n  1,\n  [\n    null,\n    [\n      \"x\"\n    ]\n  ],\n  {\n    \"k\": []\n  }\n]"}
+{"args": [{"d": [["b", 1], ["a", [true, {"d": [["z", null], ["y", "\n"]]}]], ["", {"d": []}]]}], "fn": "json.dump_indent2_sorted", "out": "{\n  \"\": {},\n  \"a\": [\n    true,\n    {\n      \"y\": \"\\n\",\n      \"z\": null\n    }\n  ],\n  \"b\": 1\n}"}
+{"args": [{"d": [["\ud83d\ude00", 1], ["\uff00", 2], ["\u00e9", 3], ["Z", 4], ["a", 5]]}], "fn": "json.dump_indent2_sorted", "out": "{\n  \"Z\": 4,\n  \"a\": 5,\n  \"\\u00e9\": 3,\n  \"\\uff00\": 2,\n  \"\\ud83d\\ude00\": 1\n}"}
+{"fn": "json.dumps", "scalars": "U+0000 to U+10FFFF, the surrogates left out", "sha256": "990d69fa67b7e2bf13ab781ecd44ff0fde2648926afe1ceed0d0710fa8ddaf0a"}

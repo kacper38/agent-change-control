@@ -1,0 +1,200 @@
+#!/usr/bin/env python3
+"""Vectors for the Rust twins of what the guard uses from Python (tracker item #140, Phase 3 plan step 3.3).
+
+  twin_vectors.py write   writes twins/vectors.jsonl from Python's own functions
+  twin_vectors.py check   exit 1 when the file is not what write gives now
+
+One JSON object a line, keys sorted, ASCII only, in the order of the tables below. The first line: the schema, the
+count and the count per fn. A row: fn, args, and out, or raises (the class; for shlex its message too). A sweep: fn,
+fixed (the arguments after the swept texts), alphabet, max_len, texts (1, or 2 for every pair, the first varying
+slowest), count and sha256 over one line per call, json.dumps of the answer (a raise, or a call that needs the
+password database, as an object); every text over the alphabet from the empty one to max_len, shorter first, then in
+the alphabet's order. A set: the code points a text function treats as white space or a line break. A digest: of
+json.dumps of the text that holds every scalar value. Every answer is Python's own function's; the working folder
+and HOME are set for a call and restored. Rows are few and plain; the sweeps carry the weight. Exit 0 good, 1 the
+file differs, 2 usage. Standard library, Python 3.9+; posixpath and POSIX shlex (plan section 5).
+"""
+import argparse
+import ast
+import hashlib
+import io
+import itertools
+import json
+import os
+import pathlib
+import posixpath
+import shlex
+import sys
+import types
+
+HERE = pathlib.Path(__file__).resolve().parent
+GUARD = HERE.parents[1] / "guard.py"
+VECTORS = HERE / "twins" / "vectors.jsonl"
+WRITE = "python3 tools/guard/tests/conformance/twin_vectors.py write"
+
+
+class _Pwd(Exception):
+    """expanduser asked the password database: an answer no vector can fix across machines."""
+
+
+def _ask(*_args):
+    raise _Pwd
+
+
+def _at(cwd, home, f, *args):
+    """f(*args) with the working folder and HOME set, both restored."""
+    saved_cwd, saved_home, saved_pwd = os.getcwd(), os.environ.get("HOME"), sys.modules.get("pwd")
+    sys.modules["pwd"] = types.SimpleNamespace(getpwnam=_ask, getpwuid=_ask)
+    try:
+        if cwd is not None:
+            os.chdir(cwd)
+        if home is not None:
+            os.environ["HOME"] = home
+        return f(*args)
+    finally:
+        os.chdir(saved_cwd)
+        if saved_home is None:
+            os.environ.pop("HOME", None)
+        else:
+            os.environ["HOME"] = saved_home
+        if saved_pwd is None:
+            sys.modules.pop("pwd", None)
+        else:
+            sys.modules["pwd"] = saved_pwd
+
+
+def _value(v):
+    """A JSON value as the file holds it, a dictionary as {"d": [[key, value], ...]} so its order survives."""
+    if isinstance(v, dict):
+        return {k: _value(x) for k, x in v["d"]}
+    return [_value(x) for x in v] if isinstance(v, list) else v
+
+
+def _dump(v):
+    fh = io.StringIO()
+    json.dump(_value(v), fh, indent=2, sort_keys=True)
+    return fh.getvalue()
+
+
+def _lex(text, whitespace, punctuation):
+    """guard.py _hi_lex's configuration of shlex.shlex: its tokens in order."""
+    lex = shlex.shlex(text, posix=True, punctuation_chars=punctuation)
+    lex.whitespace, lex.whitespace_split, lex.commenters = whitespace, True, ""
+    return list(lex)
+
+
+FNS = {
+    "json.dumps": lambda v: json.dumps(_value(v)),
+    "json.dumps_sorted": lambda v: json.dumps(_value(v), sort_keys=True),
+    "json.dump_indent2_sorted": _dump,
+    "str.split": lambda s, *a: s.split(*a),
+    "str.rsplit": lambda s, *a: s.rsplit(*a),
+    "str.strip": lambda s, *a: s.strip(*a),
+    "str.lstrip": lambda s, *a: s.lstrip(*a),
+    "str.rstrip": lambda s, *a: s.rstrip(*a),
+    "str.splitlines": lambda s: s.splitlines(),
+    "path.basename": posixpath.basename,
+    "path.dirname": posixpath.dirname,
+    "path.isabs": posixpath.isabs,
+    "path.join": posixpath.join,
+    "path.normpath": posixpath.normpath,
+    "path.abspath": lambda p, cwd: _at(cwd, None, posixpath.abspath, p),
+    "path.relpath": lambda p, start, cwd: _at(cwd, None, posixpath.relpath, p, start),
+    "path.commonpath": lambda a, b: posixpath.commonpath([a, b]),
+    "path.expanduser": lambda p, home: _at(None, home, posixpath.expanduser, p),
+    "shlex.split": lambda s: shlex.split(s, posix=True),
+    "shlex.lex": _lex,
+    "shlex.quote": shlex.quote,
+}
+
+
+def answer(fn, args):
+    try:
+        return FNS[fn](*args)
+    except ValueError as exc:  # the one error the twins copy
+        return {"message": str(exc), "raises": "ValueError"} if fn.startswith("shlex.") else {"raises": "ValueError"}
+    except _Pwd:
+        return {"needs": "pwd"}
+
+
+def _hi_lex_config():
+    """(white space, punctuation) of guard.py's _hi_lex, read from its syntax tree."""
+    tree = ast.parse(GUARD.read_text(encoding="utf-8"))
+    punct = [s.value.value for s in tree.body if isinstance(s, ast.Assign) and [getattr(t, "id", "") for t in
+                                                                                 s.targets] == ["_HI_PUNCT"]]
+    func = [f for f in tree.body if isinstance(f, ast.FunctionDef) and f.name == "_hi_lex"]
+    ws = [n.value.value for n in ast.walk(func[0]) if isinstance(n, ast.Assign)
+          and getattr(n.targets[0], "attr", "") == "whitespace"] if func else []
+    if len(punct) != 1 or len(ws) != 1:
+        raise SystemExit("twin_vectors: guard.py's _hi_lex configuration cannot be read")
+    return ws[0], punct[0]
+
+
+def _texts(alphabet, max_len):
+    return ["".join(t) for n in range(max_len + 1) for t in itertools.product(alphabet, repeat=n)]
+
+
+def sweep(fn, fixed, alphabet, max_len, texts=1):
+    calls = itertools.product(*[_texts(alphabet, max_len)] * texts)
+    lines = [json.dumps(answer(fn, [*swept, *fixed])) + "\n" for swept in calls]
+    return {"fn": fn, "fixed": fixed, "alphabet": alphabet, "max_len": max_len, "texts": texts, "count": len(lines),
+            "sha256": hashlib.sha256("".join(lines).encode("ascii")).hexdigest()}
+
+
+def row(fn, *args):
+    out = answer(fn, list(args))
+    return dict({"fn": fn, "args": list(args)}, **(out if isinstance(out, dict) else {"out": out}))
+
+
+def json_vectors():
+    edges = "a\"\\/\b\f\n\r\t\x00\x1f\x7f\x80\xe9" + chr(0x2028) + chr(0xFFFF) + "\U0001f600\U0010ffff"
+    values = [None, True, False, 0, -1, 2 ** 63 - 1, -2 ** 63, "", edges, [], {"d": []},
+              [1, [None, ["x"]], {"d": [["k", []]]}],
+              {"d": [["b", 1], ["a", [True, {"d": [["z", None], ["y", "\n"]]}]], ["", {"d": []}]]},
+              {"d": [["\U0001f600", 1], [chr(0xFF00), 2], ["\xe9", 3], ["Z", 4], ["a", 5]]}]
+    every = "".join(chr(c) for c in range(0x110000) if not 0xD800 <= c <= 0xDFFF)
+    return [row(fn, v) for fn in ("json.dumps", "json.dumps_sorted", "json.dump_indent2_sorted") for v in values] + [
+        {"fn": "json.dumps", "scalars": "U+0000 to U+10FFFF, the surrogates left out",
+         "sha256": hashlib.sha256(json.dumps(every).encode("ascii")).hexdigest()}]
+
+
+TABLES = [json_vectors]
+
+
+def vectors_text():
+    body = [v for table in TABLES for v in table()]
+    per_fn = {}
+    for v in body:
+        per_fn[v["fn"]] = per_fn.get(v["fn"], 0) + 1
+    header = {"schema": "guard-twins/1", "count": len(body), "per_fn": per_fn}
+    return "".join(json.dumps(v, sort_keys=True) + "\n" for v in [header] + body)
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("verb", choices=("write", "check"))
+    args = ap.parse_args(argv)
+    text = vectors_text()
+    if args.verb == "write":
+        VECTORS.parent.mkdir(exist_ok=True)
+        VECTORS.write_text(text, encoding="ascii", newline="\n")
+        print(f"written {VECTORS.name}: {text.count(chr(10)) - 1} vectors, {len(text)} bytes")
+        return 0
+    try:
+        old = VECTORS.read_text(encoding="ascii")
+    except (OSError, ValueError) as exc:
+        old = f"cannot be read: {exc}\n"
+    if old != text:
+        new_lines, old_lines = text.splitlines(), old.splitlines()
+        for i in range(max(len(new_lines), len(old_lines))):
+            a, b = (new_lines[i:i + 1] or [""])[0], (old_lines[i:i + 1] or [""])[0]
+            if a != b:
+                print(f"line {i + 1}: the file holds {b[:160]!r}, Python gives {a[:160]!r}", file=sys.stderr)
+        print(f"the vectors are not what this Python gives: {WRITE}", file=sys.stderr)
+        return 1
+    print(f"check: {text.count(chr(10)) - 1} vectors, the file is what Python {sys.version.split()[0]} gives")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

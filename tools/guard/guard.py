@@ -24,6 +24,7 @@ import datetime as _dt
 import fnmatch
 import functools
 import hashlib
+import itertools
 import json
 import os
 import re
@@ -4920,55 +4921,79 @@ def _brace_words(word: str) -> list[str]:
 
 
 def _brace_expand(word: str) -> list[str]:
-    i = 0
-    while True:
-        i = word.find("{", i)
-        if i < 0:
-            return [word]
-        end, commas = _brace_close(word, i)
-        if end is None:
-            i += 1  # no `}` closes it: text, and a later `{` may open a group
-            continue
-        if i and word[i - 1] == "$":  # `${…}` is a parameter, never a group
-            i = end + 1
-            continue
-        alts = _brace_alts(word[i + 1 : end], commas)
-        if alts is None:
-            i += 1  # text: a group may start inside it (`{{a,b}}`)
-            continue
-        post = _brace_expand(word[end + 1 :])
-        out = []
-        for alt in alts:
-            for mid in _brace_expand(alt):
-                for tail in post:
-                    out.append(word[:i] + mid + tail)
-                    if len(out) > _MAX_BUILT_WORDS:
-                        raise CommandNotRead(_TOO_MANY_BUILT)
-        return out
+    """Run 3 (the review of 9e535ae): two passes, each over the word once. _brace_pairs finds every `{` a `}` closes;
+    the second builds a group's words when its `}` is reached, the innermost group first. A `{` no `}` closes is
+    text, and so is a closed one that is no group (a later `{` inside it may open one, `{{a,b}}`) and `${…}` whole.
+    The words of a part (the word, or one alternative of a group) are the product of its pieces (_brace_product)."""
+    pairs = _brace_pairs(word)
+    if not pairs:
+        return [word]
+    groups: list = []  # the open groups: (index of its `}`, its commas, its words so far, the pieces around it)
+    pieces: list = []  # the part being read: one list of words per text run or group
+    text = i = 0  # text: where the text not yet in pieces starts
+    while i < len(word):
+        c = word[i]
+        if c == "{" and i in pairs:
+            end, commas = pairs[i]
+            if i and word[i - 1] == "$":  # `${…}` is a parameter, never a group
+                i = end + 1
+                continue
+            seq = None if commas else _brace_seq(word, i + 1, end)
+            if seq is not None:  # a sequence holds no brace
+                pieces += [[word[text:i]], seq]
+                i = text = end + 1
+                continue
+            if commas:
+                pieces.append([word[text:i]])
+                groups.append((end, set(commas), [], pieces))
+                pieces, text = [], i + 1
+        elif groups and (i == groups[-1][0] or (c == "," and i in groups[-1][1])):
+            end, _commas, words, around = groups[-1]
+            pieces.append([word[text:i]])
+            words += _brace_product(pieces)
+            if len(words) > _MAX_BUILT_WORDS:
+                raise CommandNotRead(_TOO_MANY_BUILT)
+            pieces, text = [], i + 1
+            if i == end:
+                groups.pop()
+                pieces = around
+                pieces.append(words)
+        i += 1
+    pieces.append([word[text:]])
+    return _brace_product(pieces)
 
 
-def _brace_close(word: str, i: int) -> tuple:
-    """(the index of the `}` that closes the `{` at i, the offsets of the commas at its own depth), or (None, [])."""
-    depth, commas = 0, []
-    for j in range(i, len(word)):
-        c = word[j]
+def _brace_pairs(word: str) -> dict:
+    """{the index of each `{` that a `}` closes: (the index of that `}`, the indexes of the commas at its own depth)},
+    from one pass with a stack; a `}` with no open `{` and a `{` no `}` closes are text."""
+    pairs: dict = {}
+    open_: list = []
+    for m in re.finditer(r"[{},]", word):
+        c, j = m.group(), m.start()
         if c == "{":
-            depth += 1
-        elif c == "}":
-            depth -= 1
-            if depth == 0:
-                return j, commas
-        elif c == "," and depth == 1:
-            commas.append(j - i - 1)
-    return None, []
+            open_.append((j, []))
+        elif c == "}" and open_:
+            k, commas = open_.pop()
+            pairs[k] = (j, commas)
+        elif c == "," and open_:
+            open_[-1][1].append(j)
+    return pairs
 
 
-def _brace_alts(body: str, commas: list) -> Optional[list]:
-    """The alternatives of a group's body in order, or None when the body is no group (text)."""
-    if commas:
-        cuts = [-1, *commas, len(body)]
-        return [body[a + 1 : b] for a, b in zip(cuts, cuts[1:])]
-    m = _BRACE_SEQ_RE.fullmatch(body)
+def _brace_product(pieces: list) -> list:
+    """Every word one part builds, one word from each piece, the left piece slowest; more than _MAX_BUILT_WORDS raise
+    CommandNotRead before any is built."""
+    count = 1
+    for piece in pieces:
+        count *= len(piece)
+        if count > _MAX_BUILT_WORDS:
+            raise CommandNotRead(_TOO_MANY_BUILT)
+    return ["".join(w) for w in itertools.product(*pieces)]
+
+
+def _brace_seq(word: str, lo: int, hi: int) -> Optional[list]:
+    """The words of the sequence whose body is word[lo:hi], in order, or None when the body is no sequence."""
+    m = _BRACE_SEQ_RE.fullmatch(word, lo, hi)
     if not m:
         return None
     step = abs(int(m.group(3) or m.group(6) or 1)) or 1
@@ -4986,13 +5011,14 @@ def _brace_alts(body: str, commas: list) -> Optional[list]:
 
 def _brace_parts(parts: list, back: bool) -> list:
     """The words of each simple command as the shell builds them from its braces; `back`: put the real characters
-    back for the stand-ins. More than _MAX_BUILT_WORDS words from one simple command raise CommandNotRead."""
+    back for the stand-ins. More than _MAX_BUILT_WORDS words that braces add to one simple command (its words after
+    less its words before; run 3: not its own words) raise CommandNotRead."""
     out = []
     for raw in parts:
         words: list[str] = []
-        for w in raw:
+        for read, w in enumerate(raw, 1):
             words += _brace_words(w)
-            if len(words) > _MAX_BUILT_WORDS:
+            if len(words) - read > _MAX_BUILT_WORDS:
                 raise CommandNotRead(_TOO_MANY_BUILT)
         out.append([w.translate(_BRACE_BACK) for w in words] if back else words)
     return out

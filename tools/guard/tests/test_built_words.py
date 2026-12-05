@@ -10,6 +10,7 @@ Row ids: A the item's four; B a brace at each kind of word (B9: one per rule tha
 build nothing or nothing a rule reads; D a line not read with certainty; E gh's options; F the key of `git -c`; G the
 words one word builds (bash 5.2 printed each of them); H the cost of the brace reading and the count of its cap (run 3).
 Run 3 (the review of 9e535ae) adds B7, C3, D3, E4, F4 and H; there `-new` fails at 9e535ae and `-kept` passes on it.
+Run 4 (the review of run 3) adds H3, braces that reach _brace_expand's second pass; each passes at 9e92682 (`-kept`).
 """
 import importlib.util
 import json
@@ -188,23 +189,50 @@ def test_the_words_a_brace_builds(guard, word, words):
 # test_hook_budget.py starts it and with its budget, answers git-guard's deny of 0.13.0 and never the budget's ask
 FORCE_DENY = ("git-guard: force push. Work on a branch and open a PR; force pushes and hook bypasses are never "
               "auto-approved.")
-HEAVY = {"H1-new-unclosed": "{" * 30000, "H1-new-nested": "{a," * 10000}
+HEAVY = {"H1-new-unclosed": "{" * 30000, "H1-new-open-commas": "{a," * 10000}
+# H3 (run 4, the review of run 3's finding 1): H1's two lines close no brace, so _brace_expand returns before its second
+# pass; these close their groups and reach it: nested deep, closed and empty, side by side past the cap, one sequence
+# past the cap, and a sequence 200 groups deep
+HEAVY.update({
+    "H3-nested-closed-kept": "{a," * 10000 + "}" * 10000,
+    "H3-empty-closed-kept": "{}" * 30000,
+    "H3-side-by-side-kept": "{a,b}" * 20,
+    "H3-one-sequence-kept": "{1..1000000}",
+    "H3-deep-sequence-kept": "{a," * 200 + "{1..3}" + "}" * 200,
+})
 
 
-@pytest.mark.parametrize("rid", list(HEAVY))
-def test_a_line_of_many_braces_through_the_hook(guard_path, tmp_path, rid):
-    command = HEAVY[rid] + "; git push --" + "force origin main"
+def _hook(guard_path, tmp_path, command):
+    """The hook as test_hook_budget.py starts it: (its exit code, its answer, the seconds it took)."""
     raw = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": str(tmp_path), "session_id": "s1",
            "transcript_path": "/t", "tool_input": {"command": command}}
     t0 = time.monotonic()
     r = subprocess.run([sys.executable, guard_path, "hook", "pre", "--wrapper", "claude"], input=json.dumps(raw),
                        capture_output=True, text=True, timeout=30, cwd=str(tmp_path))
     seconds = time.monotonic() - t0
-    assert r.returncode == 2, (r.returncode, r.stdout[:300], r.stderr[:300], seconds)
-    got = json.loads(r.stdout)
+    assert r.returncode in (0, 2), (r.returncode, r.stdout[:300], r.stderr[:300], seconds)
+    return r.returncode, (json.loads(r.stdout) if r.stdout.strip() else {}), seconds
+
+
+@pytest.mark.parametrize("rid", list(HEAVY))
+def test_a_line_of_many_braces_through_the_hook(guard_path, tmp_path, rid):
+    code, got, seconds = _hook(guard_path, tmp_path, HEAVY[rid] + "; git push --" + "force origin main")
+    assert code == 2, (got, seconds)
     assert (got["permissionDecision"], got["permissionDecisionReason"]) == ("deny", FORCE_DENY), seconds
-    # well inside the budget, as test_hook_budget's sudo shape: at 9e535ae the nested line took about 3.5 s, at the
-    # budget's edge, and its deny alone was red in some runs only
+    # well inside the budget, as test_hook_budget's sudo shape: at 9e535ae the open-commas line took about 3.5 s, at
+    # the budget's edge, and its deny alone was red in some runs only
+    assert seconds < 2.0, f"{seconds:.2f} s"
+
+
+# H3 (run 4): H3-nested-closed-kept's line alone: every first reading is silent and the second stops at the cap, so
+# the hook asks with the cap's reason (decision 3 of run 4's brief), never silent and never the budget's ask
+@pytest.mark.parametrize("rid", ["H3-nested-closed-alone-kept"])
+def test_a_deep_line_alone_asks_with_the_cap(guard, guard_path, tmp_path, rid):
+    code, got, seconds = _hook(guard_path, tmp_path, HEAVY["H3-nested-closed-kept"])
+    assert got.get("permissionDecision") == "ask", (code, got, seconds)
+    reason = got["permissionDecisionReason"]
+    assert f"git-guard: {guard._TOO_MANY_BUILT}. " in reason, reason
+    assert "budget" not in reason, reason
     assert seconds < 2.0, f"{seconds:.2f} s"
 
 

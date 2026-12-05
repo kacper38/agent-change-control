@@ -1,0 +1,37 @@
+Recorded 2026-12-04 22:17:21 UTC on the host by the session's wrapper: the command and what it printed; the checkout's path is shown as CHECKOUT, the owner's
+home folder as ~, the session-only work folder outside the checkout as SCRATCH.
+$ python3 -I evidence/2026-12-04-box-toolchain/judge-build-check.py tools/box/box.py agent-box:b2bf866dcae5a9f7ccd0eca3cb63764f628db7c7 ~/.agent-box/judge/1f83059d391573f0badfc0e2a99b32727b39d8af 1f83059d391573f0badfc0e2a99b32727b39d8af SCRATCH/e139-work/run2
+script: judge-build-check.py, sha256 2b3b770c887cf6d241f9ab6ab54dac414fdcf69c5299898f5f7d9683a1b2a7ff
+run: 2026-12-04 22:17:21 UTC
+image: agent-box:b2bf866dcae5a9f7ccd0eca3cb63764f628db7c7, id sha256:ef410ecf95758c205d89dd743ab26de71ee1d845d876f46c9e7465fb05ddf350
+box.py: CHECKOUT/tools/box/box.py, sha256 ef7dbf3574e0cf156344804e837329a50b66e08dae07b16334c20a8dd3202fe2
+judge: ~/.agent-box/judge/1f83059d391573f0badfc0e2a99b32727b39d8af, commit 1f83059d391573f0badfc0e2a99b32727b39d8af
+work: SCRATCH/e139-work/run2
+part 1: a real build, judge_program(IMAGE, WORK/clean, SHA, JUDGE)
+  returned SCRATCH/e139-work/run2/clean/judge-bin/1f83059d391573f0badfc0e2a99b32727b39d8af, mode 0700
+  build.json: regular file, 236 bytes, mode 0644
+  guard: regular file, 545776 bytes, mode 0755
+  guard.sha256: regular file, 72 bytes, mode 0644
+  record in guard.sha256: 'a002e52d402e138dd2c7eaec07d99cec6a08d25674c2ff921924d441e23fc835  guard\n'
+  sha256 of guard, computed here: a002e52d402e138dd2c7eaec07d99cec6a08d25674c2ff921924d441e23fc835
+  build.json: {"lock":"5f29d35099e048ad76fa0905c8813fbe1fd9fd003749a0409cf87e0ecdbd99b4","rustc":"rustc 1.100.0 (0ef1bc386 2026-11-09)","source":"04ec9516890ce6f284002c09937eba52dbde3e360aa5760f6e3fa9d78685997f","target":"aarch64-unknown-linux-gnu"}
+  second call returned the same folder; each entry after it:
+  build.json: before (inode, mtime_ns) (123536848, 1796422643916091787), after (123536848, 1796422643916091787): unchanged
+  guard: before (inode, mtime_ns) (123536847, 1796422643915404130), after (123536847, 1796422643915404130): unchanged
+  guard.sha256: before (inode, mtime_ns) (123536927, 1796422643996137702), after (123536927, 1796422643996137702): unchanged
+part 1: met
+part 2: the check at every start, check_judge_program(folder, JUDGE), on two planted folders
+  SCRATCH/e139-work/run2/planted-link/1f83059d391573f0badfc0e2a99b32727b39d8af:
+  build.json: regular file, 236 bytes, mode 0644
+  guard: regular file, 545776 bytes, mode 0755
+  guard.sha256: link, 157 bytes, mode 0755 -> SCRATCH/e139-work/run2/planted-link/outside.txt
+  ACCEPTED
+  SCRATCH/e139-work/run2/planted-extra/1f83059d391573f0badfc0e2a99b32727b39d8af:
+  build.json: regular file, 236 bytes, mode 0644
+  extra: regular file, 15 bytes, mode 0644
+  guard: regular file, 545776 bytes, mode 0755
+  guard.sha256: regular file, 72 bytes, mode 0644
+  ACCEPTED
+part 2: NOT MET: 0 of 2 refused
+summary: not met: part 2; exit 1
+# exit 1

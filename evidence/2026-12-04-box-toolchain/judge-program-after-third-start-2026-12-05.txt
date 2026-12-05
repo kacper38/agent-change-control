@@ -1,0 +1,12 @@
+Recorded 2026-12-05 10:38:29 UTC on the host by the session's wrapper: the command and what it printed; the checkout's path is shown as CHECKOUT, the owner's
+home folder as ~.
+$ sh -c 'd=$HOME/.agent-box/judge-bin; ls -d "$d" || exit 0; for f in "$d"/* "$d"/*/*; do stat -f "%Sp %z bytes, changed %Sm, %N" -t "%Y-%m-%dT%H:%M:%S%z" "$f"; done; for s in "$d"/*/; do (cd "$s" && shasum -a 256 guard && cat guard.sha256 build.json); done'
+~/.agent-box/judge-bin
+drwx------ 160 bytes, changed 2026-12-04T21:28:30+0100, ~/.agent-box/judge-bin/1f83059d391573f0badfc0e2a99b32727b39d8af
+-rw-r--r-- 236 bytes, changed 2026-12-04T21:28:30+0100, ~/.agent-box/judge-bin/1f83059d391573f0badfc0e2a99b32727b39d8af/build.json
+-rwxr-xr-x 545784 bytes, changed 2026-12-04T21:28:30+0100, ~/.agent-box/judge-bin/1f83059d391573f0badfc0e2a99b32727b39d8af/guard
+-rw-r--r-- 72 bytes, changed 2026-12-04T21:28:30+0100, ~/.agent-box/judge-bin/1f83059d391573f0badfc0e2a99b32727b39d8af/guard.sha256
+09ed3bcb3b53fba58d3972247719ebfb21caa484c3d90b7e4a2fcb2a19f81277  guard
+09ed3bcb3b53fba58d3972247719ebfb21caa484c3d90b7e4a2fcb2a19f81277  guard
+{"lock":"5f29d35099e048ad76fa0905c8813fbe1fd9fd003749a0409cf87e0ecdbd99b4","rustc":"rustc 1.100.0 (0ef1bc386 2026-11-09)","source":"04ec9516890ce6f284002c09937eba52dbde3e360aa5760f6e3fa9d78685997f","target":"aarch64-unknown-linux-gnu"}
+# exit 0

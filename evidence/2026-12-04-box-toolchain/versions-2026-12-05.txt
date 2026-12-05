@@ -1,0 +1,26 @@
+Recorded 2026-12-05 10:15:00 UTC on the host by the session's wrapper: the command and what it printed; the checkout's path is shown as CHECKOUT, the owner's
+home folder as ~.
+$ docker run --rm --network none --user 1000:1000 --entrypoint sh agent-box:ce5ca7dbb3acb176f4042af91c409fab58471001 -c 'dpkg-query -W -f "\${Package} \${Version}\n" libc6 libc-bin libc6-dev gcc gcc-14 binutils cpp-14 libgcc-14-dev binutils-common libc-dev-bin linux-libc-dev; ld --version | head -n 1; timeout --version | head -n 1; echo "RUSTUP_HOME=$RUSTUP_HOME: $(ls "$RUSTUP_HOME/toolchains")"; for t in rustc cargo cargo-clippy rustfmt; do "$RUSTUP_HOME"/toolchains/*/bin/$t --version; done; for t in rustup cargo rustc; do command -v $t || echo "$t: not on the PATH"; done; ls /usr/local/cargo 2>&1 | head -n 1'
+binutils 2.44-3
+binutils-common 2.44-3
+cpp-14 14.2.0-19
+gcc 4:14.2.0-1
+gcc-14 14.2.0-19
+libc-bin 2.41-12+deb13u5
+libc-dev-bin 2.41-12+deb13u5
+libc6 2.41-12+deb13u5
+libc6-dev 2.41-12+deb13u5
+libgcc-14-dev 14.2.0-19
+linux-libc-dev 6.12.118-1
+GNU ld (GNU Binutils for Debian) 2.44
+timeout (GNU coreutils) 9.7
+RUSTUP_HOME=/usr/local/rustup: 1.100.0-aarch64-unknown-linux-gnu
+rustc 1.100.0 (0ef1bc386 2026-11-09)
+cargo 1.100.0 (3acc79c0c 2026-11-05)
+clippy 0.1.100 (0ef1bc3860 2026-11-09)
+rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)
+rustup: not on the PATH
+cargo: not on the PATH
+rustc: not on the PATH
+ls: cannot access '/usr/local/cargo': No such file or directory
+# exit 0

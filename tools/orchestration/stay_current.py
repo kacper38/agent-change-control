@@ -36,6 +36,9 @@ WATCH = os.path.join(HERE, "watch.json")
 VERIFIED = os.path.join(HERE, "verified.json")
 TITLE = "stay-current: upstream changes and the ruleset of main"
 LABELS = ["type/agent-note", "status/backlog"]
+JOB_LABEL = LABELS[0]
+JOB_LOGINS = ("app/github-actions", "github-actions[bot]")  # gh's name for the job's token, the REST name
+TOKEN_TEXT = re.compile(r"\b(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]+")
 MARK = "<!-- stay-current:{fp} -->"
 CUT = 300
 MAX_BODY = 60000
@@ -118,31 +121,39 @@ def release_lines(text: str, keywords: list) -> list:
     return rows
 
 
-def gh_read(api_path: str, raw: bool) -> bytes | None:
-    """The answer of `gh api api_path`, raw or JSON; None when gh cannot run or the forge refuses."""
+def gh_read(api_path: str, raw: bool) -> bytes:
+    """The answer of `gh api api_path`, raw or JSON; a Gap with the first line of gh's error when it fails."""
     try:
         r = subprocess.run(["gh", "api", "-H", ACCEPT[raw], api_path], capture_output=True, timeout=GH_TIMEOUT_S,
                            stdin=subprocess.DEVNULL, cwd=ROOT)
-    except (OSError, subprocess.SubprocessError):  # (f): gh missing or timed out: the caller's GAP
-        return None
-    return r.stdout if r.returncode == 0 else None
+    except (OSError, subprocess.SubprocessError) as exc:  # (f): gh missing or timed out: the caller's GAP
+        raise Gap(f"`gh api` could not run ({type(exc).__name__})") from exc
+    if r.returncode != 0:  # the first line only, a token spelled out nowhere, no backtick: one line of a list
+        why = (r.stderr.decode("utf-8", "replace").strip().splitlines() or [f"exit {r.returncode}"])[0]
+        why = quote(TOKEN_TEXT.sub("[token]", why).replace("`", "'"))[:120]
+        raise Gap(f"`gh api` failed: `{why}`")
+    return r.stdout
 
 
-def load(path: str, *keys) -> object:
+def load(path: str, *keys, fields: tuple = ()) -> object:
+    """The value at keys of a JSON file; with fields, an object whose fields are each a string."""
     try:
         with open(path, encoding="utf-8") as fh:
             value = json.load(fh)
         for k in keys:
             value = value[k]
-        return value
     except (OSError, ValueError, KeyError, TypeError) as exc:  # (f): an unreadable watch.json or verified.json
         raise Gap(f"`{os.path.relpath(path, ROOT)}` could not be read ({'.'.join(keys)})") from exc
+    if fields and not (isinstance(value, dict) and all(isinstance(value.get(f), str) for f in fields)):
+        raise Gap(f"`{os.path.relpath(path, ROOT)}` {'.'.join(keys)} is no object with {', '.join(fields)}")
+    return value
 
 
 def read(part: dict, repo: str, path: str, raw: bool = True) -> bytes:
-    data = gh_read(f"repos/{repo}/contents/{path}", raw)
-    if data is None:
-        raise Gap(f"`{repo}` `{path}` could not be read through `gh api`")
+    try:
+        data = gh_read(f"repos/{repo}/contents/{path}", raw)
+    except Gap as exc:
+        raise Gap(f"`{repo}` `{path}` could not be read: {exc}") from exc
     part["reads"].append(f"read `{repo}` `{path}`, {len(data)} bytes, sha256 `{hashlib.sha256(data).hexdigest()}`, "
                          f"at {tracker.utcnow()}")
     return data
@@ -156,7 +167,7 @@ def counts(rows: list, keywords: list) -> str:
 def claude_part() -> dict:
     part = {"title": "Claude Code", "reads": [], "notes": [], "rows": [], "gap": None, "moved": False}
     try:
-        keywords, src = load(WATCH, "keywords"), load(WATCH, "claude_code")
+        keywords, src = load(WATCH, "keywords"), load(WATCH, "claude_code", fields=("repo", "path"))
         baseline = load(VERIFIED, "cli_version")
         got = changelog(read(part, src["repo"], src["path"]).decode("utf-8", "replace"), baseline, keywords)
     except Gap as exc:  # (a), (f): the part says what it could not read; the other parts go on
@@ -172,7 +183,7 @@ def claude_part() -> dict:
 def vscode_part() -> dict:
     part = {"title": "VS Code", "reads": [], "notes": [], "rows": [], "gap": None, "moved": False}
     try:
-        keywords, src = load(WATCH, "keywords"), load(WATCH, "vscode")
+        keywords, src = load(WATCH, "keywords"), load(WATCH, "vscode", fields=("repo", "path", "baseline"))
         try:
             listing = json.loads(read(part, src["repo"], src["path"], raw=False))
         except ValueError as exc:  # (b): a listing that is no JSON
@@ -205,8 +216,13 @@ def ruleset_lines(wanted, listing, live, token) -> list:
                          f"file {json.dumps(wanted.get('bypass_actors'))}")
     if not isinstance(token, dict):
         lines.append(NOT_READ_TOKEN)
-    else:  # the token's lines of the full check, imported: the rest it shares with the rules-only form
-        lines += [p for p in check_ruleset(wanted, listing, live, token, full=True) if "workflow token" in p]
+    else:  # the token's lines: the full check with the token read, less the same check with no token at all
+        rest = collections.Counter(check_ruleset(wanted, listing, live, None, full=True))
+        for p in check_ruleset(wanted, listing, live, token, full=True):
+            if rest[p]:
+                rest[p] -= 1
+            else:
+                lines.append(p)
     return lines
 
 
@@ -265,9 +281,15 @@ def body(now: str, parts: list, ruleset: list, fp: str) -> str:
     return text
 
 
+def own(issue) -> bool:
+    """The job's issue: its title, opened by the job's token, and the label only triage rights set (review 1)."""
+    return issue.title == TITLE and issue.author in JOB_LOGINS and JOB_LABEL in issue.labels
+
+
 def report(backend, text: str, fp: str, moved: bool, now: str) -> str:
-    """Open or update the one issue; a new fingerprint adds one comment. Returns what was done."""
-    tracking = next((i for i in backend.list_issues(state="open") if i.title == TITLE), None)
+    """Open or update the job's one issue; a new fingerprint adds one comment. Returns what was done."""
+    named = [i.number for i in backend.list_issues(labels=[JOB_LABEL]) if i.title == TITLE]
+    tracking = next((i for i in map(backend.get_issue, named) if own(i)), None)  # the list holds no author
     if not moved:
         if tracking is None:
             return "nothing moved, no issue written"

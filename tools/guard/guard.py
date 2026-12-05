@@ -2515,14 +2515,23 @@ GIT_ELSEWHERE_MSG = (
 )
 
 
+_BUILT_KEY_SAYS = "git takes a setting whose name the shell builds"  # item #130: a reader ask (READER_MSG)
+
+
 def _git_guard_seg(seg: list[str], cwd: str, protected: set, elsewhere: bool = False) -> Optional[Decision]:
-    """_git_guard_call; round 4: `-c` of a remote's url or fetch refspec or of url.*insteadOf asks, a deny wins."""
+    """_git_guard_call; round 4: `-c` of a remote's url or fetch refspec or of url.*insteadOf asks, a deny wins;
+    item #130: with no other answer, a key of `-c` or `--config-env` the shell builds asks."""
     d = _git_guard_call(seg, cwd, protected, elsewhere)
     sub, rest = _git_subcommand(seg)
     if sub is None or (d and d[0] == "deny"):
         return d
-    key = next((k for k in _git_config_keys(seg[1 : len(seg) - len(rest) - 1]) if _REMOTE_KEY_RE.match(k)), None)
-    return ("ask", REF_SOURCE_MSG.format(what=f"`git -c {key}`")) if key else d
+    keys = _git_config_keys(seg[1 : len(seg) - len(rest) - 1])
+    key = next((k for k in keys if _REMOTE_KEY_RE.match(k)), None)
+    if key:
+        return "ask", REF_SOURCE_MSG.format(what=f"`git -c {key}`")
+    if d is None and any(_built(k) for k in keys):  # item #130: the last test, so no deny of 0.13.0 becomes this ask
+        return "ask", READER_MSG.format(rule="git-guard", what=_BUILT_KEY_SAYS)
+    return d
 
 
 def _git_guard_call(seg: list[str], cwd: str, protected: set, elsewhere: bool = False) -> Optional[Decision]:

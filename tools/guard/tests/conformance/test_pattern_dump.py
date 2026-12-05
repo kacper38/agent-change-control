@@ -70,3 +70,16 @@ def test_the_hand_patterns_are_exactly_those_with_a_look_around_a_backreference_
 
 def test_every_record_has_a_site():
     assert [r["id"] for r in _records() if not r["sites"]] == []
+
+
+def test_a_position_is_read_at_a_patterns_method_only():
+    assert [r["id"] for r in _records() if ":re." in r["id"] and any(s["pos"] for s in r["sites"])] == []
+    with_pos = {r["id"] for r in _records() if any(s["pos"] for s in r["sites"])}
+    assert with_pos == {"_BOX_SHELL_RE", "_CASE_RE", "_ESAC_RE", "_GRAPHQL_TOKEN_RE", "_HEREDOC_RE"}
+
+
+def test_a_leading_lookbehind_searched_from_a_position_fails_way_a(tmp_path):
+    r = _check_copy(tmp_path, "if DELETE_RE.search(ev.command) or (", "if DELETE_RE.search(ev.command, 1) or (")
+    assert r.returncode == 1
+    assert "DELETE_RE: way A, a condition fails and no finding says so" in r.stderr
+    assert "searches from a position and a lookbehind leads" in r.stdout

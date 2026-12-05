@@ -337,7 +337,11 @@ def way_a_failures(rec):
                    "(lookahead) in the pattern or a top-level alternative")
     if wide:
         out.append(f"{wide} assertion(s) test more than one character")
-    for s in rec["sites"]:
+    for s in rec["sites"]:  # Python's lookbehind sees the character before pos; a rewrite's consumed one cannot
+        if s["pos"] and behind:
+            out.append(f"the site at line {s['line']} searches from a position and a lookbehind leads")
+        if s.get("endpos") and edge > behind:
+            out.append(f"the site at line {s['line']} has an endpos and a lookahead ends the pattern")
         if s.get("reads") != "bool":
             out.append(f"the site at line {s['line']} reads {s.get('reads')}, not yes or no")
         elif s["method"] == "match" and (behind or edge < total):
@@ -363,9 +367,14 @@ def protected_branch_names(module):
     return sorted(names)
 
 
-def _site(call, method, function):
-    pos = method in METHODS[:5] and (len(call.args) >= 2 or any(kw.arg == "pos" for kw in call.keywords))
-    return {"function": function, "line": call.lineno, "method": method, "pos": pos}
+def _site(call, method, function, of_re=False):
+    """At a pattern's method, `pos` is a second positional argument or the keyword, and `endpos` (a third or the
+    keyword) is written only where given; a function of re takes no position."""
+    kws, site = {kw.arg for kw in call.keywords}, {"function": function, "line": call.lineno, "method": method}
+    site["pos"] = not of_re and method in METHODS[:5] and (len(call.args) >= 2 or "pos" in kws)
+    if not of_re and method in METHODS[:5] and (len(call.args) >= 3 or "endpos" in kws):
+        site["endpos"] = True
+    return site
 
 
 def build(guard: pathlib.Path):
@@ -409,7 +418,7 @@ def build(guard: pathlib.Path):
         if not (_is_re(call.func) and call.func.attr in FLAG_ARG) or function is None:
             continue
         method, arg = call.func.attr, call.args[0]
-        pair, site = (None, _call_flags(call)), _site(call, method, function)
+        pair, site = (None, _call_flags(call)), _site(call, method, function, of_re=True)
         if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
             numbered[function] += 1
             add(f"{function}:re.{method}:{numbered[function]}", (arg.value, pair[1]), call.lineno, site=site)

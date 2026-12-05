@@ -1,0 +1,115 @@
+{"command": "python3.13 tools/guard/tests/conformance/pattern_dump.py evidence evidence/2026-12-05-rust-patterns, copied from tools/rs/target/tmp/probe-e.jsonl (written by sh tools/rs/build.sh test)", "head": "cdf0f9ff0b9f72d2e820610c659b5438f7b070ae", "interpreter": "Python 3.13.13"}
+{"compiles_at_default_limit":true,"error":null,"micros":26989,"probe":"bounded gap: _HI_COARSE[0] without (?!\\|), way B's candidate","smallest_size_limit":2359296,"text":"\\b(curl|wget)\\b[^|;&\\n]{0,2000}\\|[\\s&]*(?:\\S*/)?(?:sudo\\s+)?(?:\\S*/)?(sh|bash|zsh|dash|ksh)\\b"}
+{"compiles_at_default_limit":true,"error":null,"micros":25041,"probe":"bounded gap alone","smallest_size_limit":2359296,"text":"[^|;&\\n]{0,2000}"}
+{"compiled":false,"error":"error: look-around, including look-ahead and look-behind, is not supported","id":"DELETE_RE","micros":459,"way":"A"}
+{"compiled":true,"error":null,"id":"SCRIPT_RE","micros":913,"way":"direct"}
+{"compiled":true,"error":null,"id":"WORKFLOW_NAME_RE","micros":43,"way":"direct"}
+{"compiled":true,"error":null,"id":"_ADO_WIT_RE","micros":374,"way":"direct"}
+{"compiled":true,"error":null,"id":"_ANSI_C_RE","micros":274,"way":"direct"}
+{"compiled":false,"error":"error: look-around, including look-ahead and look-behind, is not supported","id":"_APPROVE_START_RE","micros":6,"way":"A"}
+{"compiled":true,"error":null,"id":"_ASSIGN_RE","micros":39,"way":"direct"}
+{"compiled":true,"error":null,"id":"_BARE_INPUT_RE","micros":250,"way":"direct"}
+{"compiled":true,"error":null,"id":"_BARE_REDIRECT_TOKEN_RE","micros":429,"way":"direct"}
+{"compiled":true,"error":null,"id":"_BOX_PUSH_RE","micros":461,"way":"direct"}
+{"compiled":true,"error":null,"id":"_BOX_RUST_RE","micros":741,"way":"direct"}
+{"compiled":true,"error":null,"id":"_BOX_SCRIPT_PUSH_RE","micros":1111,"way":"direct"}
+{"compiled":true,"error":null,"id":"_BOX_SHELL_RE","micros":716,"way":"direct"}
+{"compiled":true,"error":null,"id":"_BOX_TOOL_RE","micros":1094,"way":"direct"}
+{"compiled":true,"error":null,"id":"_BOX_UPDATE_REF_RE","micros":369,"way":"direct"}
+{"compiled":true,"error":null,"id":"_BYPASS_RULES_RE","micros":842,"way":"direct"}
+{"compiled":true,"error":null,"id":"_CALL_SOURCE_KEY_RE","micros":294,"way":"direct"}
+{"compiled":false,"error":"error: look-around, including look-ahead and look-behind, is not supported","id":"_CASE_RE","micros":8,"way":"A"}
+{"compiled":false,"error":"error: look-around, including look-ahead and look-behind, is not supported","id":"_CASE_WORD_RE","micros":3,"way":"A"}
+{"compiled":true,"error":null,"id":"_CLONE_KEY_RE","micros":607,"way":"direct"}
+{"compiled":true,"error":null,"id":"_DEPLOY_RES[0]","micros":890,"way":"direct"}
+{"compiled":true,"error":null,"id":"_DEPLOY_RES[10]","micros":705,"way":"direct"}
+{"compiled":true,"error":null,"id":"_DEPLOY_RES[11]","micros":771,"way":"direct"}
+{"compiled":true,"error":null,"id":"_DEPLOY_RES[12]","micros":427,"way":"direct"}
+{"compiled":true,"error":null,"id":"_DEPLOY_RES[13]","micros":475,"way":"direct"}
+{"compiled":true,"error":null,"id":"_DEPLOY_RES[1]","micros":662,"way":"direct"}
+{"compiled":true,"error":null,"id":"_DEPLOY_RES[2]","micros":540,"way":"direct"}
+{"compiled":true,"error":null,"id":"_DEPLOY_RES[3]","micros":369,"way":"direct"}
+{"compiled":true,"error":null,"id":"_DEPLOY_RES[4]","micros":413,"way":"direct"}
+{"compiled":true,"error":null,"id":"_DEPLOY_RES[5]","micros":538,"way":"direct"}
+{"compiled":false,"error":"error: look-around, including look-ahead and look-behind, is not supported","id":"_DEPLOY_RES[6]","micros":22,"way":"B"}
+{"compiled":true,"error":null,"id":"_DEPLOY_RES[7]","micros":762,"way":"direct"}
+{"compiled":true,"error":null,"id":"_DEPLOY_RES[8]","micros":427,"way":"direct"}
+{"compiled":true,"error":null,"id":"_DEPLOY_RES[9]","micros":605,"way":"direct"}
+{"compiled":true,"error":null,"id":"_DOWNLOAD_SUB_RE","micros":321,"way":"direct"}
+{"compiled":true,"error":null,"id":"_DRY_RE","micros":312,"way":"direct"}
+{"compiled":false,"error":"error: look-around, including look-ahead and look-behind, is not supported","id":"_EMPTY_TOKEN_RE","micros":44,"way":"A"}
+{"compiled":false,"error":"error: look-around, including look-ahead and look-behind, is not supported","id":"_ESAC_RE","micros":3,"way":"A"}
+{"compiled":true,"error":null,"id":"_EXAMPLE_RE","micros":289,"way":"direct"}
+{"compiled":true,"error":null,"id":"_FOLD_RUN_RE","micros":217,"way":"direct"}
+{"compiled":true,"error":null,"id":"_FULL_SHA_RE","micros":59,"way":"direct"}
+{"compiled":true,"error":null,"id":"_GC_DIFF_HEADER_RE","micros":414,"way":"direct"}
+{"compiled":true,"error":null,"id":"_GC_PATH_RE","micros":1095,"way":"direct"}
+{"compiled":false,"error":"error: look-around, including look-ahead and look-behind, is not supported","id":"_GC_REDIRECT_RE","micros":3,"way":"B"}
+{"compiled":true,"error":null,"id":"_GH_PLACEHOLDER_RE","micros":80,"way":"direct"}
+{"compiled":true,"error":null,"id":"_GITHUB_API_RE","micros":926,"way":"direct"}
+{"compiled":true,"error":null,"id":"_GIT_DELETE_RE","micros":1091,"way":"direct"}
+{"compiled":true,"error":null,"id":"_GLOBAL_CONFIG_RE","micros":265,"way":"direct"}
+{"compiled":true,"error":null,"id":"_GRAPHQL_TOKEN_RE","micros":237,"way":"direct"}
+{"compiled":true,"error":null,"id":"_GRAPHQL_TRACKER_RE","micros":140,"way":"direct"}
+{"compiled":false,"error":"error: look-around, including look-ahead and look-behind, is not supported","id":"_GRAPHQL_URL_RE","micros":13,"way":"A"}
+{"compiled":false,"error":"error: backreferences are not supported","id":"_HEREDOC_RE","micros":18,"way":"C"}
+{"compiled":true,"error":null,"id":"_HI_CARGO_TOOL_RE","micros":41,"way":"direct"}
+{"compiled":false,"error":"error: look-around, including look-ahead and look-behind, is not supported","id":"_HI_COARSE[0]","micros":13,"way":"B"}
+{"compiled":true,"error":null,"id":"_HI_COARSE[1]","micros":296,"way":"direct"}
+{"compiled":true,"error":null,"id":"_HI_COARSE[2]","micros":1653,"way":"direct"}
+{"compiled":true,"error":null,"id":"_HOOK_ENV_RE","micros":1061,"way":"direct"}
+{"compiled":true,"error":null,"id":"_HTTPIE_SEP_RE","micros":130,"way":"direct"}
+{"compiled":true,"error":null,"id":"_IDENTITY_KEY_RE","micros":312,"way":"direct"}
+{"compiled":true,"error":null,"id":"_INPUT_REDIRECT_RE","micros":305,"way":"direct"}
+{"compiled":true,"error":null,"id":"_ISSUE_API_RE","micros":587,"way":"direct"}
+{"compiled":false,"error":"error: look-around, including look-ahead and look-behind, is not supported","id":"_LAST_ARG_RE","micros":5,"way":"A"}
+{"compiled":true,"error":null,"id":"_LLM_HOSTS_RE","micros":2046,"way":"direct"}
+{"compiled":true,"error":null,"id":"_MERGE_API_RE","micros":904,"way":"direct"}
+{"compiled":true,"error":null,"id":"_NC_DASH_C_RE","micros":39,"way":"direct"}
+{"compiled":true,"error":null,"id":"_NC_ECHO_OPTION_RE","micros":30,"way":"direct"}
+{"compiled":true,"error":null,"id":"_NC_FALLBACK_SPLIT_RE","micros":153,"way":"direct"}
+{"compiled":true,"error":null,"id":"_NC_HEREDOC_MARK_RE","micros":551,"way":"direct"}
+{"compiled":true,"error":null,"id":"_OPEN_WORD_RE","micros":206,"way":"direct"}
+{"compiled":true,"error":null,"id":"_PIP_RE","micros":562,"way":"direct"}
+{"compiled":true,"error":null,"id":"_PRINTF_PLAIN_RE","micros":196,"way":"direct"}
+{"compiled":true,"error":null,"id":"_PR_COMMENT_API_RE","micros":518,"way":"direct"}
+{"compiled":true,"error":null,"id":"_PR_NUMBER_RE","micros":172,"way":"direct"}
+{"compiled":true,"error":null,"id":"_PR_REVIEW_API_RE","micros":820,"way":"direct"}
+{"compiled":true,"error":null,"id":"_PYTHON_RE","micros":581,"way":"direct"}
+{"compiled":true,"error":null,"id":"_QUIET_UNREAD_RE","micros":190,"way":"direct"}
+{"compiled":false,"error":"error: look-around, including look-ahead and look-behind, is not supported","id":"_REDIRECT_RE","micros":4,"way":"B"}
+{"compiled":true,"error":null,"id":"_REDIRECT_TOKEN_RE","micros":247,"way":"direct"}
+{"compiled":true,"error":null,"id":"_REMOTE_ISOLATION_RE","micros":840,"way":"direct"}
+{"compiled":true,"error":null,"id":"_REMOTE_KEY_RE","micros":346,"way":"direct"}
+{"compiled":true,"error":null,"id":"_SECRET_NAME_RE","micros":346,"way":"direct"}
+{"compiled":true,"error":null,"id":"_SECRET_RES[0]","micros":70,"way":"direct"}
+{"compiled":true,"error":null,"id":"_SECRET_RES[1]","micros":63,"way":"direct"}
+{"compiled":true,"error":null,"id":"_SECRET_RES[2]","micros":53,"way":"direct"}
+{"compiled":true,"error":null,"id":"_SECRET_RES[3]","micros":46,"way":"direct"}
+{"compiled":true,"error":null,"id":"_SECRET_RES[4]","micros":56,"way":"direct"}
+{"compiled":true,"error":null,"id":"_SECRET_RES[5]","micros":60,"way":"direct"}
+{"compiled":true,"error":null,"id":"_SECRET_RES[6]","micros":249,"way":"direct"}
+{"compiled":false,"error":"error: look-around, including look-ahead and look-behind, is not supported","id":"_SECRET_RES[7]","micros":4,"way":"B"}
+{"compiled":true,"error":null,"id":"_SECRET_RES[8]","micros":89,"way":"direct"}
+{"compiled":true,"error":null,"id":"_SEP_RE","micros":136,"way":"direct"}
+{"compiled":true,"error":null,"id":"_SETTINGS_RE","micros":211,"way":"direct"}
+{"compiled":true,"error":null,"id":"_SHA256_RE","micros":79,"way":"direct"}
+{"compiled":true,"error":null,"id":"_SOURCE_KEY_RE","micros":414,"way":"direct"}
+{"compiled":false,"error":"error: look-around, including look-ahead and look-behind, is not supported","id":"_SQL_CLIENT_RE","micros":4,"way":"A"}
+{"compiled":true,"error":null,"id":"_SQL_TRUNCATE_RE","micros":192,"way":"direct"}
+{"compiled":true,"error":null,"id":"_TFVARS_RE","micros":31,"way":"direct"}
+{"compiled":false,"error":"error: look-around, including look-ahead and look-behind, is not supported","id":"_USERINFO_URL_RE","micros":4,"way":"B"}
+{"compiled":true,"error":null,"id":"_WORD_RUNS_RE","micros":119,"way":"direct"}
+{"compiled":true,"error":null,"id":"_gc_targets:re.match:1","micros":32,"way":"direct"}
+{"compiled":true,"error":null,"id":"_gh_graphql_path:re.sub:1","micros":25,"way":"direct"}
+{"compiled":true,"error":null,"id":"_git_local_remote:re.match:1","micros":219,"way":"direct"}
+{"compiled":true,"error":null,"id":"_git_remote_add_local:re.match:1","micros":305,"way":"direct"}
+{"compiled":true,"error":null,"id":"_git_remote_add_local:re.match:2","micros":252,"way":"direct"}
+{"compiled":true,"error":null,"id":"_github_api_path:re.sub:1","micros":25,"way":"direct"}
+{"compiled":true,"error":null,"id":"_graphql_fields:re.search:1","micros":64,"way":"direct"}
+{"compiled":true,"error":null,"id":"_graphql_verdict:re.search:1","micros":570,"way":"direct"}
+{"compiled":true,"error":null,"id":"_receipt_failed:re.fullmatch[0000000000000000000000000000000000000000]","micros":116,"way":"direct"}
+{"compiled":true,"error":null,"id":"_tracker_seg:re.sub:1","micros":23,"way":"direct"}
+{"compiled":false,"error":"error: look-around, including look-ahead and look-behind, is not supported","id":"rule_protected_branch:re.search[hotfix]","micros":8,"way":"A"}
+{"compiled":false,"error":"error: look-around, including look-ahead and look-behind, is not supported","id":"rule_protected_branch:re.search[main]","micros":6,"way":"A"}
+{"compiled":false,"error":"error: look-around, including look-ahead and look-behind, is not supported","id":"rule_protected_branch:re.search[release]","micros":7,"way":"A"}

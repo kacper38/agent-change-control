@@ -870,6 +870,15 @@ names its own App, and until it does the hook does nothing.
   the registry, which `vendor.sh check` does), in `kit.manifest`, or run on
   x86_64 or Windows. The box image carries the toolchain since step 3.2c
   (Box, above).
+- The port's patterns (step 3.3, item #140, run 1 of 5):
+  `tools/guard/tests/conformance/pattern_dump.py write` dumps every regular
+  expression of `guard.py` into `patterns/patterns.jsonl` (flags, line,
+  sites, features, the way it goes to Rust). `check`, run by
+  `test_pattern_dump.py`, fails when the dump is no longer what the guard
+  holds, so a change to `guard.py` runs `write` again.
+  `guard/tests/patterns_probe.rs` (`build.sh test`) records what the `regex`
+  crate makes of each pattern as written (plan probe (e)). Nothing is
+  translated yet.
 
 ### Evidence pack
 

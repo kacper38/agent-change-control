@@ -255,7 +255,7 @@ def test_stay_current_pins_checkout_as_ci_does():
     pin = re.search(r"uses: (actions/checkout@[0-9a-f]{40})", (WORKFLOWS / "ci.yml").read_text()).group(1)
     text = stay_current()
     assert [m.group(1) for m in map(_USES.match, text.splitlines()) if m] == [pin]
-    assert re.search(r"^        persist-credentials: false$", text, re.M)
+    assert re.search(r"^          persist-credentials: false$", text, re.M)
 
 
 def test_stay_current_reads_no_secret_and_puts_no_expression_in_a_shell_line():

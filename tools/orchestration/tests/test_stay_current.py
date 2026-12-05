@@ -5,6 +5,7 @@ brief: changelog, release notes, the body, the ruleset, the issue, one failure n
 """
 import ast
 import copy
+import dataclasses
 import hashlib
 import importlib.util
 import io
@@ -45,6 +46,15 @@ def live(**over):
     return d
 
 
+def gh_like(sc):
+    """The tracker's fake under the job's login as gh names it, listing issues as `GhBackend.list_issues` does
+    (`--json number,title,labels,state,url`): no body and no author."""
+    class GhLike(sc.tracker.FakeBackend):
+        def list_issues(self, labels=None, state="open"):
+            return [dataclasses.replace(i, body="", author="", comments=[]) for i in super().list_issues(labels, state)]
+    return GhLike(user="app/github-actions")
+
+
 class World:
     """The forge and upstream as the script reads them through `gh`."""
 
@@ -53,11 +63,14 @@ class World:
                       NOTES + "/v1_142.md": (FIX / "v1_142.md").read_bytes(),
                       NOTES + "/v1_143.md": (FIX / "v1_143.md").read_bytes()}
         self.rulesets, self.live, self.token, self.wanted = copy.deepcopy(LISTING), live(), None, wanted()
-        self.now, self.read, self.backend = "2026-12-05T06:17:00Z", [], sc.tracker.FakeBackend()
+        self.now, self.read, self.backend = "2026-12-05T06:17:00Z", [], gh_like(sc)
+        self.gap = sc.Gap
 
     def gh_read(self, path, raw):
         self.read.append(path)
-        return self.files.get(path)
+        if path not in self.files:
+            raise self.gap(f"`gh api {path}` failed: `HTTP 404`")
+        return self.files[path]
 
     def gh_api(self, path, repo):
         if path.endswith("/rulesets"):
@@ -72,9 +85,13 @@ class World:
 @pytest.fixture
 def world(sc, monkeypatch, tmp_path):
     w = World(sc)
+    w.real_gh_read = sc.gh_read
     verified = tmp_path / "verified.json"
     verified.write_text(json.dumps({"cli_version": "2.1.8"}))
     monkeypatch.setattr(sc, "VERIFIED", str(verified))
+    w.watch = tmp_path / "watch.json"
+    w.watch.write_text((SCRIPT.parent / "watch.json").read_text())
+    monkeypatch.setattr(sc, "WATCH", str(w.watch))
     monkeypatch.setattr(sc, "gh_read", w.gh_read)
     monkeypatch.setattr(sc, "gh_api", w.gh_api)
     monkeypatch.setattr(sc, "main_ruleset", lambda repo: copy.deepcopy(w.wanted))
@@ -82,6 +99,11 @@ def world(sc, monkeypatch, tmp_path):
     monkeypatch.setattr(sc.tracker, "backend_for", lambda repo=None: w.backend)
     w.verified = verified
     return w
+
+
+def full(w):
+    """The open issues as `get_issue` reads them: body, author and comments included."""
+    return [w.backend.get_issue(i.number) for i in w.backend.list_issues()]
 
 
 def run(sc, *args):
@@ -287,6 +309,19 @@ def test_a_planted_difference_fails(sc, world, change):
     assert code == 1 and any(ln.startswith("- FAIL") for ln in out.splitlines()), out
 
 
+@pytest.mark.parametrize("reword", [False, True])
+def test_a_token_that_may_approve_is_a_fail_however_worded(sc, world, monkeypatch, reword):
+    """The token's lines are chosen by the field compared, not by the words of check_ruleset's message (review 1)."""
+    if reword:
+        real = sc.check_ruleset
+        monkeypatch.setattr(sc, "check_ruleset", lambda *a, **k: [p.replace("default workflow token", "GITHUB_TOKEN")
+                                                                     for p in real(*a, **k)])
+    world.token = dict(TOKEN, can_approve_pull_request_reviews=True)
+    code, out, _ = run(sc)
+    fails = [ln for ln in out.splitlines() if ln.startswith("- FAIL")]
+    assert code == 1 and len(fails) == 1 and "may approve pull requests" in fails[0], out
+
+
 def test_a_listing_that_cannot_be_read_is_a_gap(sc, world):
     world.rulesets = None
     code, out, _ = run(sc)
@@ -316,7 +351,7 @@ def test_nothing_moved_and_no_issue_writes_nothing(sc, world):
 
 def test_something_moved_opens_one_issue(sc, world):
     assert run(sc, "--post")[0] == 0
-    issues = world.backend.list_issues()
+    issues = full(world)
     assert [i.title for i in issues] == [sc.TITLE]
     assert set(issues[0].labels) == {"type/agent-note", "status/backlog"} and "--bare" in issues[0].body
 
@@ -325,7 +360,7 @@ def test_the_same_findings_again_change_the_date_and_add_no_comment(sc, world):
     run(sc, "--post")
     world.now = "2026-12-06T06:17:00Z"
     run(sc, "--post")
-    issue = world.backend.list_issues()[0]
+    issue = full(world)[0]
     assert world.now in issue.body and issue.comments == [] and len(world.backend.list_issues()) == 1
 
 
@@ -334,8 +369,8 @@ def test_new_findings_add_one_comment_with_the_marker(sc, world):
     world.files[CC] = b"## 2.1.11\n\n- A sandbox for each subagent\n\n" + world.files[CC]
     run(sc, "--post")
     run(sc, "--post")
-    issue = world.backend.list_issues()[0]
-    fp = re.search(r"<!-- stay-current:(\w+) -->", issue.body).group(1)
+    issue = full(world)[0]
+    fp =re.search(r"<!-- stay-current:(\w+) -->", issue.body).group(1)
     assert len(issue.comments) == 1 and f"<!-- stay-current:{fp} -->" in issue.comments[0].body
 
 
@@ -343,7 +378,39 @@ def test_nothing_moved_with_an_open_issue_says_so(sc, world):
     run(sc, "--post")
     quiet(world)
     assert run(sc, "--post")[0] == 0
-    assert "nothing moved" in world.backend.list_issues()[0].body.lower()
+    assert "nothing moved" in full(world)[0].body.lower()
+
+
+def plant(w, author, labels):
+    """An open issue with the job's title, by `author`, with `labels`; the backend's log starts after it."""
+    n = w.backend.create_issue("stay-current: upstream changes and the ruleset of main", "planted", labels).number
+    w.backend.issues[n].author = author
+    w.backend.log.clear()
+    return n
+
+
+@pytest.mark.parametrize("author, labels", [
+    ("mallory", ["type/agent-note", "status/backlog"]),  # (a) another author, even with the labels
+    ("app/github-actions", []),  # (b) the job's author, without the job's label
+])
+def test_an_issue_that_is_not_the_jobs_is_never_written(sc, world, author, labels):
+    other = plant(world, author, labels)
+    assert run(sc, "--post")[0] == 0
+    issues = {i.number: i for i in world.backend.list_issues()}
+    assert len(issues) == 2 and all(e[1] != other for e in world.backend.log), world.backend.log
+    assert world.backend.get_issue(other).body == "planted" and world.backend.get_issue(other).comments == []
+    own = next(world.backend.get_issue(n) for n in issues if n != other)
+    assert own.author == "app/github-actions" and "type/agent-note" in own.labels and "--bare" in own.body
+
+
+def test_the_jobs_own_issue_is_written_and_the_same_findings_add_no_comment(sc, world):
+    """(c) found by its list entry, read in full: the body's fingerprint is seen though the list carries no body."""
+    own = plant(world, "app/github-actions", ["type/agent-note", "status/backlog"])
+    run(sc, "--post")
+    run(sc, "--post")
+    issue = world.backend.get_issue(own)
+    assert [i.number for i in world.backend.list_issues()] == [own] and "--bare" in issue.body
+    assert len(issue.comments) == 1, issue.comments
 
 
 def test_without_post_nothing_is_written(sc, world, monkeypatch):
@@ -375,6 +442,10 @@ def test_usage_exits_2(sc):
     (lambda w: w.files.pop(NOTES + "/v1_143.md"), "VS Code"),
     (lambda w: w.verified.write_text("{"), "Claude Code"),
     (lambda w: setattr(w, "wanted", None), "Ruleset"),
+    (lambda w: w.watch.write_text(json.dumps(dict(json.loads(w.watch.read_text()), vscode={
+        "repo": "microsoft/vscode-docs", "path": "release-notes"}))), "VS Code"),
+    (lambda w: w.watch.write_text(json.dumps(dict(json.loads(w.watch.read_text()), claude_code=[
+        "anthropics/claude-code", "CHANGELOG.md"]))), "Claude Code"),
 ])
 def test_one_failure_never_hides_the_rest(sc, world, fail, gap):
     fail(world)
@@ -384,6 +455,18 @@ def test_one_failure_never_hides_the_rest(sc, world, fail, gap):
     assert all("GAP" not in text for name, text in sections.items() if name != gap)
     assert sum(1 for n in ("Claude Code", "VS Code", "Ruleset") if n in sections) == 3
     assert len(world.backend.list_issues()) == 1, "the other parts are still written"
+
+
+@pytest.mark.parametrize("stderr", [
+    b"gh: Resource not accessible by integration (HTTP 403)\nAuthorization: token ghp_" + b"a" * 36 + b"\n",
+    b"HTTP 403: Forbidden for ghp_" + b"b" * 36 + b" " + b"x" * 400 + b"\nAccept: application/vnd.github+json\n",
+])
+def test_a_failed_read_says_why_in_one_line_without_a_secret(sc, world, monkeypatch, stderr):
+    monkeypatch.setattr(sc, "gh_read", world.real_gh_read)
+    monkeypatch.setattr(sc.subprocess, "run", lambda *a, **k: sc.subprocess.CompletedProcess(a[0], 1, b"", stderr))
+    gap = sc.claude_part()["gap"]
+    assert gap.startswith("GAP ") and "\n" not in gap and "403" in gap and len(gap) < 300, gap
+    assert "ghp_" not in gap and "Authorization" not in gap and "Accept" not in gap, gap
 
 
 # --- (g) the script's own text --------------------------------------------------------------------------------------

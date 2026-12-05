@@ -48,8 +48,8 @@ user_invocable: true
 
 - A pull request writes its `DECISIONS.md` block under its own heading only, and that heading is on `main` before the packet starts. The block starts with its date, and with its item when the heading names none. No heading line is changed, not even the packet's own: a changed heading conflicts with the block of the heading above it.
 - Headings come in batches, with a plan's pull request or in one pull request for the items filed since. A batch goes at the end of the file and ends with the heading and block of the pull request that brings it, so the file never ends with an open heading. One such pull request is open at a time.
-- A heading is one line, unique in the file, with no backtick: `## item #N — title (plan, row)`, or `## plan, row — title` while the row has no item.
-- The brief's field `Decision block` names the heading, or says `No block:` and why. The worker's first command is `grep -c -x -F -- '<heading>' DECISIONS.md`; anything but `1` stops the packet.
+- A heading is one line, unique in the file, with no backtick and no single quote: `## item #N — title (plan, row)`, or `## plan, row — title` while the row has no item.
+- The brief's field `Decision block` names the heading, or says `No block:` and why. The worker's first command is `grep -c -x -F -- '<heading>' DECISIONS.md`; anything but `1` stops the packet. The one exception is the pull request that brings a batch, whose own heading is not on `main` by design: its brief says so in a line beside the `Heading:` line, the first command must then print `0`, and the worker adds the heading at the end of the file together with its block, behind the batch's other headings.
 - A dropped packet leaves its heading; the next batch writes one dated line under it that says so.
 - No tool checks that a block stands under the brief's heading: `merge-ready` wants an added line and no more, so the reviewer reads the heading in the diff.
 

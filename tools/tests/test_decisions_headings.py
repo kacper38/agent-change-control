@@ -118,9 +118,19 @@ def test_a_second_batch_merges_only_behind_a_closed_end(tmp_path, base, merges):
         assert conflicted(repo)
 
 
-def test_the_real_file_has_unique_headings_and_no_backtick_in_an_undated_one():
-    lines = (ROOT / "DECISIONS.md").read_text(encoding="utf-8").splitlines()
-    headings = [line for line in lines if line.startswith("## ")]
-    assert headings
-    assert [h for h, n in collections.Counter(headings).items() if n > 1] == []
-    assert [h for h in headings if not re.match(r"## \d{4}-\d{2}-\d{2}", h) and "`" in h] == []
+def heading_problems(text: str) -> list:
+    """Headings that stand twice, then undated headings that hold a backtick or a single quote."""
+    headings = [line for line in text.splitlines() if line.startswith("## ")]
+    doubled = [h for h, n in collections.Counter(headings).items() if n > 1]
+    return doubled + [h for h in headings if not re.match(r"## \d{4}-\d{2}-\d{2}", h) and ("`" in h or "'" in h)]
+
+
+@pytest.mark.parametrize("planted", [f"{H1} `x`", f"{H1} 'x'"])
+def test_a_backtick_or_a_quote_in_an_undated_heading_is_refused(planted):
+    assert heading_problems(BASE.replace(H1, planted, 1)) == [planted]
+    assert heading_problems(BASE + f"\n{H2}\n") == [H2]
+
+
+def test_the_real_file_has_unique_headings_and_no_backtick_or_quote_in_an_undated_one():
+    text = (ROOT / "DECISIONS.md").read_text(encoding="utf-8")
+    assert "\n## " in text and heading_problems(text) == []

@@ -11,7 +11,7 @@ FIELDS = ["Goal", "Decisions not to reopen", "Scope", "Writable paths", "Decisio
           "Forbidden actions", "What to ignore", "Done evidence", "Output format", "Report fields", "Size limit"]
 DEFAULTS = {"Done evidence": "`pytest -q` exits 0", "Size limit": "At most 3 files.",
             "Decision block": "Heading: `## item #12 — the report command prints JSON`"}
-NO_HEADING = ('field "Decision block" names no heading (a line "Heading: `## ...`") '
+NO_HEADING = ('field "Decision block" names no heading (a line "Heading: `## ...`", no single quote) '
               'and does not say "No block: <why>"')
 TWO_LINES = 'field "Decision block" holds more than one "Heading:" or "No block:" line'
 
@@ -85,6 +85,7 @@ def test_the_decision_block_passes_in_either_form(bl, tmp_path, body):
     "We write one block in DECISIONS.md.",
     "Heading: ## item #12 — the report command prints JSON",
     "Heading: `item #12 — the report command prints JSON`",
+    "Heading: `## item #12 — the report's JSON`",
     "Heading: `## item #12` and its block",
     "The heading: `## item #12 — the report command prints JSON`",
     "No block:",

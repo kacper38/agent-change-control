@@ -6,9 +6,10 @@
 A brief is Markdown; its fields are `## ` headings with the names in FIELDS, in any order, each body running to
 the next `## ` heading. HTML comments do not count as content, so the bare template fails. `Done evidence` must
 hold the command (an inline code span or a fenced block); `Size limit` must hold a number. `Decision block` must
-hold exactly one line of one of two forms, each from the start of its line: `Heading: ` and then one code span
-that starts with `## `, holds no backtick and no single quote, and ends the line (the packet's heading); or
-`No block: ` and then why the packet writes no block. Other lines may stand beside it. The lint reads the brief
+hold exactly one line of one of three forms, each from the start of its line: `Heading: ` (the packet's heading,
+on `main`) or `Batch heading: ` (the own heading of the pull request that brings a batch, not on `main`) and then
+one code span that starts with `## `, holds no backtick and no single quote, and ends the line; or `No block: `
+and then why the packet writes no block. Other lines may stand beside it. The lint reads the brief
 only, never DECISIONS.md. Other headings are ignored. Exit codes: 0 every file passes, 1 a problem or an
 unreadable file, 2 usage.
 """
@@ -21,7 +22,7 @@ FIELDS = ("Goal", "Decisions not to reopen", "Scope", "Writable paths", "Decisio
           "Forbidden actions", "What to ignore", "Done evidence", "Output format", "Report fields", "Size limit")
 COMMENT = re.compile(r"<!--.*?-->", re.S)
 CODE = re.compile(r"`[^`\n]+`|^\s*```", re.M)
-BLOCK_LINE = re.compile(r"^(?:Heading: `## [^`'\n]+`[ \t]*|No block: .*\S.*)$", re.M)
+BLOCK_LINE = re.compile(r"^(?:(?:Batch heading|Heading): `## [^`'\n]+`[ \t]*|No block: .*\S.*)$", re.M)
 
 
 def sections(text: str) -> list:
@@ -61,10 +62,11 @@ def lint(text: str) -> list:
         elif field == "Decision block":
             count = len(BLOCK_LINE.findall(body))
             if count == 0:
-                problems.append('field "Decision block" names no heading (a line "Heading: `## ...`", no single quote) '
-                                'and does not say "No block: <why>"')
+                problems.append('field "Decision block" names no heading (a line "Heading: `## ...`" or '
+                                '"Batch heading: `## ...`", no single quote) and does not say "No block: <why>"')
             elif count > 1:
-                problems.append('field "Decision block" holds more than one "Heading:" or "No block:" line')
+                problems.append('field "Decision block" holds more than one "Heading:", "Batch heading:" or '
+                                '"No block:" line')
     return problems
 
 

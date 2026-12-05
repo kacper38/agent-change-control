@@ -22,12 +22,12 @@
 
 ## Decision block
 
-<!-- One line, in one of two forms. `Heading: ` and then, in a code span, the packet's own heading in `DECISIONS.md`
-     as it stands on `main`: the worker writes its block under that heading only, starts it with the date and
-     changes no heading line. A heading holds no backtick and no single quote. The pull request that brings a batch
-     names its own heading, not on `main` by design, and says so in a line beside the `Heading:` line: its worker's
-     first command then prints `0`, and it adds the heading at the end of the file together with its block, behind
-     the batch's other headings. Or `No block: ` and why the packet writes nothing to `DECISIONS.md` (it is read-only,
+<!-- One line, in one of three forms. `Heading: ` and then, in a code span, the packet's own heading in `DECISIONS.md`
+     as it stands on `main`: the worker's first command (the skill's `grep -c -x -F`) prints `1`, and the worker writes
+     its block under that heading only, starts it with the date and changes no heading line. A heading holds no
+     backtick and no single quote. `Batch heading: ` and then, in a code span, the own heading of the pull request
+     that brings a batch, not on `main` by design: the first command prints `0`, and the worker adds the heading at
+     the end of the file together with its block, behind the batch's other headings. Or `No block: ` and why the packet writes nothing to `DECISIONS.md` (it is read-only,
      or the host writes the block; `merge-ready` still wants an added line in every pull request).
      The rule: a pull request writes its `DECISIONS.md` block under its own heading only, and that heading is on
      `main` before the packet starts; headings come in batches, with a plan's pull request or in one pull request

@@ -11,9 +11,9 @@ FIELDS = ["Goal", "Decisions not to reopen", "Scope", "Writable paths", "Decisio
           "Forbidden actions", "What to ignore", "Done evidence", "Output format", "Report fields", "Size limit"]
 DEFAULTS = {"Done evidence": "`pytest -q` exits 0", "Size limit": "At most 3 files.",
             "Decision block": "Heading: `## item #12 — the report command prints JSON`"}
-NO_HEADING = ('field "Decision block" names no heading (a line "Heading: `## ...`", no single quote) '
-              'and does not say "No block: <why>"')
-TWO_LINES = 'field "Decision block" holds more than one "Heading:" or "No block:" line'
+NO_HEADING = ('field "Decision block" names no heading (a line "Heading: `## ...`" or "Batch heading: `## ...`", '
+              'no single quote) and does not say "No block: <why>"')
+TWO_LINES = 'field "Decision block" holds more than one "Heading:", "Batch heading:" or "No block:" line'
 
 
 @pytest.fixture(scope="module")
@@ -76,6 +76,7 @@ def test_size_limit_needs_a_number(bl, tmp_path):
     "Heading: `## plan rev 4, row 4.2 — the host profile`\n\nIts heading comes with this packet's batch.",
     "No block: the packet is read-only.",
     "<!-- the heading -->\nNo block: the host writes the block.",
+    "Batch heading: `## item #142 — two open pull requests no longer collide`",
 ])
 def test_the_decision_block_passes_in_either_form(bl, tmp_path, body):
     assert lint(bl, tmp_path, brief(**{"Decision block": body}))[0] == []
@@ -86,6 +87,8 @@ def test_the_decision_block_passes_in_either_form(bl, tmp_path, body):
     "Heading: ## item #12 — the report command prints JSON",
     "Heading: `item #12 — the report command prints JSON`",
     "Heading: `## item #12 — the report's JSON`",
+    "Batch heading: `## item #142 — the batch's heading`",
+    "Batch heading: `## item #142 `x` heading`",
     "Heading: `## item #12` and its block",
     "The heading: `## item #12 — the report command prints JSON`",
     "No block:",
@@ -100,6 +103,7 @@ def test_a_decision_block_without_a_heading_fails(bl, tmp_path, body):
 @pytest.mark.parametrize("body", [
     "Heading: `## item #12 — the report command prints JSON`\nNo block: the host writes it.",
     "Heading: `## item #12 — the report command prints JSON`\n\nHeading: `## item #13 — a second heading`",
+    "Heading: `## item #12 — the report command prints JSON`\nBatch heading: `## item #142 — the batch`",
 ])
 def test_a_decision_block_with_two_lines_fails(bl, tmp_path, body):
     assert lint(bl, tmp_path, brief(**{"Decision block": body}))[0] == [TWO_LINES]

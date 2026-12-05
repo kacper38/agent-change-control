@@ -5,6 +5,7 @@
 //! of vectors run that is not the first line's fails; nothing skips.
 
 mod json;
+mod path;
 mod text;
 
 use serde_json::Value as J;
@@ -14,7 +15,9 @@ const VECTORS: &str = "/../../guard/tests/conformance/twins/vectors.jsonl";
 
 /// A twin's answer for a vector's `fn` and arguments, as the vectors write it; None: no twin answers.
 fn answer(f: &str, args: &[J]) -> Option<J> {
-    json::answer(f, args).or_else(|| text::answer(f, args))
+    json::answer(f, args)
+        .or_else(|| text::answer(f, args))
+        .or_else(|| path::answer(f, args))
 }
 
 /// A set: the twin's predicate holds for exactly the code points Python wrote, every `char` walked.

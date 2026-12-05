@@ -1,4 +1,4 @@
-{"count": 73, "per_fn": {"json.dump_indent2_sorted": 14, "json.dumps": 15, "json.dumps_sorted": 14, "str.lstrip": 4, "str.rsplit": 3, "str.rstrip": 2, "str.split": 10, "str.splitlines": 6, "str.strip": 5}, "schema": "guard-twins/1"}
+{"count": 105, "per_fn": {"json.dump_indent2_sorted": 14, "json.dumps": 15, "json.dumps_sorted": 14, "path.abspath": 3, "path.basename": 3, "path.commonpath": 4, "path.dirname": 3, "path.expanduser": 5, "path.isabs": 2, "path.join": 4, "path.normpath": 4, "path.relpath": 4, "str.lstrip": 4, "str.rsplit": 3, "str.rstrip": 2, "str.split": 10, "str.splitlines": 6, "str.strip": 5}, "schema": "guard-twins/1"}
 {"args": [null], "fn": "json.dumps", "out": "null"}
 {"args": [true], "fn": "json.dumps", "out": "true"}
 {"args": [false], "fn": "json.dumps", "out": "false"}
@@ -72,3 +72,35 @@
 {"alphabet": ["a", ",", " ", "\t", "\u001c", "\u00a0", "\u2028", "\u200b"], "count": 37449, "fixed": [", \u001c"], "fn": "str.lstrip", "max_len": 5, "sha256": "0c9d8653cb2da99d5d0c20b28c7a15f0a7920a3192b0872a0c7bd4fbe6739fbb", "texts": 1}
 {"alphabet": ["a", ",", " ", "\t", "\u001c", "\u00a0", "\u2028", "\u200b"], "count": 37449, "fixed": [", \u001c"], "fn": "str.rstrip", "max_len": 5, "sha256": "bd4511a20092e4aa9264ca7e6bac5b20fba969621e503e29d1015a68a6bacdaa", "texts": 1}
 {"alphabet": ["a", ",", " ", "\t", "\u001c", "\u00a0", "\u2028", "\u200b"], "count": 37449, "fixed": [], "fn": "str.splitlines", "max_len": 5, "sha256": "177b605c94a12e54c7d73548c6c880e04c80e83af2a43fa2b9c0c5291093c5f5", "texts": 1}
+{"args": [""], "fn": "path.basename", "out": ""}
+{"args": ["/a/b/"], "fn": "path.basename", "out": ""}
+{"args": ["//"], "fn": "path.dirname", "out": "//"}
+{"args": ["a//b//c"], "fn": "path.dirname", "out": "a//b"}
+{"args": [""], "fn": "path.isabs", "out": false}
+{"args": ["", "a"], "fn": "path.join", "out": "a"}
+{"args": ["/a", "/b"], "fn": "path.join", "out": "/b"}
+{"args": ["a", "", "b/"], "fn": "path.join", "out": "a/b/"}
+{"args": [""], "fn": "path.normpath", "out": "."}
+{"args": ["//a/../b"], "fn": "path.normpath", "out": "//b"}
+{"args": ["///a/./b/"], "fn": "path.normpath", "out": "/a/b"}
+{"args": ["", "/"], "fn": "path.abspath", "out": "/"}
+{"args": ["a/..", "/usr/bin"], "fn": "path.abspath", "out": "/usr/bin"}
+{"args": ["", "/", "/"], "fn": "path.relpath", "raises": "ValueError"}
+{"args": ["/a/b", "/a/c", "/"], "fn": "path.relpath", "out": "../b"}
+{"args": ["a", "/", "/usr/bin"], "fn": "path.relpath", "out": "usr/bin/a"}
+{"args": ["/a", "a"], "fn": "path.commonpath", "raises": "ValueError"}
+{"args": ["", ""], "fn": "path.commonpath", "out": ""}
+{"args": ["/a/b", "/a//c"], "fn": "path.commonpath", "out": "/a"}
+{"args": ["~", "/home/u"], "fn": "path.expanduser", "out": "/home/u"}
+{"args": ["~/a", "/"], "fn": "path.expanduser", "out": "/a"}
+{"args": ["~", ""], "fn": "path.expanduser", "out": "/"}
+{"args": ["a~", "/home/u"], "fn": "path.expanduser", "out": "a~"}
+{"alphabet": ["a", ".", "/"], "count": 1093, "fixed": [], "fn": "path.basename", "max_len": 6, "sha256": "70448315cbb17e88c4524fac11741a14c0602b5f30f801de9d32545ca3641f1e", "texts": 1}
+{"alphabet": ["a", ".", "/"], "count": 1093, "fixed": [], "fn": "path.dirname", "max_len": 6, "sha256": "046e8ddac6ee3237284719ec772fd660a27bc23abd10ffcedc133c4ad0882cdb", "texts": 1}
+{"alphabet": ["a", ".", "/"], "count": 1093, "fixed": [], "fn": "path.isabs", "max_len": 6, "sha256": "0cfe1adde70ff4dca85f110b42c75cd4f37360de5cd08b93db580fcec80bfd93", "texts": 1}
+{"alphabet": ["a", ".", "/"], "count": 1093, "fixed": [], "fn": "path.normpath", "max_len": 6, "sha256": "535a346a2ff56beb7d0d99fbcd0219e7520d2bbca7e5d600db6404d7477e3e00", "texts": 1}
+{"alphabet": ["a", ".", "/"], "count": 1093, "fixed": ["/usr/bin"], "fn": "path.abspath", "max_len": 6, "sha256": "5a438eafb5facf8c90be9481d4e37d712034488dcdc9c5d4d7ea30cf5eeade38", "texts": 1}
+{"alphabet": ["a", ".", "/", "~"], "count": 1365, "fixed": ["/home/u"], "fn": "path.expanduser", "max_len": 5, "sha256": "572c8bdbcd8d70e1eb79043fd2379403d0f1062fed3c25f5e6d06c1f93d9caa6", "texts": 1}
+{"alphabet": ["a", ".", "/"], "count": 14641, "fixed": [], "fn": "path.join", "max_len": 4, "sha256": "20a01e4a6fa007a056a7cd3864e76ce0c84f67771dadd4e66838b313f452ea01", "texts": 2}
+{"alphabet": ["a", ".", "/"], "count": 14641, "fixed": ["/usr/bin"], "fn": "path.relpath", "max_len": 4, "sha256": "7f87c0d7070d82cf1ce1d3c381a30cb9de3ce347142689431fd76bd5547f27b8", "texts": 2}
+{"alphabet": ["a", ".", "/"], "count": 14641, "fixed": [], "fn": "path.commonpath", "max_len": 4, "sha256": "ce5fa9b3710368d9e7c6e7281ac11392f5df9846e472f90292c6c48e714b7159", "texts": 2}

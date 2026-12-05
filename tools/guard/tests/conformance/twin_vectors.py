@@ -178,7 +178,23 @@ def text_vectors():
     return sets + [row(*r) for r in rows] + [sweep(fn, fixed, alphabet, 5) for fn, fixed in forms]
 
 
-TABLES = [json_vectors, text_vectors]
+def path_vectors():
+    abc, home, cwd = ["a", ".", "/"], "/home/u", "/usr/bin"  # cwd: a folder every POSIX host holds
+    rows = [("path.basename", ""), ("path.basename", "/a/b/"), ("path.dirname", "//"), ("path.dirname", "a//b//c"),
+            ("path.isabs", ""), ("path.join", "", "a"), ("path.join", "/a", "/b"), ("path.join", "a", "", "b/"),
+            ("path.normpath", ""), ("path.normpath", "//a/../b"), ("path.normpath", "///a/./b/"),
+            ("path.abspath", "", "/"), ("path.abspath", "a/..", cwd), ("path.relpath", "", "/", "/"),
+            ("path.relpath", "/a/b", "/a/c", "/"), ("path.relpath", "a", "/", cwd), ("path.commonpath", "/a", "a"),
+            ("path.commonpath", "", ""), ("path.commonpath", "/a/b", "/a//c"), ("path.expanduser", "~", home),
+            ("path.expanduser", "~/a", "/"), ("path.expanduser", "~", ""), ("path.expanduser", "a~", home)]
+    one = [sweep(fn, [], abc, 6) for fn in ("path.basename", "path.dirname", "path.isabs", "path.normpath")]
+    one += [sweep("path.abspath", [cwd], abc, 6), sweep("path.expanduser", [home], abc + ["~"], 5)]
+    two = [sweep(fn, fixed, abc, 4, 2) for fn, fixed in (("path.join", []), ("path.relpath", [cwd]),
+                                                          ("path.commonpath", []))]
+    return [row(*r) for r in rows] + one + two
+
+
+TABLES = [json_vectors, text_vectors, path_vectors]
 
 
 def vectors_text():

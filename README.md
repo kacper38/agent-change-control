@@ -690,7 +690,7 @@ or gap, 2 usage):
 - `tools/orchestration/brief_lint.py FILE...`: a brief has every field of
   `brief-template.md` once, none empty, a command as done evidence, a
   number as size limit, and a decision block that names the packet's
-  heading in `DECISIONS.md` or says `No block:` and why.
+  heading in `DECISIONS.md` (`Heading:` or `Batch heading:`) or says `No block:` and why.
 
 ### Box (this repository only; Phase 1 step 1.0a, a skeleton)
 

@@ -27,9 +27,19 @@ BATCH = "## item #5 — the next packet\n\n## item #6 — the next batch\n\n- 20
 # git runs without the caller's `GIT_` variables, without global or system configuration and without the global or
 # the system-wide attributes file (review 1); the system-wide file has no test, since planting one would write
 # outside the test's folder
+# and the fixture `no_home` gives it an empty home, for a git older than 2.32 that ignores GIT_CONFIG_GLOBAL (review 2)
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
 ENV.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", GIT_ATTR_NOSYSTEM="1")
 GIT = ["git", "-c", f"core.attributesFile={os.devnull}"]  # `-c` works on every git version
+
+
+@pytest.fixture(scope="module", autouse=True)
+def no_home(tmp_path_factory):
+    home = str(tmp_path_factory.mktemp("home"))
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setitem(ENV, "HOME", home)
+        mp.setitem(ENV, "XDG_CONFIG_HOME", home)
+        yield
 
 
 def git(repo: pathlib.Path, *args: str) -> str:
@@ -106,6 +116,14 @@ def test_a_global_attributes_file_with_merge_union_changes_nothing(tmp_path, mon
     (planted / "git" / "attributes").write_text("DECISIONS.md merge=union\n", encoding="utf-8")
     monkeypatch.setitem(ENV, "XDG_CONFIG_HOME", str(planted))
     test_two_blocks_appended_at_the_end_conflict(tmp_path)
+
+
+def test_the_helpers_git_has_no_home_even_without_git_config_global(tmp_path, monkeypatch):
+    monkeypatch.delitem(ENV, "GIT_CONFIG_GLOBAL")  # as a git older than 2.32 ignores it
+    count = len(subprocess.run([*GIT, "config", "--global", "--list"], cwd=tmp_path, capture_output=True, text=True,
+                               env=ENV).stdout.splitlines())
+    assert count == 0  # a bare count, so a failure never prints the caller's configuration
+    assert ENV["HOME"] != os.environ.get("HOME")
 
 
 def test_a_rewritten_heading_conflicts_with_the_block_above_it(tmp_path):

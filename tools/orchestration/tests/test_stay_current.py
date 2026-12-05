@@ -236,6 +236,9 @@ def test_a_hostile_line_stays_inside_its_fence(sc, world, entry, mark):
     assert any(mark in ln for ln in blocks[0]) and not any(mark in ln for ln in outside)
     assert all(len(ln) <= 300 for b in blocks for ln in b)
     assert "\x07" not in out
+    opens = re.findall(r"^(`{3,})text$", out, re.M)
+    for fence, block in zip(opens, blocks):  # also a reader that closes on a run of backticks anywhere stays shut
+        assert len(fence) > max([len(r) for ln in block for r in re.findall(r"`+", ln)] + [0])
 
 
 def test_a_long_list_is_cut_and_says_how_much(sc, world):

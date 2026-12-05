@@ -1,0 +1,67 @@
+$ python3 -I owner-words-export.py selftest-transcript.jsonl 2026-01-01T00:00 2026-01-02T00:00
+The owner's words on plan rev 4 (item #141)
+
+What this is: everything the owner typed in the session that wrote plan rev 4, between the two times named at the
+end, copied word for word from the session's transcript by owner-words-export.py, which lies beside this file.
+The lines after the entries count every other row of that time that could have held words of his, by class; a
+tool's result is read only for his answer to a question and his refusal of a call (the script names the limit).
+Rows of other kinds are not read; they are counted by type in the line before the transcript's name.
+The transcript stays on the owner's machine and is not in this repository; its file name and the rows are named, so
+the owner can run the script on it again. The times are UTC, as the transcript records them.
+The script redacts nothing: a message or a command's arguments can hold a path, a name or a secret, so a person
+reads an export before it is committed to a public repository.
+
+Typed: 2026-01-01T10:00:00.000Z (typed)
+Text: synthetic: a typed message
+Row 1, sha256 of the row 2fc48ee27446211036798fd9563ca4d43689619ca3b142e6a9915e11d38662f9
+
+Typed: 2026-01-01T10:01:00.000Z (typed while the session worked)
+Text: synthetic: typed while the session worked
+Row 2, sha256 of the row 56b95ebb32b15347612647106fcbf69264de4bf6924f08e4b4defe335544c2eb
+
+Typed: 2026-01-01T10:02:00.000Z (a slash command)
+Command: /compact synthetic: keep the decisions
+Row 3, sha256 of the row 2d0b4fd9e80855c1e09c21cc316c635011ba92b09008ae9898ed0cbb59a2fc1f
+
+Typed: 2026-01-01T10:03:00.000Z (a slash command)
+Command: /model synthetic-argument
+Row 4, sha256 of the row 4f846f8c4908f9decaf19081debba3a0244bd5096d987ead7bae54557b43e72b
+
+Typed: 2026-01-01T10:15:00.000Z (his answer to a question the session asked)
+Answer: Your questions have been answered: "synthetic: which one?"="synthetic: the second"
+Row 18, sha256 of the row f5a9e3f8e2f6e783e787c4b4b3d670140bf5539b69d5d1f76a1f73207dae2a64
+
+Typed: 2026-01-01T10:16:00.000Z (his refusal of a tool call)
+Answer: The user doesn't want to proceed with this tool use. The tool use was rejected. To tell you how to proceed, the user said:
+synthetic: not this file
+Row 19, sha256 of the row b69b173e6029e159a7ce3befd38d89fcee12374b7f9b2c546cfc9b35252c5ae6
+
+Typed: 2026-01-01T10:17:00.000Z (a slash command)
+Command: /context
+Row 20, sha256 of the row 2076291f48b349c415541cfb76be13839d07868c74546051c63528da478d40c5
+
+Typed: 2026-01-01T10:18:00.000Z (his answer to a question the session asked)
+Answer: Your questions have been answered: "synthetic: which file?"="synthetic: the first"
+Row 21, sha256 of the row b1a8df86fefad132000f02a96eb89aadbbc0b0e312da8823b70152f869e253a7
+
+Messages copied: 2, from 2026-01-01T00:00 to 2026-01-02T00:00
+Rows of the two kinds in that time: 19, each in one class:
+      2  a message he typed, copied above
+      3  a slash command he ran, copied above as he typed it
+      2  his answer to a question the session asked, copied above
+      1  his refusal of a tool call, copied above
+      1  what a slash command printed, or the caveat before it
+      1  a tool's result without an answer or a refusal of his
+      1  a compaction summary
+      1  a text the harness marks as its own
+      1  the mark of an interruption
+      1  a report the harness wrote for the session: task-notification 1
+      1  a queue row that takes a message off the queue: remove 1
+      4  a shape this script does not know
+Rows of other kinds in the whole file, counted by type and not read: api-request-blob 1, assistant 1
+The transcript: selftest-transcript.jsonl, 24 lines, the first with a time at 2026-01-01T10:00:00.000Z, the last at 2026-01-01T10:20:00.000Z
+The transcript as read: 5871 bytes, sha256 7187427cd40668b935126065c01e55159ddacddcc595a89e823a22dc485fd8bb
+Run at 2026-12-04 15:42:39 UTC
+owner-words-export.py sha256 f74b68b7912b47f1e8b92728e68e0e465427b4baa9ccbb6a65d8c38144fc448a
+INCOMPLETE: lines that are not JSON and cannot be placed in time: 1 (lines 14); rows of the two kinds without a time: 1 (lines 13); rows of a shape this script does not know: 4 (lines 12, 17, 22, 23). A person reads those lines before this export is relied on.
+# exit 1

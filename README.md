@@ -984,6 +984,7 @@ copies both into the task repo.
 | [`docs/ADO-ADMIN.md`](docs/ADO-ADMIN.md) | Azure DevOps administrator checklist with the proving API calls |
 | [`docs/PLAN-2026-10-mature-setup.md`](docs/PLAN-2026-10-mature-setup.md) | the plan behind the GitHub path |
 | [`docs/PLAN-2026-11-ado-port.md`](docs/PLAN-2026-11-ado-port.md) | the plan behind the Azure DevOps port |
+| [`docs/PLAN-2026-12-rev-4.md`](docs/PLAN-2026-12-rev-4.md) | the order of the work after Phase 2, in parallel lanes to 29 January 2027 |
 | [`kit.manifest`](kit.manifest) | what the installer copies, per forge |
 | [`setup-overview.html`](setup-overview.html), [`tech-primer.html`](tech-primer.html) | non-normative overview (Polish) and study guide; the `.md` files are the authority |
 

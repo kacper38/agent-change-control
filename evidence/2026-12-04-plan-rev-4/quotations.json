@@ -1,0 +1,137 @@
+{
+ "_about": "Classes of every span of docs/PLAN-2026-12-rev-4.md between double quote marks, by its exact text; read by quote-check.py, which lies beside this file.",
+ "web": [
+  {
+   "url": "https://openai.com/index/running-codex-safely/",
+   "quotes": [
+    "The sandbox defines the technical execution boundary",
+    "We do not run Codex with open-ended outbound access.",
+    "Running Codex safely at OpenAI"
+   ]
+  },
+  {
+   "url": "https://code.visualstudio.com/docs/copilot/customization/hooks",
+   "quotes": [
+    "Hooks and instructions are not substitutes for enforced permissions, sandboxing, or enterprise controls."
+   ]
+  },
+  {
+   "url": "https://code.visualstudio.com/updates/v1_147",
+   "quotes": [
+    "The Local harness is deprecated and will be removed in February 2027",
+    "Claude and Codex sessions run without Copilot's managed permission, sandbox, MCP, and plugin controls."
+   ]
+  },
+  {
+   "url": "https://docs.github.com/en/copilot/reference/hooks-configuration",
+   "quotes": [
+    "Command hook timeouts are always fail-open, even for `preToolUse` and admin-deployed policy hooks"
+   ]
+  },
+  {
+   "url": "https://code.claude.com/docs/en/changelog",
+   "quotes": [
+    "Added a `PreSkillShellCommand` hook event that can refuse a skill or command's inline shell commands as it loads"
+   ]
+  },
+  {
+   "url": "https://www.vero.security/blog/claude-code-command-approval-bypass",
+   "quotes": [
+    "a best-effort pattern match"
+   ]
+  },
+  {
+   "url": "https://runway.com/news/engineering/building-a-software-factory",
+   "quotes": [
+    "code owners still sign off on critical areas of our codebases like database migrations, secrets and authentication",
+    "Building a Software Factory"
+   ]
+  },
+  {
+   "url": "https://slsa.dev/spec/v1.2/source-requirements",
+   "quotes": [
+    "A human who is authorized by the organization to propose and approve changes to the source",
+    "Trusted robot"
+   ]
+  },
+  {
+   "url": "https://www.microsoft.com/en-us/security/blog/2026/11/25/what-defenders-need-to-know-artex-agentic-ai-framework-threat-actors-abuse/",
+   "quotes": [
+    "a goals model breaks the engagement into objectives that can be verified",
+    "A planner agent continuously reviews a knowledge graph containing discovered assets and findings",
+    "Worker agents claim those intents and carry them out with a real shell and offensive tools",
+    "A reporter agent then documents each confirmed finding with reproduction steps and a proof of concept.",
+    "privileged access came less than three hours after initial targeting",
+    "Map what an exposed asset or stolen credential could reach before an agent does.",
+    "What defenders need to know about ARTEX, the agentic AI framework threat actors abuse"
+   ]
+  },
+  {
+   "url": "https://code.visualstudio.com/docs/agents/run/agent-sandboxing",
+   "quotes": [
+    "Sandboxing isn't a virtual machine, a user-account boundary, or a replacement for endpoint security."
+   ]
+  },
+  {
+   "url": "https://arxiv.org/abs/2610.28683",
+   "quotes": [
+    "Who Approved This? Coding Agents, Human Accounts, and Merge-Gate Evidence at a Fintech Startup"
+   ]
+  }
+ ],
+ "repo": [
+  {
+   "file": "docs/RULES.md",
+   "quotes": [
+    "a second line of defence and no sandbox"
+   ]
+  },
+  {
+   "file": "DECISIONS.md",
+   "quotes": [
+    "2026-11-16 — trial: Claude Code's Bash sandbox for sessions in this repository"
+   ]
+  },
+  {
+   "file": "docs/PLAN-2026-11-orchestration-ci.md",
+   "quotes": [
+    "an approval by the owner's login is only as strong as keeping his credentials out of a session",
+    "sessions that run without the owner's credentials",
+    "a denied credential read, ref rewrite or commit under another identity appears in the guard's decision log",
+    "The author's recommendation is to decide it before the first repository is opened."
+   ]
+  },
+  {
+   "file": "docs/PLAN-2026-11-phase-2.md",
+   "quotes": [
+    "Until step 2.4 the review receipt is a local file that the reviewed session could write"
+   ]
+  },
+  {
+   "file": "docs/PLAN-2026-11-phase-3.md",
+   "quotes": [
+    "No deadlock",
+    "The other tools",
+    "Does not gain",
+    "Shorter is his to say"
+   ]
+  }
+ ],
+ "owner": [
+  "I agree to all the recommendations and changes to make it go faster while keeping quality",
+  "artex",
+  "please revise plan of further dev",
+  "take into account current findings and trends online",
+  "the artex i meant penetrating system, I think its made in a insightful way",
+  "well I mostly agree with revised plan, but I think we should run more in parallel and end it by end of january",
+  "you can also revise phase 3"
+ ],
+ "term": [
+  "2026-12-03 — plan rev 4 put up",
+  "dark factory",
+  "delivered",
+  "not claimed",
+  "read",
+  "relayed"
+ ]
+}

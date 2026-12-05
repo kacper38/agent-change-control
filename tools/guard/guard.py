@@ -1462,13 +1462,25 @@ def _names_secret(word: str) -> bool:
     return any(r.split("/", 1)[0].lower().split(".", 1)[0] in ("secret", "secrets") for r in word.split(","))
 
 
+_GH_AUTH_STATUS_LONG_VALUED = frozenset({"--hostname", "--jq", "--json", "--template"})  # gh 2.92.0
+
+
+def _gh_shows_token(args: list[str]) -> bool:
+    """`gh auth status` prints the token: `-t` or `--show-token` as written (with any `=` value), then, item #130,
+    as pflag reads them (`-at`, not `-ht`, whose `t` is the host), the last of a repeated flag deciding."""
+    if _has("--show-token", "-t")(args):
+        return True
+    shown = [v for n, v in _gh_flags(args, "hqT", _GH_AUTH_STATUS_LONG_VALUED) if n in ("-t", "--show-token")]
+    return bool(shown) and shown[-1] not in _FALSE_WORDS
+
+
 _SECRET_STORES: dict = {
     "vault": [(("kv", "get"), None), (("read",), None)],
     # F06: every `op item get` of an item asks (the table of docs/HANDOVER-2026-11-17.md)
     "op": [(("read",), None), (("inject",), None), (("item", "get"), None)],
     "kubectl": [(("get", _names_secret), _kubectl_output), (("get",), _kubectl_raw_secrets),
                 (("config", "view"), _has("--raw", "--flatten"))],
-    "gh": [(("auth", "token"), None), (("auth", "status"), _has("--show-token", "-t"))],
+    "gh": [(("auth", "token"), None), (("auth", "status"), _gh_shows_token)],
     "aws": [(("secretsmanager", "get-secret-value"), None), (("secretsmanager", "batch-get-secret-value"), None),
             (("ssm", "get-parameter"), _has("--with-decryption")),
             (("ssm", "get-parameters"), _has("--with-decryption")),
@@ -1580,7 +1592,7 @@ def github_login_what(seg: list[str]) -> Optional[str]:
     if head == "gh" and "--help" not in args:
         if _leading(args, ("auth", "token")):
             return "`gh auth token`"
-        if _leading(args, ("auth", "status")) and _has("--show-token", "-t")(args):
+        if _leading(args, ("auth", "status")) and _gh_shows_token(args):
             return "`gh auth status --show-token`"
     if head == "git":
         sub, rest = _git_subcommand(seg)
@@ -3751,6 +3763,7 @@ _GH_ISSUE_REPLACEMENT = {
 _GH_API_MUTATING_FLAGS = {"-f", "-F", "--field", "--raw-field", "--input"}
 _GH_API_VALUE_FLAGS = _GH_API_MUTATING_FLAGS | {"-X", "--method", "-H", "--header", "-q", "--jq", "-t", "--template",
                                                 "--hostname", "-p", "--preview", "--cache"}
+_GH_API_LONG_VALUED = frozenset(t for t in _GH_API_VALUE_FLAGS if t.startswith("--"))  # item #130, for _gh_flags
 _CURL_MUTATING_FLAGS = {"-d", "--data", "--data-raw", "--data-binary", "--data-urlencode", "--json", "-T",
                         "--upload-file", "--post-data", "--post-file"}
 _ISSUE_API_RE = re.compile(r"(^|/)repos/[^/\s]+/[^/\s]+/(issues|labels)(/|$|\?)")
@@ -3865,6 +3878,31 @@ def _short_opts(word: str, nxt: Optional[str], valued: str) -> list:
         if letter in valued:
             return out + [(letter, rest or nxt)]
         out.append((letter, "true"))
+    return out
+
+
+def _gh_flags(words: list[str], valued_short: str, valued_long: frozenset = frozenset()) -> list:
+    """Item #130: the flags of a gh call in order as (name, value), as pflag reads them: grouped letters, `-a=v`, a
+    letter of `valued_short` takes the rest of its word or else the next word, `--name=value`, a name of
+    `valued_long` takes the next word; a word that is no flag is passed over and `--` ends them. A bool's value is
+    "true" (None: a value the line does not hold); a caller takes the last value of a repeated flag."""
+    out: list = []
+    k = 0
+    while k < len(words):
+        t, nxt = words[k], (words[k + 1] if k + 1 < len(words) else None)
+        k += 1
+        if t == "--":
+            break
+        if t.startswith("--"):
+            name, eq, value = t.partition("=")
+            if not eq and name in valued_long:
+                value, k = nxt, k + 1
+            out.append((name, value if eq or name in valued_long else "true"))
+            continue
+        opts = _short_opts(t, nxt, valued_short)
+        out += [("-" + letter, v) for letter, v in opts]
+        if opts and opts[-1][0] in valued_short and len(opts) == len(t) - 1:
+            k += 1  # the valued letter ends its word: the next word is its value
     return out
 
 
@@ -4473,6 +4511,18 @@ def _http_graphql_query(seg: list[str], head: str) -> tuple:
     return httpie, None  # httpie sends its standard input or a file (`@q.json`); curl and wget send nothing
 
 
+def _gh_api_write(path: str, method: str, mutating: bool) -> Optional[Decision]:
+    """The verdict of a `gh api` call by its path and method: a merge by PUT asks, a write of issues or labels."""
+    # second fix round: `repos/o/r/pulls//3/merge` is the same path, as curl's merge path reads it (the issue
+    # write below keeps its own reading)
+    if method == "PUT" and _MERGE_API_RE.search(re.sub(r"/+", "/", path)):
+        return "ask", MERGE_ASK_MSG.format(what=f"`gh api PUT {path}`")
+    if _ISSUE_API_RE.search(path) and mutating:
+        return "deny", TRACKER_MSG.format(what=f"`gh api {method} {path}` writes issues or labels",
+                                          use="the tracker verbs")
+    return None
+
+
 def _tracker_seg(seg: list[str], line: str = "") -> Optional[Decision]:
     """The tracker-guard verdict on one simple command: a write to issues, labels or work items past the tracker."""
     head = os.path.basename(seg[0])
@@ -4534,17 +4584,19 @@ def _tracker_seg(seg: list[str], line: str = "") -> Optional[Decision]:
             d = _graphql_verdict(doc, "gh api graphql", values, line) if found else None
             if d:
                 return d
-        # second fix round: `repos/o/r/pulls//3/merge` is the same path, as curl's merge path reads it (the issue
-        # write below keeps its own reading)
-        if method == "PUT" and _MERGE_API_RE.search(re.sub(r"/+", "/", path)):
-            return "ask", MERGE_ASK_MSG.format(what=f"`gh api PUT {path}`")
-        mutating = method != "GET" or any(_gh_api_mutating(t) for t in seg)
-        if _ISSUE_API_RE.search(path) and mutating:
-            return "deny", TRACKER_MSG.format(what=f"`gh api {method} {path}` writes issues or labels",
-                                              use="the tracker verbs")
+        d = _gh_api_write(path, method, method != "GET" or any(_gh_api_mutating(t) for t in seg))
+        if d:
+            return d
         approves = _gh_api_approves(seg, path, line)
         if approves:
             return approves
+        # item #130: where the reading above is silent, the method and the write flags as pflag reads them
+        flags = _gh_flags(seg[at[0] + 1 :], _GH_API_SHORT_VALUED, _GH_API_LONG_VALUED)
+        methods = [v for n, v in flags if n in ("-X", "--method") and v is not None]
+        method = (methods[-1] if methods else "GET").upper()
+        d = _gh_api_write(path, method, method != "GET" or any(n in _GH_API_MUTATING_FLAGS for n, _v in flags))
+        if d:
+            return d
     if head in ("curl", "wget", "http", "https", "xh"):
         # the host in any case, scheme included (0.9.0): `https://API.GITHUB.COM/repos/…` is the same host
         url = next((t for t in seg[1:] if ("api.github.com/repos/" in t.lower() and _ISSUE_API_RE.search(t))

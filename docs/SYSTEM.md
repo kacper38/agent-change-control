@@ -13,9 +13,9 @@ Updated 2026-11-28 for the conformance runner (Phase 3 step 3.1, tracker item #1
 Updated 2026-11-29 for tracker 0.4.0 (Phase 2 step 2.0, tracker item #106): the tracker's row, a bot merger of an approved head and `whoami` under an installation token.
 Updated 2026-11-30 for guard 0.13.0 (Phase 2 step 2.1b, tracker item #109): the guard's row (identity, token, key, approval and ref rows, four more `guard-config` paths, the host's logged exact-head merge) and the decision log's row.
 Updated 2026-12-02 for the box's App token (Phase 2 step 2.1c, tracker item #110): the rows for `tools/box/` and `~/.agent-box/`, the box environment, its data.
-Updated 2026-12-04 for the Rust toolchain in the box (Phase 3 step 3.2c, tracker item #139): the rows for `tools/rs/`, `tools/box/` and `~/.agent-box/`.
 Updated 2026-12-03 for the kit and documents (Phase 2 step 2.5, tracker item #112): the rows for `docs/RULES.md` (`check:NAME`, the rules kept from the build, no relaxation in force), `kit.manifest` (the helper, the two checks, the workflow and the ruleset file; no `app` in a new target), the approval workflow and the helper (in the kit).
 Updated 2026-12-04 for the decision log's headings (plan rev 4, row P1, tracker item #142): the row for `DECISIONS.md` with the field `Decision block` of `brief_lint.py` and `tools/tests/test_decisions_headings.py`.
+Updated 2026-12-04 for the Rust toolchain in the box (Phase 3 step 3.2c, tracker item #139): the rows for `tools/rs/`, `tools/box/` and `~/.agent-box/`.
 Components marked *planned* do not exist yet; the plan step that creates them is named.
 
 ## Purpose

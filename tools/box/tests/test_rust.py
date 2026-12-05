@@ -379,6 +379,24 @@ def test_a_build_that_plants_guard_sha256_as_a_link_leaves_the_file_outside_alon
     assert outside.read_text(encoding="utf-8") == "the owner's file\n" and left(tmp_path) == []
 
 
+def test_a_guard_sha256_link_that_appears_after_the_entry_check_is_not_followed(box, monkeypatch, tmp_path):
+    """The host creates guard.sha256 with O_EXCL | O_NOFOLLOW: a link planted after the folder was checked, as
+    by a container that still ran, is not written through."""
+    judge = make_judge(tmp_path)
+    outside = _outside(tmp_path)
+    fake_docker(box, monkeypatch)
+    real = box.file_sha256
+
+    def plant_then_hash(path):
+        os.symlink(outside, os.path.join(os.path.dirname(path), "guard.sha256"))
+        return real(path)
+
+    monkeypatch.setattr(box, "file_sha256", plant_then_hash)
+    with pytest.raises(box.BoxError, match="cannot record the sha256"):
+        box.judge_program("agent-box:abc", str(tmp_path), SHA, judge)
+    assert outside.read_text(encoding="utf-8") == "the owner's file\n" and left(tmp_path) == []
+
+
 def test_a_build_that_plants_build_json_as_a_link_stops_the_start(box, monkeypatch, tmp_path):
     judge = make_judge(tmp_path)
     outside = _outside(tmp_path, PROGRAM_BUILD % box.source_digest(os.path.join(judge, "tools", "rs")))

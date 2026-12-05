@@ -39,7 +39,7 @@ def no_home(tmp_path_factory):
     with pytest.MonkeyPatch.context() as mp:
         mp.setitem(ENV, "HOME", home)
         mp.setitem(ENV, "XDG_CONFIG_HOME", home)
-        yield
+        yield pathlib.Path(home)
 
 
 def git(repo: pathlib.Path, *args: str) -> str:
@@ -118,12 +118,25 @@ def test_a_global_attributes_file_with_merge_union_changes_nothing(tmp_path, mon
     test_two_blocks_appended_at_the_end_conflict(tmp_path)
 
 
-def test_the_helpers_git_has_no_home_even_without_git_config_global(tmp_path, monkeypatch):
-    monkeypatch.delitem(ENV, "GIT_CONFIG_GLOBAL")  # as a git older than 2.32 ignores it
-    count = len(subprocess.run([*GIT, "config", "--global", "--list"], cwd=tmp_path, capture_output=True, text=True,
-                               env=ENV).stdout.splitlines())
-    assert count == 0  # a bare count, so a failure never prints the caller's configuration
-    assert ENV["HOME"] != os.environ.get("HOME")
+def global_listing(cwd: pathlib.Path) -> tuple:
+    """git's exit code, its line count, and whether it exited 0 listing only the marker; never the lines themselves."""
+    r = subprocess.run([*GIT, "config", "--global", "--list"], cwd=cwd, capture_output=True, text=True, env=ENV)
+    lines = r.stdout.splitlines()
+    return r.returncode, len(lines), r.returncode == 0 and lines == ["kitprobe.marker=1"]
+
+
+def test_the_helpers_git_has_no_home_even_without_git_config_global(tmp_path, monkeypatch, no_home):
+    own = ENV["HOME"] == str(no_home) and ENV["HOME"] != os.environ.get("HOME")
+    assert own, "the helpers' HOME is not the fixture's folder; nothing was written"
+    planted = no_home / ".gitconfig"
+    with open(planted, "x", encoding="utf-8") as fh:  # exclusive creation, in the fixture's folder only
+        fh.write("[kitprobe]\n\tmarker = 1\n")
+    try:
+        monkeypatch.delitem(ENV, "GIT_CONFIG_GLOBAL")  # as a git older than 2.32 ignores it
+        code, count, exact = global_listing(tmp_path)
+    finally:
+        planted.unlink()  # the folder is shared by the module
+    assert exact, f"git exit {code}, {count} lines"
 
 
 def test_a_rewritten_heading_conflicts_with_the_block_above_it(tmp_path):

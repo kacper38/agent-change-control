@@ -199,6 +199,10 @@ HEAVY.update({
     "H3-side-by-side-kept": "{a,b}" * 20,
     "H3-one-sequence-kept": "{1..1000000}",
     "H3-deep-sequence-kept": "{a," * 200 + "{1..3}" + "}" * 200,
+    # the two above build 2**20 and 10**6 words within 2 s even when the cap is checked only after building; these
+    # do not, so they show that the cap is checked before a product or a sequence is built
+    "H3-side-by-side-30-kept": "{a,b}" * 30,
+    "H3-one-sequence-1e8-kept": "{1..100000000}",
 })
 
 

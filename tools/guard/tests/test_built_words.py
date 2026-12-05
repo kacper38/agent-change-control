@@ -203,6 +203,9 @@ def test_a_line_of_many_braces_through_the_hook(guard_path, tmp_path, rid):
     assert r.returncode == 2, (r.returncode, r.stdout[:300], r.stderr[:300], seconds)
     got = json.loads(r.stdout)
     assert (got["permissionDecision"], got["permissionDecisionReason"]) == ("deny", FORCE_DENY), seconds
+    # well inside the budget, as test_hook_budget's sudo shape: at 9e535ae the nested line took about 3.5 s, at the
+    # budget's edge, and its deny alone was red in some runs only
+    assert seconds < 2.0, f"{seconds:.2f} s"
 
 
 # H2 (run 3): braces that add 1,025 words (999 + 26) to one simple command still ask with the cap's reason; the full

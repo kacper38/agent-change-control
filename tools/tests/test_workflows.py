@@ -226,7 +226,7 @@ def test_the_gate_runs_the_two_scripts_and_posts():
     assert "python3 tools/guard/decision_line.py --post" in text
 
 
-# stay-current.yml (item #143): staged under tools/orchestration/staged/ until the host moves it to its place
+# stay-current.yml (item #143): at .github/workflows/, moved there from tools/orchestration/staged/ by the host
 STAY = WORKFLOWS / "stay-current.yml"
 STAGED = ROOT / "tools" / "orchestration" / "staged" / "stay-current.yml"
 

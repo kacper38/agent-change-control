@@ -5,6 +5,7 @@
 //! of vectors run that is not the first line's fails; nothing skips.
 
 mod json;
+mod text;
 
 use serde_json::Value as J;
 use sha2::{Digest, Sha256};
@@ -13,7 +14,22 @@ const VECTORS: &str = "/../../guard/tests/conformance/twins/vectors.jsonl";
 
 /// A twin's answer for a vector's `fn` and arguments, as the vectors write it; None: no twin answers.
 fn answer(f: &str, args: &[J]) -> Option<J> {
-    json::answer(f, args)
+    json::answer(f, args).or_else(|| text::answer(f, args))
+}
+
+/// A set: the twin's predicate holds for exactly the code points Python wrote, every `char` walked.
+fn set(f: &str, v: &J) -> Result<(), String> {
+    let is = text::set(f).ok_or("no twin answers")?;
+    let want = v["codepoints"].as_array().unwrap();
+    let got: Vec<J> = (0..=0x10FFFF)
+        .filter_map(char::from_u32)
+        .filter(|&c| is(c))
+        .map(|c| J::from(c as u32))
+        .collect();
+    if &got != want {
+        return Err(format!("code points {got:?}"));
+    }
+    Ok(())
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -106,6 +122,8 @@ fn every_vector_is_answered_as_python_answered() {
         let f = v["fn"].as_str().expect("an fn");
         let result = if v.get("alphabet").is_some() {
             sweep(f, &v)
+        } else if v.get("codepoints").is_some() {
+            set(f, &v)
         } else if v.get("scalars").is_some() {
             scalars(&v)
         } else {

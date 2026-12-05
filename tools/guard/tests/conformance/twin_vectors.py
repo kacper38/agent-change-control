@@ -158,7 +158,27 @@ def json_vectors():
          "sha256": hashlib.sha256(json.dumps(every).encode("ascii")).hexdigest()}]
 
 
-TABLES = [json_vectors]
+def text_vectors():
+    alphabet = ["a", ",", " ", "\t", "\x1c", "\xa0", chr(0x2028), chr(0x200B)]  # U+200B is no white space
+    every = range(0x110000)
+    sets = [{"fn": "str.split", "set": "white space: str.isspace", "codepoints": [
+                c for c in every if chr(c).isspace()]},
+            {"fn": "str.splitlines", "set": "line breaks: one break between two letters", "codepoints": [
+                c for c in every if len(("a" + chr(c) + "b").splitlines()) == 2]}]
+    rows = [("str.split", ""), ("str.split", " \x1c a\x1fb "),("str.split", "a,,b", ","),
+            ("str.split", "a, b, c", ", "), ("str.split", "a,b,c", ",", 1), ("str.split", "a,b", ",", 0),
+            ("str.rsplit", "a,b,c", ",", 1), ("str.rsplit", "a,,,b", ",,", 1), ("str.strip", ""),
+            ("str.strip", " \x1c a " + chr(0x2028)), ("str.strip", "'a'", "'\""), ("str.lstrip", " a "),
+            ("str.lstrip", "--a-", "-"), ("str.rstrip", "a/ /", "/ "), ("str.splitlines", ""),
+            ("str.splitlines", "\n"), ("str.splitlines", "a\r\nb\r\r\n"),
+            ("str.splitlines", "a\x0bb\x85c" + chr(0x2029) + "d\n")]
+    forms = [("str.split", []), ("str.split", [","]), ("str.split", [",", 1]), ("str.rsplit", [",", 1]),
+             ("str.strip", []), ("str.strip", [", \x1c"]), ("str.lstrip", []), ("str.lstrip", [", \x1c"]),
+             ("str.rstrip", [", \x1c"]), ("str.splitlines", [])]
+    return sets + [row(*r) for r in rows] + [sweep(fn, fixed, alphabet, 5) for fn, fixed in forms]
+
+
+TABLES = [json_vectors, text_vectors]
 
 
 def vectors_text():

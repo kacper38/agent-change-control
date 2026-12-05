@@ -1,4 +1,4 @@
-{"count": 43, "per_fn": {"json.dump_indent2_sorted": 14, "json.dumps": 15, "json.dumps_sorted": 14}, "schema": "guard-twins/1"}
+{"count": 73, "per_fn": {"json.dump_indent2_sorted": 14, "json.dumps": 15, "json.dumps_sorted": 14, "str.lstrip": 4, "str.rsplit": 3, "str.rstrip": 2, "str.split": 10, "str.splitlines": 6, "str.strip": 5}, "schema": "guard-twins/1"}
 {"args": [null], "fn": "json.dumps", "out": "null"}
 {"args": [true], "fn": "json.dumps", "out": "true"}
 {"args": [false], "fn": "json.dumps", "out": "false"}
@@ -42,3 +42,33 @@
 {"args": [{"d": [["b", 1], ["a", [true, {"d": [["z", null], ["y", "\n"]]}]], ["", {"d": []}]]}], "fn": "json.dump_indent2_sorted", "out": "{\n  \"\": {},\n  \"a\": [\n    true,\n    {\n      \"y\": \"\\n\",\n      \"z\": null\n    }\n  ],\n  \"b\": 1\n}"}
 {"args": [{"d": [["\ud83d\ude00", 1], ["\uff00", 2], ["\u00e9", 3], ["Z", 4], ["a", 5]]}], "fn": "json.dump_indent2_sorted", "out": "{\n  \"Z\": 4,\n  \"a\": 5,\n  \"\\u00e9\": 3,\n  \"\\uff00\": 2,\n  \"\\ud83d\\ude00\": 1\n}"}
 {"fn": "json.dumps", "scalars": "U+0000 to U+10FFFF, the surrogates left out", "sha256": "990d69fa67b7e2bf13ab781ecd44ff0fde2648926afe1ceed0d0710fa8ddaf0a"}
+{"codepoints": [9, 10, 11, 12, 13, 28, 29, 30, 31, 32, 133, 160, 5760, 8192, 8193, 8194, 8195, 8196, 8197, 8198, 8199, 8200, 8201, 8202, 8232, 8233, 8239, 8287, 12288], "fn": "str.split", "set": "white space: str.isspace"}
+{"codepoints": [10, 11, 12, 13, 28, 29, 30, 133, 8232, 8233], "fn": "str.splitlines", "set": "line breaks: one break between two letters"}
+{"args": [""], "fn": "str.split", "out": []}
+{"args": [" \u001c a\u001fb "], "fn": "str.split", "out": ["a", "b"]}
+{"args": ["a,,b", ","], "fn": "str.split", "out": ["a", "", "b"]}
+{"args": ["a, b, c", ", "], "fn": "str.split", "out": ["a", "b", "c"]}
+{"args": ["a,b,c", ",", 1], "fn": "str.split", "out": ["a", "b,c"]}
+{"args": ["a,b", ",", 0], "fn": "str.split", "out": ["a,b"]}
+{"args": ["a,b,c", ",", 1], "fn": "str.rsplit", "out": ["a,b", "c"]}
+{"args": ["a,,,b", ",,", 1], "fn": "str.rsplit", "out": ["a,", "b"]}
+{"args": [""], "fn": "str.strip", "out": ""}
+{"args": [" \u001c a \u2028"], "fn": "str.strip", "out": "a"}
+{"args": ["'a'", "'\""], "fn": "str.strip", "out": "a"}
+{"args": [" a "], "fn": "str.lstrip", "out": "a "}
+{"args": ["--a-", "-"], "fn": "str.lstrip", "out": "a-"}
+{"args": ["a/ /", "/ "], "fn": "str.rstrip", "out": "a"}
+{"args": [""], "fn": "str.splitlines", "out": []}
+{"args": ["\n"], "fn": "str.splitlines", "out": [""]}
+{"args": ["a\r\nb\r\r\n"], "fn": "str.splitlines", "out": ["a", "b", ""]}
+{"args": ["a\u000bb\u0085c\u2029d\n"], "fn": "str.splitlines", "out": ["a", "b", "c", "d"]}
+{"alphabet": ["a", ",", " ", "\t", "\u001c", "\u00a0", "\u2028", "\u200b"], "count": 37449, "fixed": [], "fn": "str.split", "max_len": 5, "sha256": "106a492848c08a20242fc0df2761efa07a78098ff01d80819977e2a94a70c393", "texts": 1}
+{"alphabet": ["a", ",", " ", "\t", "\u001c", "\u00a0", "\u2028", "\u200b"], "count": 37449, "fixed": [","], "fn": "str.split", "max_len": 5, "sha256": "1b325c00e2f1554752040df3f2c8c318a53eec0c94d8c0f9c884ca14859c1ebd", "texts": 1}
+{"alphabet": ["a", ",", " ", "\t", "\u001c", "\u00a0", "\u2028", "\u200b"], "count": 37449, "fixed": [",", 1], "fn": "str.split", "max_len": 5, "sha256": "f90bd29e0a4c4d17513dd37022565cbc1804978966c8305b2e23eba3a713860b", "texts": 1}
+{"alphabet": ["a", ",", " ", "\t", "\u001c", "\u00a0", "\u2028", "\u200b"], "count": 37449, "fixed": [",", 1], "fn": "str.rsplit", "max_len": 5, "sha256": "0852c86db1dae720aef2fe7ba5fb3a1adc4801c8cbabed323eecffaf77a13a08", "texts": 1}
+{"alphabet": ["a", ",", " ", "\t", "\u001c", "\u00a0", "\u2028", "\u200b"], "count": 37449, "fixed": [], "fn": "str.strip", "max_len": 5, "sha256": "c20cc2ed4c783341a4506f78148693cbd48ccaa9dde9ca6004db2b613f7d84d5", "texts": 1}
+{"alphabet": ["a", ",", " ", "\t", "\u001c", "\u00a0", "\u2028", "\u200b"], "count": 37449, "fixed": [", \u001c"], "fn": "str.strip", "max_len": 5, "sha256": "f71149d43342ec533227799565a07d5d884cf5f47b8d785b64174257c6408709", "texts": 1}
+{"alphabet": ["a", ",", " ", "\t", "\u001c", "\u00a0", "\u2028", "\u200b"], "count": 37449, "fixed": [], "fn": "str.lstrip", "max_len": 5, "sha256": "4a9e70afe37ec16ff686760bb67d06e96689b8595082df6725871fe661fb4d96", "texts": 1}
+{"alphabet": ["a", ",", " ", "\t", "\u001c", "\u00a0", "\u2028", "\u200b"], "count": 37449, "fixed": [", \u001c"], "fn": "str.lstrip", "max_len": 5, "sha256": "0c9d8653cb2da99d5d0c20b28c7a15f0a7920a3192b0872a0c7bd4fbe6739fbb", "texts": 1}
+{"alphabet": ["a", ",", " ", "\t", "\u001c", "\u00a0", "\u2028", "\u200b"], "count": 37449, "fixed": [", \u001c"], "fn": "str.rstrip", "max_len": 5, "sha256": "bd4511a20092e4aa9264ca7e6bac5b20fba969621e503e29d1015a68a6bacdaa", "texts": 1}
+{"alphabet": ["a", ",", " ", "\t", "\u001c", "\u00a0", "\u2028", "\u200b"], "count": 37449, "fixed": [], "fn": "str.splitlines", "max_len": 5, "sha256": "177b605c94a12e54c7d73548c6c880e04c80e83af2a43fa2b9c0c5291093c5f5", "texts": 1}

@@ -572,7 +572,12 @@ SINK = sys.argv.pop(1)  # the sink's folder: the runner's call_env hands a call 
 import json, os, re
 OWN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "guard.py")
 RE_DIR = os.path.dirname(re.__file__) + os.sep if hasattr(re, "__path__") else None
-_compile, _exit, PHASE, SEEN = re._compile, os._exit, ["load"], {}
+_compile, PHASE, SEEN = re._compile, ["load"], {}
+
+
+def _flush(keys):
+    with open(os.path.join(SINK, "%d.jsonl" % os.getpid()), "a", encoding="utf-8") as fh:
+        fh.write("".join(json.dumps([*key, SEEN[key]]) + "\\n" for key in keys))
 
 
 def _recording(pattern, flags):
@@ -581,28 +586,19 @@ def _recording(pattern, flags):
         while frame is not None and (frame.f_code.co_filename.startswith(RE_DIR) if RE_DIR
                                      else frame.f_code.co_filename == re.__file__):
             frame = frame.f_back
-        own = frame is not None and frame.f_code.co_filename == OWN
-        SEEN.setdefault((own, pattern, int(flags)), PHASE[0])
+        key = (frame is not None and frame.f_code.co_filename == OWN, pattern, int(flags))
+        if key not in SEEN:
+            SEEN[key] = PHASE[0]
+            if PHASE[0] == "run":  # at once: the parent kills the rules' forked child once it has answered
+                _flush([key])
     return _compile(pattern, flags)
 
 
-def _flush():
-    with open(os.path.join(SINK, "%d.jsonl" % os.getpid()), "a", encoding="utf-8") as fh:
-        fh.write("".join(json.dumps([*key, phase]) + "\\n" for key, phase in SEEN.items()))
-
-
-def _exiting(code):  # the rules' forked child leaves through os._exit (guard.py _rules_child)
-    _flush()
-    _exit(code)
-
-
-re._compile, os._exit = _recording, _exiting
+re._compile = _recording
 import guard
+_flush(list(SEEN))
 PHASE[0] = "run"
-try:
-    sys.exit(guard.main(sys.argv[1:]))
-finally:
-    _flush()
+sys.exit(guard.main(sys.argv[1:]))
 """
 
 

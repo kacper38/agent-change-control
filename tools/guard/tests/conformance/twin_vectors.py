@@ -194,7 +194,20 @@ def path_vectors():
     return [row(*r) for r in rows] + one + two
 
 
-TABLES = [json_vectors, text_vectors, path_vectors]
+def shlex_vectors():
+    ws, punct = _hi_lex_config()  # handed on in each vector of shlex.lex
+    alphabet = ["a", " ", "\n", "'", '"', "\\", ";", "|", "#"]
+    rows = [("shlex.split", ""), ("shlex.split", "a 'b c' \"d\\\"e\" f\\ g"), ("shlex.split", "'a"),
+            ("shlex.split", "a\\"), ("shlex.split", "\"a\\b\\\\\""), ("shlex.split", "'' \"\" a''b"),
+            ("shlex.lex", "a|b;;c\n&& (d)", ws, punct), ("shlex.lex", "a\tb\rc\n", ws, punct),
+            ("shlex.lex", "\"a", ws, punct), ("shlex.quote", ""), ("shlex.quote", "a-b_c.d/e:f@g%h+i=j,k"),
+            ("shlex.quote", "it's"), ("shlex.quote", "\xe9"), ("shlex.quote", "\U0001f600")]
+    return [row(*r) for r in rows] + [sweep("shlex.split", [], alphabet, 5),
+                                      sweep("shlex.lex", [ws, punct], alphabet, 5),
+                                      sweep("shlex.quote", [], [chr(c) for c in range(0x80)], 1)]
+
+
+TABLES = [json_vectors, text_vectors, path_vectors, shlex_vectors]
 
 
 def vectors_text():

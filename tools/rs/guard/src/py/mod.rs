@@ -6,6 +6,7 @@
 
 mod json;
 mod path;
+mod shlex;
 mod text;
 
 use serde_json::Value as J;
@@ -18,6 +19,7 @@ fn answer(f: &str, args: &[J]) -> Option<J> {
     json::answer(f, args)
         .or_else(|| text::answer(f, args))
         .or_else(|| path::answer(f, args))
+        .or_else(|| shlex::answer(f, args))
 }
 
 /// A set: the twin's predicate holds for exactly the code points Python wrote, every `char` walked.

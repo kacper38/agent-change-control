@@ -1,4 +1,4 @@
-{"count": 105, "per_fn": {"json.dump_indent2_sorted": 14, "json.dumps": 15, "json.dumps_sorted": 14, "path.abspath": 3, "path.basename": 3, "path.commonpath": 4, "path.dirname": 3, "path.expanduser": 5, "path.isabs": 2, "path.join": 4, "path.normpath": 4, "path.relpath": 4, "str.lstrip": 4, "str.rsplit": 3, "str.rstrip": 2, "str.split": 10, "str.splitlines": 6, "str.strip": 5}, "schema": "guard-twins/1"}
+{"count": 122, "per_fn": {"json.dump_indent2_sorted": 14, "json.dumps": 15, "json.dumps_sorted": 14, "path.abspath": 3, "path.basename": 3, "path.commonpath": 4, "path.dirname": 3, "path.expanduser": 5, "path.isabs": 2, "path.join": 4, "path.normpath": 4, "path.relpath": 4, "shlex.lex": 4, "shlex.quote": 6, "shlex.split": 7, "str.lstrip": 4, "str.rsplit": 3, "str.rstrip": 2, "str.split": 10, "str.splitlines": 6, "str.strip": 5}, "schema": "guard-twins/1"}
 {"args": [null], "fn": "json.dumps", "out": "null"}
 {"args": [true], "fn": "json.dumps", "out": "true"}
 {"args": [false], "fn": "json.dumps", "out": "false"}
@@ -104,3 +104,20 @@
 {"alphabet": ["a", ".", "/"], "count": 14641, "fixed": [], "fn": "path.join", "max_len": 4, "sha256": "20a01e4a6fa007a056a7cd3864e76ce0c84f67771dadd4e66838b313f452ea01", "texts": 2}
 {"alphabet": ["a", ".", "/"], "count": 14641, "fixed": ["/usr/bin"], "fn": "path.relpath", "max_len": 4, "sha256": "7f87c0d7070d82cf1ce1d3c381a30cb9de3ce347142689431fd76bd5547f27b8", "texts": 2}
 {"alphabet": ["a", ".", "/"], "count": 14641, "fixed": [], "fn": "path.commonpath", "max_len": 4, "sha256": "ce5fa9b3710368d9e7c6e7281ac11392f5df9846e472f90292c6c48e714b7159", "texts": 2}
+{"args": [""], "fn": "shlex.split", "out": []}
+{"args": ["a 'b c' \"d\\\"e\" f\\ g"], "fn": "shlex.split", "out": ["a", "b c", "d\"e", "f g"]}
+{"args": ["'a"], "fn": "shlex.split", "message": "No closing quotation", "raises": "ValueError"}
+{"args": ["a\\"], "fn": "shlex.split", "message": "No escaped character", "raises": "ValueError"}
+{"args": ["\"a\\b\\\\\""], "fn": "shlex.split", "out": ["a\\b\\"]}
+{"args": ["'' \"\" a''b"], "fn": "shlex.split", "out": ["", "", "ab"]}
+{"args": ["a|b;;c\n&& (d)", " \t\r", ";&|()`\n"], "fn": "shlex.lex", "out": ["a", "|", "b", ";;", "c", "\n&&", "(", "d", ")"]}
+{"args": ["a\tb\rc\n", " \t\r", ";&|()`\n"], "fn": "shlex.lex", "out": ["a", "b", "c", "\n"]}
+{"args": ["\"a", " \t\r", ";&|()`\n"], "fn": "shlex.lex", "message": "No closing quotation", "raises": "ValueError"}
+{"args": [""], "fn": "shlex.quote", "out": "''"}
+{"args": ["a-b_c.d/e:f@g%h+i=j,k"], "fn": "shlex.quote", "out": "a-b_c.d/e:f@g%h+i=j,k"}
+{"args": ["it's"], "fn": "shlex.quote", "out": "'it'\"'\"'s'"}
+{"args": ["\u00e9"], "fn": "shlex.quote", "out": "'\u00e9'"}
+{"args": ["\ud83d\ude00"], "fn": "shlex.quote", "out": "'\ud83d\ude00'"}
+{"alphabet": ["a", " ", "\n", "'", "\"", "\\", ";", "|", "#"], "count": 66430, "fixed": [], "fn": "shlex.split", "max_len": 5, "sha256": "300305b4b950a178d3be29994255eff5e454157c3cd5c8e6ec32ae16998ea1d6", "texts": 1}
+{"alphabet": ["a", " ", "\n", "'", "\"", "\\", ";", "|", "#"], "count": 66430, "fixed": [" \t\r", ";&|()`\n"], "fn": "shlex.lex", "max_len": 5, "sha256": "5f32f93810cb81bf00edf3448c5b14a1ebbfcd6b131ce86234d03586e3ca2bd0", "texts": 1}
+{"alphabet": ["\u0000", "\u0001", "\u0002", "\u0003", "\u0004", "\u0005", "\u0006", "\u0007", "\b", "\t", "\n", "\u000b", "\f", "\r", "\u000e", "\u000f", "\u0010", "\u0011", "\u0012", "\u0013", "\u0014", "\u0015", "\u0016", "\u0017", "\u0018", "\u0019", "\u001a", "\u001b", "\u001c", "\u001d", "\u001e", "\u001f", " ", "!", "\"", "#", "$", "%", "&", "'", "(", ")", "*", "+", ",", "-", ".", "/", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", ":", ";", "<", "=", ">", "?", "@", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "[", "\\", "]", "^", "_", "`", "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z", "{", "|", "}", "~", "\u007f"], "count": 129, "fixed": [], "fn": "shlex.quote", "max_len": 1, "sha256": "37bc4bd1d42982dcf513b19551eb85d2509c5081a3ee9192848d092b000521bc", "texts": 1}

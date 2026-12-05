@@ -157,8 +157,9 @@ def make_judge(tmp_path):
     return str(tmp_path / "judge" / SHA)
 
 
-def fake_docker(box, monkeypatch, code=0, build_json=None, also=None):
-    """subprocess.run faked as the container: writes guard and build.json into the folder mounted at /out."""
+def fake_docker(box, monkeypatch, code=0, build_json=None, also=None, plant=None):
+    """subprocess.run faked as the container: writes guard and build.json into the folder mounted at /out, then
+    hands that folder to plant, as a build script could change it."""
     seen = []
 
     def fake_run(argv, **kw):
@@ -174,6 +175,8 @@ def fake_docker(box, monkeypatch, code=0, build_json=None, also=None):
                 PROGRAM_BUILD % box.source_digest(os.path.join(judge, "tools", "rs"))
             with open(os.path.join(out, "build.json"), "w", encoding="utf-8") as fh:
                 fh.write(text)
+        if plant:
+            plant(out)
         return subprocess.CompletedProcess(argv, code, "line one\nline two\nbuild.sh: cargo build failed (exit 101)\n"
                                            if code else "", "")
 
@@ -260,11 +263,34 @@ def _guard_changed(folder):
     (folder / "guard").write_text("changed after the build", encoding="utf-8")
 
 
+def _relink(folder, name):
+    """name becomes a link to a file outside the folder with the same bytes."""
+    outside = folder.parent.parent / f"outside-{name}"
+    outside.write_bytes((folder / name).read_bytes())
+    (folder / name).unlink()
+    (folder / name).symlink_to(outside)
+
+
+def _record_a_link(folder):
+    _relink(folder, "guard.sha256")
+
+
+def _build_json_a_link(folder):
+    _relink(folder, "build.json")
+
+
+def _fourth_entry(folder):
+    (folder / "extra").write_text("x", encoding="utf-8")
+
+
 @pytest.mark.parametrize("spoil, what", [(_no_guard, "guard is missing"), (_guard_a_link, "guard is a link"),
                                          (_build_json_unreadable, "build.json is not readable"),
                                          (_other_source, "names the source"),
                                          (_no_record, "guard.sha256 is missing"),
-                                         (_guard_changed, "guard.sha256 records")])
+                                         (_guard_changed, "guard.sha256 records"),
+                                         (_record_a_link, "guard.sha256 is a link"),
+                                         (_build_json_a_link, "build.json is a link"),
+                                         (_fourth_entry, "extra, a regular file")])
 def test_an_existing_folder_that_fails_the_check_stops_the_start_and_stays(box, monkeypatch, tmp_path, spoil, what):
     judge = make_judge(tmp_path)
     folder = built_folder(box, tmp_path, judge)
@@ -276,6 +302,20 @@ def test_an_existing_folder_that_fails_the_check_stops_the_start_and_stays(box, 
     message = str(exc.value)
     assert str(folder) in message and what in message and "nothing is deleted" in message
     assert snapshot(folder) == before and left(tmp_path) == [SHA]
+
+
+@pytest.mark.skipif(not hasattr(os, "getuid") or os.getuid() == 0, reason="uid 0 reads a file of mode 000")
+def test_an_unreadable_guard_stops_the_start_with_the_checks_own_message(box, monkeypatch, tmp_path):
+    judge = make_judge(tmp_path)
+    folder = built_folder(box, tmp_path, judge)
+    (folder / "guard").chmod(0)
+    try:
+        with pytest.raises(box.BoxError) as exc:
+            box.check_judge_program(str(folder), judge)
+        assert "guard is not readable" in str(exc.value) and "nothing is deleted" in str(exc.value)
+        assert sorted(os.listdir(folder)) == ["build.json", "guard", "guard.sha256"]
+    finally:
+        (folder / "guard").chmod(0o644)
 
 
 def test_a_fresh_build_records_the_guards_sha256_and_passes_the_check(box, monkeypatch, tmp_path):
@@ -296,10 +336,101 @@ def test_a_failed_build_names_its_exit_and_last_lines_and_leaves_no_folder(box, 
     assert left(tmp_path) == []
 
 
-def test_a_build_that_runs_out_of_time_stops_the_start_and_leaves_no_folder(box, monkeypatch, tmp_path):
+def clock(box, monkeypatch, seconds):
+    """box.build_clock faked: the build takes seconds."""
+    ticks = iter([1000.0, 1000.0 + seconds])
+    monkeypatch.setattr(box, "build_clock", lambda: next(ticks))
+
+
+@pytest.mark.parametrize("code, killed", [(124, False), (137, True)])
+def test_a_build_that_runs_out_of_time_stops_the_start_and_leaves_no_folder(box, monkeypatch, tmp_path, code,
+                                                                            killed):
     judge = make_judge(tmp_path)
-    fake_docker(box, monkeypatch, code=124)
-    with pytest.raises(box.BoxError, match="did not end within 600 seconds"):
+    fake_docker(box, monkeypatch, code=code)
+    clock(box, monkeypatch, box.JUDGE_BUILD_S + 10)
+    with pytest.raises(box.BoxError, match="did not end within 600 seconds") as exc:
+        box.judge_program("agent-box:abc", str(tmp_path), SHA, judge)
+    assert ("killed" in str(exc.value)) is killed and "failed" not in str(exc.value)
+    assert left(tmp_path) == []
+
+
+@pytest.mark.parametrize("code", [124, 137])
+def test_exit_124_or_137_before_the_limit_is_a_failed_build(box, monkeypatch, tmp_path, code):
+    judge = make_judge(tmp_path)
+    fake_docker(box, monkeypatch, code=code)
+    clock(box, monkeypatch, 5)
+    with pytest.raises(box.BoxError, match=rf"failed \(exit {code}\)") as exc:
+        box.judge_program("agent-box:abc", str(tmp_path), SHA, judge)
+    assert "did not end within" not in str(exc.value) and left(tmp_path) == []
+
+
+def _outside(tmp_path, text="the owner's file\n"):
+    path = tmp_path / "outside"
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def test_a_build_that_plants_guard_sha256_as_a_link_leaves_the_file_outside_alone(box, monkeypatch, tmp_path):
+    judge = make_judge(tmp_path)
+    outside = _outside(tmp_path)
+    fake_docker(box, monkeypatch, plant=lambda out: os.symlink(outside, os.path.join(out, "guard.sha256")))
+    with pytest.raises(box.BoxError, match="guard.sha256"):
+        box.judge_program("agent-box:abc", str(tmp_path), SHA, judge)
+    assert outside.read_text(encoding="utf-8") == "the owner's file\n" and left(tmp_path) == []
+
+
+def test_a_guard_sha256_link_that_appears_after_the_entry_check_is_not_followed(box, monkeypatch, tmp_path):
+    """The host creates guard.sha256 with O_EXCL | O_NOFOLLOW: a link planted after the folder was checked, as
+    by a container that still ran, is not written through."""
+    judge = make_judge(tmp_path)
+    outside = _outside(tmp_path)
+    fake_docker(box, monkeypatch)
+    real = box.file_sha256
+
+    def plant_then_hash(path):
+        os.symlink(outside, os.path.join(os.path.dirname(path), "guard.sha256"))
+        return real(path)
+
+    monkeypatch.setattr(box, "file_sha256", plant_then_hash)
+    with pytest.raises(box.BoxError, match="cannot record the sha256"):
+        box.judge_program("agent-box:abc", str(tmp_path), SHA, judge)
+    assert outside.read_text(encoding="utf-8") == "the owner's file\n" and left(tmp_path) == []
+
+
+def test_a_build_that_plants_build_json_as_a_link_stops_the_start(box, monkeypatch, tmp_path):
+    judge = make_judge(tmp_path)
+    outside = _outside(tmp_path, PROGRAM_BUILD % box.source_digest(os.path.join(judge, "tools", "rs")))
+
+    def plant(out):
+        os.unlink(os.path.join(out, "build.json"))
+        os.symlink(outside, os.path.join(out, "build.json"))
+
+    fake_docker(box, monkeypatch, plant=plant)
+    with pytest.raises(box.BoxError, match="build.json is a link"):
+        box.judge_program("agent-box:abc", str(tmp_path), SHA, judge)
+    assert left(tmp_path) == []
+
+
+def test_a_build_that_plants_guard_as_a_link_stops_the_start(box, monkeypatch, tmp_path):
+    judge = make_judge(tmp_path)
+    outside = _outside(tmp_path)
+
+    def plant(out):
+        os.unlink(os.path.join(out, "guard"))
+        os.symlink(outside, os.path.join(out, "guard"))
+
+    fake_docker(box, monkeypatch, plant=plant)
+    with pytest.raises(box.BoxError, match="guard is a link"):
+        box.judge_program("agent-box:abc", str(tmp_path), SHA, judge)
+    assert left(tmp_path) == []
+
+
+@pytest.mark.parametrize("make, kind", [(lambda p: open(p, "w").close(), "a regular file"),
+                                        (os.mkdir, "a directory")])
+def test_a_build_that_leaves_a_third_entry_stops_the_start(box, monkeypatch, tmp_path, make, kind):
+    judge = make_judge(tmp_path)
+    fake_docker(box, monkeypatch, plant=lambda out: make(os.path.join(out, "extra")))
+    with pytest.raises(box.BoxError, match=f"extra, {kind}"):
         box.judge_program("agent-box:abc", str(tmp_path), SHA, judge)
     assert left(tmp_path) == []
 

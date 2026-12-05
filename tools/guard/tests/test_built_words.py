@@ -34,11 +34,11 @@ ROWS = r"""
 # --- A: the item's four, each the verdict of its plain spelling (the third: the ask of step 7, as its expansion
 # `-c user.name=x =x commit` commits nothing)
 A1-new | deny | git-guard | {git,} push --force origin main | force push
-A1-new | ask | delete-guard | {rm,} -rf /tmp/x | delete/discard pattern
+A1-new | ask | delete-guard | {rm,} -rf /tmp/x | `rm` deletes files
 A1-new | ask | git-guard | git -c {user.name,}=x commit -m y | git takes a setting whose name the shell builds
 A1-new | deny | tracker-guard | gh api -iXDELETE repos/o/r/issues/5/labels/x | `gh api DELETE repos/o/r/issues/5/labels/x` writes issues or labels
 # --- B: a brace at each kind of word: wrapper, verb, option, operand; a sequence of one; nested
-B1-new | ask | delete-guard | {sudo,} rm -rf /tmp/x | delete/discard pattern
+B1-new | ask | delete-guard | {sudo,} rm -rf /tmp/x | `rm` deletes files
 B2-new | deny | tracker-guard | gh issue {close,} 5 | `gh issue close` bypasses the tracker
 B2-new | deny | tracker-guard | gh {issue,} close 5 | `gh issue close` bypasses the tracker
 B2-new | deny | git-guard | git {push,} --force origin main | force push
@@ -48,7 +48,7 @@ B3-kept | ask | tracker-guard | gh pr merge 5 {--admin,} | tracker-guard: `gh pr
 B3-kept | ask | delete-guard | rm {-rf,} /tmp/x | Deletion guard (owner rule: never auto-approve deletions, scripts included): command contains a delete/discard pattern. Ask the owner explicitly.
 B4-new | deny | git-guard | git push origin {main,} | push to protected branch 'main'
 B4-new | ask | secret-shell | cat .en{v,} | .env may hold credentials
-B5-new | ask | delete-guard | r{m..m} -rf /tmp/x | delete/discard pattern
+B5-new | ask | delete-guard | r{m..m} -rf /tmp/x | `rm` deletes files
 B5-new | deny | git-guard | git pus{h..h} --force origin main | force push
 B5-new | ask | secret-shell | cat .en{v..v} | .env may hold credentials
 B6-new | deny | git-guard | bash -c '{git,} push --force origin main' | force push

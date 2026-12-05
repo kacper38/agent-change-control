@@ -1901,7 +1901,9 @@ def _quiet_reports(command: str) -> tuple:
         if any(handed_on.get(o, True) for o in enclosing[k]):  # F11: `{ ls .env; } | xargs cat`
             continue
         masked_words = _report_words(toks)
-        words = tuple(_quiet_unmask(w) for w in masked_words)
+        # item #130: in the reader's second mode the words its unquoted braces build (a quoted one is masked)
+        built = [b for w in masked_words for b in _brace_words(w)] if _BRACE_READING else masked_words
+        words = tuple(_quiet_unmask(w) for w in built)
         if not words:
             continue
         head = tool_name(words[0])
@@ -1916,6 +1918,9 @@ def _quiet_reports(command: str) -> tuple:
             continue
         if head in _REPORT_HEADS:
             out.append(words)
+            written = tuple(_quiet_unmask(w) for w in masked_words)
+            if written != words:  # and as written, for the first pass over segments() (item #130)
+                out.append(written)
             if _words_alone(toks):
                 beside.add(k)
         elif head == "git":
@@ -4823,21 +4828,25 @@ def _hi_glued(out: list[str]) -> bool:
     return False
 
 
-def _hi_prepare(text: str, mark: bool = False) -> tuple[str, list[str]]:
+def _hi_prepare(text: str, mark: bool = False, braces: bool = False) -> tuple[str, list[str]]:
     """One quote-aware pass before the lexer. Drops backslash-newline and comments, takes the `&` out of a
     redirection (2>&1, >&2, &>) so it does not split the command, and collects the body of every $( … ) and
     backtick substitution written inside double quotes: the host shell runs it. 0.8.0: an unquoted `<` or `>`
     glued to the word in front of it is split off (`cat<.env`, `bash<<EOF`); with `mark` (the reader) an unquoted
-    input redirection `<` gets the mark \x01, so a quoted word that starts with `<` is no redirection."""
+    input redirection `<` gets the mark \x01, so a quoted word that starts with `<` is no redirection. Item #130:
+    with `braces` a `{`, `}` or `,` the shell takes as text (quoted, behind a backslash, inside `${…}`, in the copy
+    of a substitution kept in double quotes) is written as its stand-in (_BRACE_STANDINS)."""
     out: list[str] = []
     subs: list[str] = []
     quote = ""
+    param = 0  # with `braces`: the depth of `${…}` outside quotes
     i, n = 0, len(text)
     while i < n:
         c = text[i]
         if c == "\\" and quote != "'":
             if text[i + 1 : i + 2] != "\n":  # backslash-newline is removed, as the shell does
-                out.append(text[i : i + 2])
+                out.append(c + _BRACE_STANDINS.get(text[i + 1 : i + 2], text[i + 1 : i + 2]) if braces
+                           else text[i : i + 2])
             i += 2
             continue
         if quote == "'":
@@ -4848,11 +4857,21 @@ def _hi_prepare(text: str, mark: bool = False) -> tuple[str, list[str]]:
             elif c == "`" or (c == "$" and text[i + 1 : i + 2] == "(" and text[i + 2 : i + 3] != "("):
                 end = _hi_sub_end(text, i)
                 subs.append(text[i + (1 if c == "`" else 2) : end])
-                out.append(text[i : end + 1])
+                out.append(text[i : end + 1].translate(_BRACE_TO_STANDIN) if braces else text[i : end + 1])
                 i = end + 1
                 continue
         elif c in "'\"":
             quote = c
+        elif braces and c == "$" and text[i + 1 : i + 2] == "{":
+            param += 1
+            out.append("$" + _BRACE_STANDINS["{"])
+            i += 2
+            continue
+        elif braces and param and c in "{},":
+            param += {"{": 1, "}": -1}.get(c, 0)
+            out.append(_BRACE_STANDINS[c])
+            i += 1
+            continue
         elif c == "#" and (not out or (len(out[-1]) == 1 and out[-1] in _HI_WORD_START)):  # not after `\ `
             j = text.find("\n", i)  # a comment runs to, not including, the end of its line
             i = n if j < 0 else j
@@ -4874,9 +4893,109 @@ def _hi_prepare(text: str, mark: bool = False) -> tuple[str, list[str]]:
                 out.append("<\x01")  # an input redirection: `<f`, `< f`, `<>f`
                 i += 1
                 continue
-        out.append(c)
+        out.append(_BRACE_STANDINS.get(c, c) if braces and quote else c)
         i += 1
     return "".join(out), subs
+
+
+# item #130: the stand-ins the reader's second mode writes for a `{`, `}` or `,` the shell takes as text, so that
+# _brace_words passes them over; the real characters are put back once the words are built
+_BRACE_STANDINS = {"{": "\x02", "}": "\x03", ",": "\x04"}
+_BRACE_TO_STANDIN = str.maketrans(_BRACE_STANDINS)
+_BRACE_BACK = str.maketrans({v: k for k, v in _BRACE_STANDINS.items()})
+_MAX_BUILT_WORDS = 1024  # words the braces of one simple command may build; past it the reader stops
+_TOO_MANY_BUILT = f"one simple command builds more than {_MAX_BUILT_WORDS} words from its braces and was not read"
+_BRACE_SEQ_RE = re.compile(r"(-?\d+)\.\.(-?\d+)(?:\.\.(-?\d+))?|([A-Za-z])\.\.([A-Za-z])(?:\.\.(-?\d+))?")
+_BRACE_READING = False  # item #130: the reader's second mode is on (judged_twice's second reading sets it)
+
+
+def _brace_words(word: str) -> list[str]:
+    """Item #130: the words bash and zsh build from one word whose every brace is unquoted (the reader's second
+    mode writes a quoted one as a stand-in): a group `{…}` with a comma at its own depth, or a sequence `{x..y}` or
+    `{x..y..step}` of two integers (zero padding kept when one has a leading zero) or two single letters. Groups
+    nest; several in one word multiply, the left one slowest. Any other brace, and `${…}`, is text. A word that
+    comes out empty is dropped. More than _MAX_BUILT_WORDS words raise CommandNotRead."""
+    out = _brace_expand(word)
+    return out if out == [word] else [w for w in out if w]
+
+
+def _brace_expand(word: str) -> list[str]:
+    i = 0
+    while True:
+        i = word.find("{", i)
+        if i < 0:
+            return [word]
+        end, commas = _brace_close(word, i)
+        if end is None:
+            i += 1  # no `}` closes it: text, and a later `{` may open a group
+            continue
+        if i and word[i - 1] == "$":  # `${…}` is a parameter, never a group
+            i = end + 1
+            continue
+        alts = _brace_alts(word[i + 1 : end], commas)
+        if alts is None:
+            i += 1  # text: a group may start inside it (`{{a,b}}`)
+            continue
+        post = _brace_expand(word[end + 1 :])
+        out = []
+        for alt in alts:
+            for mid in _brace_expand(alt):
+                for tail in post:
+                    out.append(word[:i] + mid + tail)
+                    if len(out) > _MAX_BUILT_WORDS:
+                        raise CommandNotRead(_TOO_MANY_BUILT)
+        return out
+
+
+def _brace_close(word: str, i: int) -> tuple:
+    """(the index of the `}` that closes the `{` at i, the offsets of the commas at its own depth), or (None, [])."""
+    depth, commas = 0, []
+    for j in range(i, len(word)):
+        c = word[j]
+        if c == "{":
+            depth += 1
+        elif c == "}":
+            depth -= 1
+            if depth == 0:
+                return j, commas
+        elif c == "," and depth == 1:
+            commas.append(j - i - 1)
+    return None, []
+
+
+def _brace_alts(body: str, commas: list) -> Optional[list]:
+    """The alternatives of a group's body in order, or None when the body is no group (text)."""
+    if commas:
+        cuts = [-1, *commas, len(body)]
+        return [body[a + 1 : b] for a, b in zip(cuts, cuts[1:])]
+    m = _BRACE_SEQ_RE.fullmatch(body)
+    if not m:
+        return None
+    step = abs(int(m.group(3) or m.group(6) or 1)) or 1
+    if m.group(1) is not None:
+        a, b = int(m.group(1)), int(m.group(2))
+        ends = (m.group(1), m.group(2))
+        width = max(map(len, ends)) if any(len(e.lstrip("-")) > 1 and e.lstrip("-")[0] == "0" for e in ends) else 0
+    else:
+        a, b, width = ord(m.group(4)), ord(m.group(5)), -1
+    if abs(b - a) // step + 1 > _MAX_BUILT_WORDS:
+        raise CommandNotRead(_TOO_MANY_BUILT)
+    span = range(a, b + 1, step) if a <= b else range(a, b - 1, -step)
+    return [chr(n) for n in span] if width < 0 else [f"{n:0{width}d}" for n in span]
+
+
+def _brace_parts(parts: list, back: bool) -> list:
+    """The words of each simple command as the shell builds them from its braces; `back`: put the real characters
+    back for the stand-ins. More than _MAX_BUILT_WORDS words from one simple command raise CommandNotRead."""
+    out = []
+    for raw in parts:
+        words: list[str] = []
+        for w in raw:
+            words += _brace_words(w)
+            if len(words) > _MAX_BUILT_WORDS:
+                raise CommandNotRead(_TOO_MANY_BUILT)
+        out.append([w.translate(_BRACE_BACK) for w in words] if back else words)
+    return out
 
 
 def _hi_lex(text: str) -> Optional[list[tuple[str, list[str]]]]:
@@ -5687,7 +5806,7 @@ def nested_commands(command: str, local: bool = False) -> tuple[tuple[str, ...],
     `local` is the local reading (host-install, protected-branch: what this machine runs): a simple command ends
     at the first command word that names a container or remote tool (_HI_REMOTE), and nothing after it is read,
     neither as a command nor as a script. `$( … )` in double quotes still counts: the local shell runs it."""
-    got = _nc_cached(command, local)
+    got = _nc_cached(command, local, _BRACE_READING)
     if isinstance(got, CommandNotRead):
         raise CommandNotRead(str(got))
     return got[0]
@@ -5696,22 +5815,23 @@ def nested_commands(command: str, local: bool = False) -> tuple[tuple[str, ...],
 def nested_inputs(command: str, local: bool = False) -> tuple[str, ...]:
     """The files the simple commands of nested_commands read through an input redirection (`<f`, `0<f`,
     `< f`), from the same memoised read; the token tuples carry no redirection. Raises as nested_commands."""
-    got = _nc_cached(command, local)
+    got = _nc_cached(command, local, _BRACE_READING)
     if isinstance(got, CommandNotRead):
         raise CommandNotRead(str(got))
     return got[1]
 
 
 @functools.lru_cache(maxsize=16)
-def _nc_cached(command: str, local: bool = False):
+def _nc_cached(command: str, local: bool = False, braces: bool = False):
     """nested_commands' memo: the token tuples, the input files, the environments and whether a shell reads its
-    script from a pipe the guard cannot read, or the CommandNotRead that stopped the read."""
+    script from a pipe the guard cannot read, or the CommandNotRead that stopped the read. Item #130: `braces`
+    (the second mode) is part of the key, so no mode's reading is handed to the other."""
     out: list[tuple[str, ...]] = []
     inputs: list[str] = []
     envs: list[tuple[str, ...]] = []
     unread: list[bool] = []
     try:
-        _nc_read(command, 0, out, set(), local, inputs, [], envs, unread=unread)
+        _nc_read(command, 0, out, set(), local, inputs, [], envs, unread=unread, braces=braces)
     except CommandNotRead as exc:  # kept as a value so the second rule does not read the line again
         return exc
     return tuple(out), tuple(inputs), tuple(envs), bool(unread)
@@ -5721,7 +5841,7 @@ def nested_unread_pipe(command: str, local: bool = False) -> bool:
     """Addendum to the second fix round: a shell of the line or of what it nests reads its script from a pipe
     whose content the guard cannot read (decision ad). The reader reads on past it; the rules ask for it. From
     the same memoised read; raises as nested_commands."""
-    got = _nc_cached(command, local)
+    got = _nc_cached(command, local, _BRACE_READING)
     if isinstance(got, CommandNotRead):
         raise CommandNotRead(str(got))
     return got[3]
@@ -5745,7 +5865,7 @@ def nested_envs(command: str) -> tuple[tuple[str, ...], ...]:
     """For each token tuple of nested_commands (the full reading), the hook-gate assignments it inherits from the
     simple commands that run its script (`HUSKY=0 bash -c '…'`), from the same memoised read. Raises as
     nested_commands."""
-    got = _nc_cached(command, False)
+    got = _nc_cached(command, False, _BRACE_READING)
     if isinstance(got, CommandNotRead):
         raise CommandNotRead(str(got))
     return got[2]
@@ -5766,26 +5886,33 @@ def _nc_inputs(raw: list[str]) -> list[str]:
 
 def _nc_read(text: str, depth: int, out: list, seen: set, local: bool = False,
              inputs: Optional[list] = None, bodies: Optional[list] = None, envs: Optional[list] = None,
-             env: tuple = (), *, unread: list) -> None:
+             env: tuple = (), *, unread: list, braces: bool = False) -> None:
     """Append the simple commands of one line to out, then read what each nests one level deeper. `bodies`
     holds the here-document bodies of the whole read, so a mark in a nested script still finds its body; `envs`
     gets, for each tuple of out, `env`: the hook-gate assignments the script inherits (0.8.0). `unread` gets a
     mark for each pipe a shell reads its script from that the guard cannot read; the read goes on past it. It is
-    required and keyword-only: a call without it would read such a pipe as if nothing were unread."""
+    required and keyword-only: a call without it would read such a pipe as if nothing were unread. Item #130: with
+    `braces` the words of each simple command are the words its unquoted braces build (_brace_words); where the
+    quote reading is not sure (the fallback path, a text with `$'` or with a stand-in), every group counts."""
     if depth > _HI_MAX_DEPTH:
         if text.strip():
             raise CommandNotRead(_HI_NOT_READ)
         return
     if bodies is None:
         bodies = []
-    prepared, subs = _hi_prepare(_nc_take_heredocs(text, bodies), mark=True)
+    standins = braces and "$'" not in text and not any(c in text for c in _BRACE_STANDINS.values())
+    prepared, subs = _hi_prepare(_nc_take_heredocs(text, bodies), mark=True, braces=standins)
     cmds = _hi_lex(prepared)
+    if cmds is None and standins:  # item #130: not sure of the quotes, so every group counts as unquoted
+        prepared, standins = prepared.translate(_BRACE_BACK), False
     if cmds is None:  # an unbalanced quote: raw words between separators, brackets and backticks, ends unquoted
         parts = [[w for w in (t.strip("'\"\\") for t in tokens(p)) if w] for p in _NC_FALLBACK_SPLIT_RE.split(prepared)]
         seps = [""] * len(parts)  # separators unknown: no pipe is read
     else:
         parts = [toks for _sep, toks in cmds]
         seps = [sep for sep, _toks in cmds]
+    if braces:
+        parts = _brace_parts(parts, standins)
     rows = []
     for raw in parts:
         kept = _nc_kept(raw)
@@ -5825,7 +5952,8 @@ def _nc_read(text: str, depth: int, out: list, seen: set, local: bool = False,
     for script, script_env in nested:
         if (script, script_env) not in seen:  # one read per distinct script: a repeated nest costs nothing twice
             seen.add((script, script_env))
-            _nc_read(script, depth + 1, out, seen, local, inputs, bodies, envs, script_env, unread=unread)
+            _nc_read(script, depth + 1, out, seen, local, inputs, bodies, envs, script_env, unread=unread,
+                     braces=braces)
 
 
 def _nc_remote_word(toks: list[str]) -> Optional[int]:
@@ -6616,8 +6744,7 @@ def judged_twice(name: str, rule: "Rule") -> "Rule":
     expressions over the raw text, some matches are case-sensitive on purpose (the SQL keyword TRUNCATE), and with
     the reading as written kept nothing can get weaker."""
 
-    @functools.wraps(rule)
-    def judge(ev: Event, cfg: dict) -> Optional[Decision]:
+    def as_written(ev: Event, cfg: dict) -> Optional[Decision]:
         first = rule(ev, cfg)
         if ev.kind != "shell" or not ev.command:
             return first
@@ -6636,7 +6763,35 @@ def judged_twice(name: str, rule: "Rule") -> "Rule":
                 return d
         return combine([d for d in (first, second) if d])
 
+    @functools.wraps(rule)
+    def judge(ev: Event, cfg: dict) -> Optional[Decision]:
+        # item #130: the reading as written answers first and unchanged; only where it is silent, and the reader
+        # builds other words from the line's braces, the same reading runs again with the second mode on
+        first = as_written(ev, cfg)
+        if first is not None or ev.event != "PreToolUse" or ev.kind != "shell" or "{" not in (ev.command or ""):
+            return first
+        global _BRACE_READING
+        try:
+            if not _brace_reading_differs(ev.command):
+                return first
+            _BRACE_READING = True
+            try:
+                return as_written(ev, cfg)
+            finally:
+                _BRACE_READING = False
+        except Exception as exc:  # a crash would exit 1, which both harnesses let run silently: ask
+            return "ask", READER_MSG.format(rule=name, what=f"the command could not be read ({type(exc).__name__})")
+
     return judge
+
+
+def _brace_reading_differs(command: str) -> bool:
+    """Item #130: the reader's second mode builds other words from the line than the first, or stops on it."""
+    plain, built = _nc_cached(command, False, False), _nc_cached(command, False, True)
+    if isinstance(built, CommandNotRead) or isinstance(plain, CommandNotRead):
+        return not (isinstance(built, CommandNotRead) and isinstance(plain, CommandNotRead)
+                    and str(built) == str(plain))
+    return plain != built
 
 
 # ----------------------------------------------------------------------------

@@ -1,0 +1,11 @@
+$ python3 tool-result-marks.py FOLDER   (FOLDER: the harness's folder of transcripts for this repository, on the owner's machine)
+tool-result-marks: 150 transcripts
+  19623  rows that hold tool results
+     34  rows with answers to the question tool
+      0  rows where only one of the two answer marks is present
+      3  rows with a refused call
+      0  `the user said:` outside a refused call
+      0  `User has answered`
+      0  an error result that names what the user provided, replied or chose
+      0  lines with a tool result that are not JSON
+# exit 0

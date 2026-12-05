@@ -1,0 +1,4 @@
+$ python3 -I tool-result-marks.py no-such-folder
+--- standard error:
+FOLDER is not a folder
+# exit 2

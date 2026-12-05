@@ -688,8 +688,9 @@ or gap, 2 usage):
   2026-12-03 (step 2.7); run as the App it fails on `bypass_actors` and the
   workflow token, which only an admin reads, so it is his to run.
 - `tools/orchestration/brief_lint.py FILE...`: a brief has every field of
-  `brief-template.md` once, none empty, a command as done evidence and a
-  number as size limit.
+  `brief-template.md` once, none empty, a command as done evidence, a
+  number as size limit, and a decision block that names the packet's
+  heading in `DECISIONS.md` (`Heading:` or `Batch heading:`) or says `No block:` and why.
 
 ### Box (this repository only; Phase 1 step 1.0a, a skeleton)
 
@@ -1013,12 +1014,13 @@ copies both into the task repo.
 | File | What it is |
 |---|---|
 | [`AGENTS.md`](AGENTS.md) | the working agreement, canonical |
-| [`DECISIONS.md`](DECISIONS.md) | every trade-off, one line each, newest block last |
+| [`DECISIONS.md`](DECISIONS.md) | every trade-off, one line each, each block under its own heading |
 | [`docs/SYSTEM.md`](docs/SYSTEM.md) | one-page system description, kept current |
 | [`docs/USING-AT-WORK.md`](docs/USING-AT-WORK.md) | VS Code + Copilot at work; §7 Azure DevOps |
 | [`docs/ADO-ADMIN.md`](docs/ADO-ADMIN.md) | Azure DevOps administrator checklist with the proving API calls |
 | [`docs/PLAN-2026-10-mature-setup.md`](docs/PLAN-2026-10-mature-setup.md) | the plan behind the GitHub path |
 | [`docs/PLAN-2026-11-ado-port.md`](docs/PLAN-2026-11-ado-port.md) | the plan behind the Azure DevOps port |
+| [`docs/PLAN-2026-12-rev-4.md`](docs/PLAN-2026-12-rev-4.md) | the order of the work after Phase 2, in parallel lanes to 29 January 2027 |
 | [`kit.manifest`](kit.manifest) | what the installer copies, per forge |
 | [`setup-overview.html`](setup-overview.html), [`tech-primer.html`](tech-primer.html) | non-normative overview (Polish) and study guide; the `.md` files are the authority |
 

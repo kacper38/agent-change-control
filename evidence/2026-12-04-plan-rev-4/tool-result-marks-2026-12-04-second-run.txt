@@ -1,0 +1,33 @@
+$ python3 -I tool-result-marks.py FOLDER   (FOLDER: the harness's folder of transcripts for this repository, on the owner's machine)
+tool-result-marks, run 2026-12-04 15:42:25 UTC
+this script: sha256 07ea460f2aa7b1e7cd40e64561516d4d99b59bb3c7a1bc19d4fbb2aadeb9f84a
+tool-result-marks: 152 transcripts, 453698792 bytes, sha256 over all of them 4164ec61056ef42ad047a0cb81dd223cc39b0b18d3c6c4169acb3d8d11694f65
+  19875  rows that hold tool results
+     34  rows with answers to the question tool
+      0  rows where only one of the two answer marks is present
+      3  rows with a refused call
+     18  `the user said:` outside a refused call
+     12  `User has answered`
+      0  an error result that names what the user provided, replied or chose
+      0  lines with a tool result that are not JSON
+   1997  lines with "tool_result" that are not a `user` row with a tool result, not read: api-request-blob 1997
+The rows counted under the three wordings, by transcript and line:
+  agent-ae8330a09e57a0fd3.jsonl line 30: `the user said:` outside a refused call, `User has answered`
+  agent-ae8330a09e57a0fd3.jsonl line 41: `the user said:` outside a refused call, `User has answered`
+  agent-ae8330a09e57a0fd3.jsonl line 69: `the user said:` outside a refused call
+  agent-ae8330a09e57a0fd3.jsonl line 70: `the user said:` outside a refused call, `User has answered`
+  agent-ae8330a09e57a0fd3.jsonl line 72: `the user said:` outside a refused call, `User has answered`
+  agent-ae8330a09e57a0fd3.jsonl line 138: `the user said:` outside a refused call
+  agent-ae8330a09e57a0fd3.jsonl line 139: `the user said:` outside a refused call, `User has answered`
+  agent-ae8330a09e57a0fd3.jsonl line 163: `the user said:` outside a refused call
+  agent-ae8330a09e57a0fd3.jsonl line 182: `the user said:` outside a refused call, `User has answered`
+  agent-ae8330a09e57a0fd3.jsonl line 189: `the user said:` outside a refused call, `User has answered`
+  agent-ae8330a09e57a0fd3.jsonl line 260: `the user said:` outside a refused call, `User has answered`
+  agent-ae8330a09e57a0fd3.jsonl line 261: `the user said:` outside a refused call
+  agent-ae8330a09e57a0fd3.jsonl line 312: `the user said:` outside a refused call
+  ec70d6bb-332e-4e38-a62b-4c7157d0eee1.jsonl line 2928: `the user said:` outside a refused call, `User has answered`
+  ec70d6bb-332e-4e38-a62b-4c7157d0eee1.jsonl line 3546: `the user said:` outside a refused call, `User has answered`
+  ec70d6bb-332e-4e38-a62b-4c7157d0eee1.jsonl line 3559: `the user said:` outside a refused call, `User has answered`
+  ec70d6bb-332e-4e38-a62b-4c7157d0eee1.jsonl line 3571: `the user said:` outside a refused call
+  ec70d6bb-332e-4e38-a62b-4c7157d0eee1.jsonl line 3823: `the user said:` outside a refused call, `User has answered`
+# exit 0

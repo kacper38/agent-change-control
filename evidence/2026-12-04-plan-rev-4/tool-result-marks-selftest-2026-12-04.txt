@@ -1,0 +1,18 @@
+$ python3 -I tool-result-marks.py marks-selftest
+tool-result-marks, run 2026-12-04 15:42:24 UTC
+this script: sha256 07ea460f2aa7b1e7cd40e64561516d4d99b59bb3c7a1bc19d4fbb2aadeb9f84a
+tool-result-marks: 1 transcripts, 2866 bytes, sha256 over all of them e1e90c4da2f10e4940f825a8547c41df5c083776065f6863ef0a58574bbefa15
+      7  rows that hold tool results
+      2  rows with answers to the question tool
+      1  rows where only one of the two answer marks is present
+      2  rows with a refused call
+      1  `the user said:` outside a refused call
+      1  `User has answered`
+      1  an error result that names what the user provided, replied or chose
+      1  lines with a tool result that are not JSON
+      1  lines with "tool_result" that are not a `user` row with a tool result, not read: progress 1
+The rows counted under the three wordings, by transcript and line:
+  sample.jsonl line 4: `the user said:` outside a refused call
+  sample.jsonl line 5: `User has answered`
+  sample.jsonl line 6: an error result that names what the user provided, replied or chose
+# exit 0

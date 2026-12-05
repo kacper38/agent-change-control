@@ -39,7 +39,7 @@ def test_the_skill_has_its_three_files_and_front_matter():
 def test_the_template_fails_the_linter_and_the_example_passes():
     bl = brief_lint()
     template = bl.lint((SKILL / "brief-template.md").read_text())
-    assert len(template) == 11 and all(p.endswith("is empty") for p in template), template
+    assert len(template) == 12 and all(p.endswith("is empty") for p in template), template
     assert bl.lint((SKILL / "brief-example.md").read_text()) == []
 
 

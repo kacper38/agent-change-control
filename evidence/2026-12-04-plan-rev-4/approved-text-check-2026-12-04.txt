@@ -1,0 +1,6 @@
+The text the owner approved, got back from the plan in the repository (item #141).
+Run in a container of the box image, without a network, the checkout mounted read-only at /repo:
+$ mkdir -p /tmp/x/docs && cp /repo/docs/PLAN-2026-12-rev-4.md /tmp/x/docs/ && cd /tmp/x && git apply -R --unidiff-zero /repo/evidence/2026-12-04-plan-rev-4/changes-since-approval.diff && sha256sum docs/PLAN-2026-12-rev-4.md
+d33167bdc38fc30d3546e0ebe61a3affe59026e32d49b10c2dd2c7f86f6b3f6f  docs/PLAN-2026-12-rev-4.md
+# exit 0
+The line above is the sha256 of the plan after changes-since-approval.diff was applied backwards.

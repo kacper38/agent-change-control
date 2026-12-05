@@ -1,0 +1,126 @@
+quote-check, run 2026-12-04 07:03:22 UTC
+plan: PLAN-2026-12-rev-4.md, sha256 deb3d7d01e9ea5edddd0783220566381b3fbdb3a5a715c50d49a0318a200e387
+this script: sha256 430d0eec707daebd435db4ff15004361570105b79aee95a6bd9dfe8d57e7d7f0
+
+PAGE  https://openai.com/index/running-codex-safely/
+      HTTP 200, 434105 bytes, sha256 8904939f16debae0d6fe16f90ba35d9357a9706fc099f82d7095f8e578f39a2c
+PAGE  https://code.visualstudio.com/docs/copilot/customization/hooks
+      HTTP 200, 172824 bytes, sha256 47a27adc99d65b4917023dc02566cdd5a3579b3c0d3f4049c5d721973975bb94
+PAGE  https://code.visualstudio.com/updates/v1_147
+      HTTP 200, 131565 bytes, sha256 92fdbf34e869bc20c50a21e397ba5a2a7ca78bd4ff08c7887224a46bbc2060ca
+PAGE  https://docs.github.com/en/copilot/reference/hooks-configuration
+      HTTP 200, 1122411 bytes, sha256 3b9f0e38c2e439a9cbdb7b690826d1458be9bc139b1bc4d939bc81366623015e
+PAGE  https://code.claude.com/docs/en/changelog
+      HTTP 200, 5423394 bytes, sha256 7f2097c29f6a637816075edbd96051ce3df7aa83860720b558e047c360cc65b7
+PAGE  https://www.vero.security/blog/claude-code-command-approval-bypass
+      HTTP 200, 120435 bytes, sha256 8697bcdb165b5f4ab26a2f65f64eee0beae8475b1695beec418e285685ac63bc
+PAGE  https://runway.com/news/engineering/building-a-software-factory
+      HTTP 200, 845634 bytes, sha256 ce74a5df08f6b854ba61f10b3f9b7d7ea203beb2d56fcf7b7fca1cad1f15dd9b
+PAGE  https://slsa.dev/spec/v1.2/source-requirements
+      HTTP 200, 56380 bytes, sha256 a8ca2af05421bb629b9722402a6f6d093d1559e87380bf7d5b9a399c2834b50e
+PAGE  https://www.microsoft.com/en-us/security/blog/2026/11/25/what-defenders-need-to-know-artex-agentic-ai-framework-threat-actors-abuse/
+      HTTP 200, 368573 bytes, sha256 9e9cd22176a9abb70423aec00b9f846269204d151fcac7cfe4975b6990d2df1b
+PAGE  https://code.visualstudio.com/docs/agents/run/agent-sandboxing
+      HTTP 200, 215949 bytes, sha256 08e9653473107ffb40b84a5234dcda98d6c8b713dd41f9ee03d1f81d5520ae5f
+PAGE  https://arxiv.org/abs/2610.28683
+      HTTP 200, 41943 bytes, sha256 4c7af32247b0e52803b3171816e2d1043c80b68db1524a0baea561bd933ad10d
+
+found  line 3 [owner: owner-words-2026-12-03.txt]
+        I agree to all the recommendations and changes to make it go faster while keeping quality
+found  line 3 [owner: owner-words-2026-12-03.txt]
+        please revise plan of further dev
+found  line 3 [owner: owner-words-2026-12-03.txt]
+        take into account current findings and trends online
+found  line 3 [owner: owner-words-2026-12-03.txt]
+        you can also revise phase 3
+found  line 3 [owner: owner-words-2026-12-03.txt]
+        well I mostly agree with revised plan, but I think we should run more in parallel and end it by end of january
+found  line 3 [owner: owner-words-2026-12-03.txt]
+        artex
+found  line 3 [owner: owner-words-2026-12-03.txt]
+        the artex i meant penetrating system, I think its made in a insightful way
+found  line 11 [repo: docs/RULES.md]
+        a second line of defence and no sandbox
+term   line 18: dark factory
+found  line 31 [repo: DECISIONS.md]
+        2026-11-16 — trial: Claude Code's Bash sandbox for sessions in this repository
+term   line 34: read
+term   line 34: relayed
+found  line 35 [owner: owner-words-2026-12-03.txt]
+        artex
+found  line 35 [owner: owner-words-2026-12-03.txt]
+        the artex i meant penetrating system, I think its made in a insightful way
+found  line 40 [repo: docs/PLAN-2026-11-orchestration-ci.md]
+        an approval by the owner's login is only as strong as keeping his credentials out of a session
+found  line 41 [web: https://openai.com/index/running-codex-safely/]
+        The sandbox defines the technical execution boundary
+found  line 41 [web: https://openai.com/index/running-codex-safely/]
+        We do not run Codex with open-ended outbound access.
+found  line 41 [web: https://code.visualstudio.com/docs/copilot/customization/hooks]
+        Hooks and instructions are not substitutes for enforced permissions, sandboxing, or enterprise controls.
+found  line 42 [web: https://code.visualstudio.com/updates/v1_147]
+        The Local harness is deprecated and will be removed in February 2027
+found  line 42 [web: https://code.visualstudio.com/updates/v1_147]
+        Claude and Codex sessions run without Copilot's managed permission, sandbox, MCP, and plugin controls.
+found  line 42 [web: https://docs.github.com/en/copilot/reference/hooks-configuration]
+        Command hook timeouts are always fail-open, even for `preToolUse` and admin-deployed policy hooks
+found  line 42 [web: https://code.claude.com/docs/en/changelog]
+        Added a `PreSkillShellCommand` hook event that can refuse a skill or command's inline shell commands as it loads
+found  line 44 [web: https://www.vero.security/blog/claude-code-command-approval-bypass]
+        a best-effort pattern match
+found  line 45 [web: https://runway.com/news/engineering/building-a-software-factory]
+        code owners still sign off on critical areas of our codebases like database migrations, secrets and authentication
+found  line 46 [web: https://slsa.dev/spec/v1.2/source-requirements]
+        A human who is authorized by the organization to propose and approve changes to the source
+found  line 46 [web: https://slsa.dev/spec/v1.2/source-requirements]
+        Trusted robot
+found  line 47 [web: https://www.microsoft.com/en-us/security/blog/2026/11/25/what-defenders-need-to-know-artex-agentic-ai-framework-threat-actors-abuse/]
+        a goals model breaks the engagement into objectives that can be verified
+found  line 47 [web: https://www.microsoft.com/en-us/security/blog/2026/11/25/what-defenders-need-to-know-artex-agentic-ai-framework-threat-actors-abuse/]
+        A planner agent continuously reviews a knowledge graph containing discovered assets and findings
+found  line 47 [web: https://www.microsoft.com/en-us/security/blog/2026/11/25/what-defenders-need-to-know-artex-agentic-ai-framework-threat-actors-abuse/]
+        Worker agents claim those intents and carry them out with a real shell and offensive tools
+found  line 47 [web: https://www.microsoft.com/en-us/security/blog/2026/11/25/what-defenders-need-to-know-artex-agentic-ai-framework-threat-actors-abuse/]
+        A reporter agent then documents each confirmed finding with reproduction steps and a proof of concept.
+found  line 47 [web: https://www.microsoft.com/en-us/security/blog/2026/11/25/what-defenders-need-to-know-artex-agentic-ai-framework-threat-actors-abuse/]
+        privileged access came less than three hours after initial targeting
+found  line 47 [web: https://www.microsoft.com/en-us/security/blog/2026/11/25/what-defenders-need-to-know-artex-agentic-ai-framework-threat-actors-abuse/]
+        Map what an exposed asset or stolen credential could reach before an agent does.
+found  line 48 [repo: docs/PLAN-2026-11-phase-2.md]
+        Until step 2.4 the review receipt is a local file that the reviewed session could write
+found  line 50 [repo: docs/PLAN-2026-11-orchestration-ci.md]
+        sessions that run without the owner's credentials
+found  line 50 [repo: docs/PLAN-2026-11-orchestration-ci.md]
+        a denied credential read, ref rewrite or commit under another identity appears in the guard's decision log
+found  line 50 [repo: docs/PLAN-2026-11-orchestration-ci.md]
+        The author's recommendation is to decide it before the first repository is opened.
+term   line 71: not claimed
+term   line 92: delivered
+found  line 117 [repo: docs/PLAN-2026-11-phase-3.md]
+        No deadlock
+found  line 119 [repo: docs/PLAN-2026-11-phase-3.md]
+        The other tools
+found  line 120 [repo: docs/PLAN-2026-11-phase-3.md]
+        Does not gain
+found  line 160 [owner: owner-words-2026-12-03.txt]
+        I agree to all the recommendations and changes to make it go faster while keeping quality
+found  line 162 [owner: owner-words-2026-12-03.txt]
+        well I mostly agree with revised plan, but I think we should run more in parallel and end it by end of january
+found  line 168 [repo: docs/PLAN-2026-11-phase-3.md]
+        Shorter is his to say
+found  line 214 [web: https://code.visualstudio.com/docs/agents/run/agent-sandboxing]
+        Sandboxing isn't a virtual machine, a user-account boundary, or a replacement for endpoint security.
+term   line 218: 2026-12-03 — plan rev 4 put up
+found  line 233 [web: https://arxiv.org/abs/2610.28683]
+        Who Approved This? Coding Agents, Human Accounts, and Merge-Gate Evidence at a Fintech Startup
+found  line 234 [web: https://openai.com/index/running-codex-safely/]
+        Running Codex safely at OpenAI
+found  line 242 [web: https://runway.com/news/engineering/building-a-software-factory]
+        Building a Software Factory
+found  line 243 [web: https://www.microsoft.com/en-us/security/blog/2026/11/25/what-defenders-need-to-know-artex-agentic-ai-framework-threat-actors-abuse/]
+        What defenders need to know about ARTEX, the agentic AI framework threat actors abuse
+
+web: 22 found, 0 not found
+repo: 11 found, 0 not found
+owner: 11 found, 0 not found
+spans in the plan: 50; result: PASS

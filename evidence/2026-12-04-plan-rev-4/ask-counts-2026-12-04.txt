@@ -1,0 +1,10 @@
+$ python3 ask-counts.py decisions.jsonl 2026-11-03T16:54:09Z 2026-12-03T16:54:09Z 2026-12-03T17:30:36Z
+ask-counts: lines of the decision log from 2026-11-03T16:54:09Z
+delete-guard, up to 2026-12-03T16:54:09Z: 106 asks; 96 of them in a line answered `ask` with a call id; 96 of those ran
+delete-guard, up to 2026-12-03T17:30:36Z: 108 asks; 98 of them in a line answered `ask` with a call id; 98 of those ran
+delete-guard, asks logged after 2026-12-03T16:54:09Z and up to 2026-12-03T17:30:36Z: 2 (2026-12-03T17:21:30Z, 2026-12-03T17:28:35Z)
+guard-config, up to 2026-12-03T16:54:09Z: 80 asks; 78 of them in a line answered `ask` with a call id; 78 of those ran
+guard-config, up to 2026-12-03T17:30:36Z: 80 asks; 78 of them in a line answered `ask` with a call id; 78 of those ran
+guard-config, asks logged after 2026-12-03T16:54:09Z and up to 2026-12-03T17:30:36Z: 0
+lines that are not JSON: 0
+# exit 0

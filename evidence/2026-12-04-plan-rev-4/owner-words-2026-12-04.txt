@@ -1,0 +1,48 @@
+The owner's words on plan rev 4 (item #141)
+
+What this is: everything the owner typed in the session that wrote plan rev 4, between the two times named at the
+end, copied word for word from the session's transcript by owner-words-export.py, which lies beside this file.
+The lines after the entries count every other row of that time that could have held words of his, by class; a
+tool's result is read only for his answer to a question and his refusal of a call (the script names the limit).
+Rows of other kinds are not read; they are counted by type in the line before the transcript's name.
+The transcript stays on the owner's machine and is not in this repository; its file name and the rows are named, so
+the owner can run the script on it again. The times are UTC, as the transcript records them.
+The script redacts nothing: a message or a command's arguments can hold a path, a name or a secret, so a person
+reads an export before it is committed to a public repository.
+
+Typed: 2026-12-04T07:01:46.466Z (typed)
+Text: ok, they are done
+Row 2074, sha256 of the row 92a7c38c648e7fdf0827b003cfc4fff960a988d74008df9e5f8559a719a950a4
+
+Typed: 2026-12-04T07:01:53.943Z (a slash command)
+Command: /context
+Row 2077, sha256 of the row 2082a104fc2ca478f285b3f16ec1e0489e7280003033c2f6080b635f4dd70e84
+
+Typed: 2026-12-04T07:02:14.067Z (typed)
+Text: i meant they are marked rready
+Row 2084, sha256 of the row 17e7c0b469a7570d5fc87d05de2c41854d8cbdc5e94a93b606b143b4a7a5d97c
+
+Typed: 2026-12-04T07:02:16.880Z (a slash command)
+Command: /compact
+Row 2087, sha256 of the row 8361c702e9b911ca6103c66f89a2d5a6620e08bed4ae0a8d90451b5ab7f843c0
+
+Messages copied: 2, from 2026-12-04T00:00 to 2026-12-04T07:20
+Rows of the two kinds in that time: 136, each in one class:
+      2  a message he typed, copied above
+      2  a slash command he ran, copied above as he typed it
+      0  his answer to a question the session asked, copied above
+      0  his refusal of a tool call, copied above
+      0  what a slash command printed, or the caveat before it
+    120  a tool's result without an answer or a refusal of his
+      1  a compaction summary
+      1  a text the harness marks as its own
+      1  the mark of an interruption
+      4  a report the harness wrote for the session: task-notification 4
+      5  a queue row that takes a message off the queue: dequeue 1, remove 4
+      0  a shape this script does not know
+Rows of other kinds in the whole file, counted by type and not read: ai-title 240, api-request 280, api-request-blob 183, api-request-shape 8, assistant 789, atis-latch 241, attachment 321, file-history-delta 54, file-history-snapshot 10, frame-link 200, last-prompt 241, mode 241, permission-mode 241, pr-link 110, session-owner 241, system 21, tools-used 12
+The transcript: ec70d6bb-332e-4e38-a62b-4c7157d0eee1.jsonl, 4034 lines, the first with a time at 2026-12-03T16:44:52.036Z, the last at 2026-12-04T15:42:39.795Z
+The transcript as read: 15948436 bytes, sha256 5f396a11dc5b2843d6ac10c5b9b8cb5bcc376f89416b47dcd688ed8f8218bfdf
+Run at 2026-12-04 15:42:40 UTC
+owner-words-export.py sha256 f74b68b7912b47f1e8b92728e68e0e465427b4baa9ccbb6a65d8c38144fc448a
+Complete: every line was read, and every row of the two kinds in that time has a class.

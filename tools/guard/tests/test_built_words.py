@@ -8,10 +8,15 @@ reason in full). A new row's verdict is the one 0.13.0 gives the plain spelling.
 
 Row ids: A the item's four; B a brace at each kind of word (B9: one per rule that reads the line twice); C braces that
 build nothing or nothing a rule reads; D a line not read with certainty; E gh's options; F the key of `git -c`; G the
-words one word builds (bash 5.2 printed each of them).
+words one word builds (bash 5.2 printed each of them); H the cost of the brace reading and the count of its cap (run 3).
+Run 3 (the review of 9e535ae) adds B7, C3, D3, E4, F4 and H; there `-new` fails at 9e535ae and `-kept` passes on it.
 """
 import importlib.util
+import json
 import pathlib
+import subprocess
+import sys
+import time
 
 import pytest
 
@@ -96,7 +101,18 @@ F1-new | ask | git-guard | git -c "$K" commit -m y | git takes a setting whose n
 F2-new | deny | git-guard | git {-c,} user.name=x commit -m y | `git -c user.name` sets another identity
 F3-kept | silent | - | git -c color.ui=never status | -
 F3-kept | silent | - | git -c "color.ui=$C" status | -
+# --- run 3, the review's finding 5: (a) the key `--config-env` takes, built: the ask of A1's third row (its expansion
+# `--config-env user.name=V =V commit` commits nothing); (b) an escaped brace is text, as a quoted one (C2);
+# (c) a substitution kept in double quotes runs its own words; (d) the merge PUT with grouped letters
+F4-kept | ask | git-guard | git --config-env {user.name,}=V commit -m y | git-guard: git takes a setting whose name the shell builds. Confirm the command; the guard could not check it.
+C3-kept | silent | - | \{git,\} push --force origin main | -
+B7-kept | deny | git-guard | echo "$({git,} push --force origin main)" | git-guard: force push. Work on a branch and open a PR; force pushes and hook bypasses are never auto-approved.
+E4-kept | ask | tracker-guard | gh api -iXPUT repos/o/r/pulls/3/merge | tracker-guard: `gh api PUT repos/o/r/pulls/3/merge` merges a pull request, which is the owner's call. Confirm the command.
 """  # noqa: E501 (a row holds its command and reason as written)
+
+# H2 (run 3, the review's finding 4): the cap counts the words braces add to one simple command; a long command whose
+# `{}` builds nothing is read as 0.13.0 reads it (test_the_cap_counts_what_braces_add: braces that add 1,025)
+ROWS += f"H2-new | silent | - | find {' '.join(f'f{n}' for n in range(1100))} -exec ls {{}} + | -\n"
 
 # egress-guard asks at the client boundary only, so its row is judged there (the host) and in a box (silent: a box
 # runs at the own boundary)
@@ -166,3 +182,48 @@ def test_the_words_a_brace_builds(guard, word, words):
             guard._brace_words(word)
     else:
         assert guard._brace_words(word) == words.split(" ")
+
+
+# H1 (run 3, the review's finding 1): braces that never close or nest deep cost the reading one pass, so the hook, as
+# test_hook_budget.py starts it and with its budget, answers git-guard's deny of 0.13.0 and never the budget's ask
+FORCE_DENY = ("git-guard: force push. Work on a branch and open a PR; force pushes and hook bypasses are never "
+              "auto-approved.")
+HEAVY = {"H1-new-unclosed": "{" * 30000, "H1-new-nested": "{a," * 10000}
+
+
+@pytest.mark.parametrize("rid", list(HEAVY))
+def test_a_line_of_many_braces_through_the_hook(guard_path, tmp_path, rid):
+    command = HEAVY[rid] + "; git push --" + "force origin main"
+    raw = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": str(tmp_path), "session_id": "s1",
+           "transcript_path": "/t", "tool_input": {"command": command}}
+    t0 = time.monotonic()
+    r = subprocess.run([sys.executable, guard_path, "hook", "pre", "--wrapper", "claude"], input=json.dumps(raw),
+                       capture_output=True, text=True, timeout=30, cwd=str(tmp_path))
+    seconds = time.monotonic() - t0
+    assert r.returncode == 2, (r.returncode, r.stdout[:300], r.stderr[:300], seconds)
+    got = json.loads(r.stdout)
+    assert (got["permissionDecision"], got["permissionDecisionReason"]) == ("deny", FORCE_DENY), seconds
+
+
+# H2 (run 3): braces that add 1,025 words (999 + 26) to one simple command still ask with the cap's reason; the full
+# reason names each rule that reads the line twice, and egress-guard only at the client boundary, so no row holds it
+@pytest.mark.parametrize("boundary", ["own", "client"])
+@pytest.mark.parametrize("rid", ["H2-kept"])
+def test_the_cap_counts_what_braces_add(guard, monkeypatch, judge, work, rid, boundary):
+    final, rows = T._shell(guard, monkeypatch, judge, work, "host", boundary, "echo {1..1000} {1..27}")
+    assert T.G._word(final, rows) == "ask" and rows[-1]["rules"].get("git-guard") == "ask", (final, rows)
+    assert f"git-guard: {guard._TOO_MANY_BUILT}. " in final[1], final[1]
+
+
+# D3 (run 3, the review's finding 5e): a second reading that raises asks, in the reader's words
+@pytest.mark.parametrize("rid", ["D3-kept"])
+def test_a_second_reading_that_raises_asks(guard, monkeypatch, judge, work, rid):
+    def boom(word):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(guard, "_brace_words", boom)
+    final, rows = T._shell(guard, monkeypatch, judge, work, "host", "own", "{git,} log --oneline run3-d3")
+    assert T.G._word(final, rows) == "ask", (final, rows)
+    assert rows[-1]["rules"].get("git-guard") == "ask", rows
+    want = guard.READER_MSG.format(rule="git-guard", what="the command could not be read (RuntimeError)")
+    assert want in final[1].split(" | "), final[1]

@@ -242,10 +242,11 @@ def test_a_long_list_is_cut_and_says_how_much(sc, world):
     world.files[CC] = ("## 2.1.9\n\n" + "".join(f"- hook {n} " + "y" * 250 + "\n" for n in range(400))
                        + "\n## 2.1.8\n\n- x\n").encode()
     out = run(sc)[1]
-    assert len(out) <= 60000
-    shown = sum(1 for ln in fences(out)[0][0] if ln.startswith("2.1.9 [hook]"))
+    blocks = fences(out)[0]
+    assert len(out) <= 60000 and len(blocks) == 2, "the long list hides no other source's list"
+    shown = sum(1 for ln in blocks[0] if ln.startswith("2.1.9 [hook]"))
     left = re.search(r"(\d+) entries left out", out)
-    assert left and shown + int(left.group(1)) == 402 and 0 < shown < 400  # 2 lines of release notes too
+    assert left and shown + len(blocks[1]) + int(left.group(1)) == 402 and 0 < shown < 400
 
 
 def test_the_same_findings_give_the_same_fingerprint_on_another_day(sc, world):
@@ -367,6 +368,7 @@ def test_usage_exits_2(sc):
 @pytest.mark.parametrize("fail, gap", [
     (lambda w: w.files.pop(CC), "Claude Code"),
     (lambda w: w.files.pop(NOTES), "VS Code"),
+    (lambda w: w.files.update({NOTES: b"<html>rate limited</html>"}), "VS Code"),
     (lambda w: w.files.pop(NOTES + "/v1_143.md"), "VS Code"),
     (lambda w: w.verified.write_text("{"), "Claude Code"),
     (lambda w: setattr(w, "wanted", None), "Ruleset"),

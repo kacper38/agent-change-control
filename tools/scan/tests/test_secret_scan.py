@@ -160,7 +160,10 @@ KEY = FOUND[5][2]  # the openai-anthropic-key row's value
 KEY_BEFORE = {"escape-n": ESCAPE_N, "escape-r": "\\" + "r", "escape-t": "\\" + "t", "percent-20": "%20",
               "percent-3D": "%3D", "space": "key ", "quote": "'", "double-quote": '"',
               # a double quote as a JSON or C escape, written as text: a backslash, then u0022 or x22 (.NET's default)
-              "escape-u0022": "\\" + "u" + "0022", "escape-x22": "\\" + "x" + "22"}
+              "escape-u0022": "\\" + "u" + "0022", "escape-x22": "\\" + "x" + "22",
+              # forms that end in a letter, in both cases: the narrowing must not read them as a word
+              "percent-3d": "%" + "3d", "escape-u003D": "\\" + "u" + "003D", "escape-u003d": "\\" + "u" + "003d",
+              "escape-x3D": "\\" + "x" + "3D", "escape-x3d": "\\" + "x" + "3d"}
 
 
 @pytest.mark.parametrize("before", KEY_BEFORE.values(), ids=KEY_BEFORE.keys())

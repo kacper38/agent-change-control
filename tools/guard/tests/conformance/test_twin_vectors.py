@@ -54,7 +54,8 @@ def test_a_null_home_is_no_home_and_the_writers_home_is_nowhere(tmp_path):
     r = _run(here, "write", home)
     assert r.returncode == 0, r.stderr[-3000:]
     text = (here / "twins" / "vectors.jsonl").read_text(encoding="ascii")
-    nulls = [v for v in map(json.loads, text.splitlines()[1:]) if v["fn"] == "path.expanduser" and None in v.get("args", [])]
+    nulls = [v for v in map(json.loads, text.splitlines()[1:])
+             if v["fn"] == "path.expanduser" and None in v.get("args", [])]
     assert nulls == [{"args": ["~", None], "fn": "path.expanduser", "needs": "pwd"}]  # the Rust twin's answer
     assert str(home) not in text and "writer-home" not in text
 

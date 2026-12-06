@@ -5,17 +5,19 @@
   twin_vectors.py check   exit 1 when the file is not what write gives now
 
 One JSON object a line, keys sorted, ASCII only, in the order of the tables below. The first line: the schema, the
-count and the count per fn. A row: fn, args, and out, or raises (the class; for shlex its message too). A sweep: fn,
-fixed (the arguments after the swept texts), alphabet, max_len, texts (1, or 2 for every pair, the first varying
-slowest), count and sha256 over one line per call, json.dumps of the answer (a raise, or a call that needs the
-password database, as an object); every text over the alphabet from the empty one to max_len, shorter first, then in
-the alphabet's order. A set: the code points a text function treats as white space or a line break. A digest: of
-json.dumps of the text that holds every scalar value. Every answer is Python's own function's; the working folder
-and HOME are set for a call and restored. Rows are few and plain; the sweeps carry the weight. Exit 0 good, 1 the
-file differs, 2 usage. Standard library, Python 3.9+; posixpath and POSIX shlex (plan section 5).
+count, the count per fn and every setting guard.py's _hi_lex gives its lexer (check names one that changed). A
+row: fn, args, and out, or raises (the class; for shlex its message too). A sweep: fn, fixed (the arguments after
+the swept texts), alphabet, max_len, texts (1, or 2 for every pair, the first varying slowest), count and sha256
+over one line per call, json.dumps of the answer (a raise, or a call that needs the password database, as an
+object); every text over the alphabet from the empty one to max_len, shorter first, then in the alphabet's order. A
+set: the code points a text function treats as white space or a line break. A digest: of json.dumps of the text
+that holds every scalar value. Every answer is Python's own function's; the working folder and HOME are set for a
+call (a null home: HOME unset) and restored. Rows are few and plain; the sweeps carry the weight. Exit 0 good, 1
+the file differs, 2 usage. Standard library, Python 3.9+; posixpath and POSIX shlex (plan section 5).
 """
 import argparse
 import ast
+import functools
 import hashlib
 import io
 import itertools
@@ -42,13 +44,16 @@ def _ask(*_args):
 
 
 def _at(cwd, home, f, *args):
-    """f(*args) with the working folder and HOME set, both restored."""
+    """f(*args) with the working folder set (None: left) and HOME set (None: unset, as the Rust twin reads a null
+    home), both restored."""
     saved_cwd, saved_home, saved_pwd = os.getcwd(), os.environ.get("HOME"), sys.modules.get("pwd")
     sys.modules["pwd"] = types.SimpleNamespace(getpwnam=_ask, getpwuid=_ask)
     try:
         if cwd is not None:
             os.chdir(cwd)
-        if home is not None:
+        if home is None:
+            os.environ.pop("HOME", None)
+        else:
             os.environ["HOME"] = home
         return f(*args)
     finally:
@@ -77,9 +82,11 @@ def _dump(v):
 
 
 def _lex(text, whitespace, punctuation):
-    """guard.py _hi_lex's configuration of shlex.shlex: its tokens in order."""
-    lex = shlex.shlex(text, posix=True, punctuation_chars=punctuation)
-    lex.whitespace, lex.whitespace_split, lex.commenters = whitespace, True, ""
+    """A lexer with every setting of guard.py _hi_lex's (white space and punctuation the vector's): its tokens."""
+    called, assigned = _hi_lex_config()
+    lex = shlex.shlex(text, **dict(called, punctuation_chars=punctuation))
+    for name, value in dict(assigned, whitespace=whitespace).items():
+        setattr(lex, name, value)
     return list(lex)
 
 
@@ -117,17 +124,43 @@ def answer(fn, args):
         return {"needs": "pwd"}
 
 
+@functools.cache
 def _hi_lex_config():
-    """(white space, punctuation) of guard.py's _hi_lex, read from its syntax tree."""
+    """Every setting guard.py's _hi_lex gives its lexer, read from its syntax tree: (the keywords of its one
+    shlex.shlex call, the attributes then set on the lexer), each a literal or a module-level name bound to one."""
     tree = ast.parse(GUARD.read_text(encoding="utf-8"))
-    punct = [s.value.value for s in tree.body if isinstance(s, ast.Assign) and [getattr(t, "id", "") for t in
-                                                                                 s.targets] == ["_HI_PUNCT"]]
+    names = {t.id: s.value for s in tree.body if isinstance(s, ast.Assign) for t in s.targets
+             if isinstance(t, ast.Name)}
+
+    def literal(node):
+        return ast.literal_eval(names.get(node.id, node) if isinstance(node, ast.Name) else node)
+
     func = [f for f in tree.body if isinstance(f, ast.FunctionDef) and f.name == "_hi_lex"]
-    ws = [n.value.value for n in ast.walk(func[0]) if isinstance(n, ast.Assign)
-          and getattr(n.targets[0], "attr", "") == "whitespace"] if func else []
-    if len(punct) != 1 or len(ws) != 1:
-        raise SystemExit("twin_vectors: guard.py's _hi_lex configuration cannot be read")
-    return ws[0], punct[0]
+    nodes = list(ast.walk(func[0])) if func else []
+    try:  # a ValueError: not one lexer, an argument or setting that is no literal, one setting given twice
+        (made,) = [n for n in nodes if isinstance(n, ast.Assign) and isinstance(n.value, ast.Call)
+                   and ast.unparse(n.value.func) == "shlex.shlex"]
+        (var,) = [ast.unparse(t) for t in made.targets]
+        called = {kw.arg: literal(kw.value) for kw in made.value.keywords}
+        assigned = {}
+        for n in nodes:
+            targets = n.targets if isinstance(n, ast.Assign) else [n.target] if isinstance(n, ast.AugAssign) else []
+            for t in targets:
+                if isinstance(t, ast.Attribute) and ast.unparse(t.value) == var:
+                    if isinstance(n, ast.AugAssign) or len(n.targets) != 1 or t.attr in assigned:
+                        raise ValueError
+                    assigned[t.attr] = literal(n.value)
+        if (len(made.value.args) != 1 or None in called or set(called) & set(assigned)
+                or "punctuation_chars" not in called or "whitespace" not in assigned):  # the vectors' arguments
+            raise ValueError
+    except ValueError:
+        raise SystemExit("twin_vectors: guard.py's _hi_lex configuration cannot be read") from None
+    return called, assigned
+
+
+def hi_lex_settings():
+    called, assigned = _hi_lex_config()
+    return dict(called, **assigned)
 
 
 def _texts(alphabet, max_len):
@@ -186,7 +219,8 @@ def path_vectors():
             ("path.abspath", "", "/"), ("path.abspath", "a/..", cwd), ("path.relpath", "", "/", "/"),
             ("path.relpath", "/a/b", "/a/c", "/"), ("path.relpath", "a", "/", cwd), ("path.commonpath", "/a", "a"),
             ("path.commonpath", "", ""), ("path.commonpath", "/a/b", "/a//c"), ("path.expanduser", "~", home),
-            ("path.expanduser", "~/a", "/"), ("path.expanduser", "~", ""), ("path.expanduser", "a~", home)]
+            ("path.expanduser", "~/a", "/"), ("path.expanduser", "~", ""), ("path.expanduser", "a~", home),
+            ("path.expanduser", "~", None)]
     one = [sweep(fn, [], abc, 6) for fn in ("path.basename", "path.dirname", "path.isabs", "path.normpath")]
     one += [sweep("path.abspath", [cwd], abc, 6), sweep("path.expanduser", [home], abc + ["~"], 5)]
     two = [sweep(fn, fixed, abc, 4, 2) for fn, fixed in (("path.join", []), ("path.relpath", [cwd]),
@@ -195,7 +229,7 @@ def path_vectors():
 
 
 def shlex_vectors():
-    ws, punct = _hi_lex_config()  # handed on in each vector of shlex.lex
+    ws, punct = hi_lex_settings()["whitespace"], hi_lex_settings()["punctuation_chars"]  # in each shlex.lex vector
     alphabet = ["a", " ", "\n", "'", '"', "\\", ";", "|", "#"]
     rows = [("shlex.split", ""), ("shlex.split", "a 'b c' \"d\\\"e\" f\\ g"), ("shlex.split", "'a"),
             ("shlex.split", "a\\"), ("shlex.split", "\"a\\b\\\\\""), ("shlex.split", "'' \"\" a''b"),
@@ -215,8 +249,19 @@ def vectors_text():
     per_fn = {}
     for v in body:
         per_fn[v["fn"]] = per_fn.get(v["fn"], 0) + 1
-    header = {"schema": "guard-twins/1", "count": len(body), "per_fn": per_fn}
+    header = {"schema": "guard-twins/1", "count": len(body), "per_fn": per_fn, "hi_lex": hi_lex_settings()}
     return "".join(json.dumps(v, sort_keys=True) + "\n" for v in [header] + body)
+
+
+def _settings_differ(old):
+    """A line for each setting of _hi_lex that differs from the one the file's first line was written with."""
+    try:
+        was = json.loads(old.split("\n")[0]).get("hi_lex", {})
+    except (ValueError, AttributeError):  # not a JSON object: the line diff below names it
+        was = {}
+    now = hi_lex_settings()
+    return [f"_hi_lex's setting {k} is {now.get(k)!r} in guard.py, the vectors were written with {was.get(k)!r}"
+            for k in sorted(set(now) | set(was)) if now.get(k) != was.get(k)]
 
 
 def main(argv=None) -> int:
@@ -226,7 +271,8 @@ def main(argv=None) -> int:
     text = vectors_text()
     if args.verb == "write":
         VECTORS.parent.mkdir(exist_ok=True)
-        VECTORS.write_text(text, encoding="ascii", newline="\n")
+        with open(VECTORS, "w", encoding="ascii", newline="\n") as fh:  # Path.write_text takes newline from 3.10
+            fh.write(text)
         print(f"written {VECTORS.name}: {text.count(chr(10)) - 1} vectors, {len(text)} bytes")
         return 0
     try:
@@ -234,6 +280,8 @@ def main(argv=None) -> int:
     except (OSError, ValueError) as exc:
         old = f"cannot be read: {exc}\n"
     if old != text:
+        for line in _settings_differ(old):
+            print(line, file=sys.stderr)
         new_lines, old_lines = text.splitlines(), old.splitlines()
         for i in range(max(len(new_lines), len(old_lines))):
             a, b = (new_lines[i:i + 1] or [""])[0], (old_lines[i:i + 1] or [""])[0]

@@ -387,7 +387,10 @@ def _site(call, method, function, of_re=False):
 
 def build(guard: pathlib.Path):
     """(header, records, problems, report) of the file."""
-    source = guard.read_text(encoding="utf-8")
+    try:
+        source = guard.read_text(encoding="utf-8")
+    except (OSError, ValueError) as exc:  # ValueError: not UTF-8
+        raise Fail(f"{guard} cannot be read: {type(exc).__name__}: {exc}") from exc
     module, seen, others = load(guard)
     tree = ast.parse(source)
     parents, calls = _parents(tree), _calls(tree)
@@ -558,7 +561,8 @@ def cmd_write(_args) -> int:
         print("not written: the checks above fail", file=sys.stderr)
         return 1
     DUMP.parent.mkdir(exist_ok=True)
-    DUMP.write_text(dump_text(header, records), encoding="ascii", newline="\n")
+    with open(DUMP, "w", encoding="ascii", newline="\n") as fh:  # Path.write_text takes newline from 3.10
+        fh.write(dump_text(header, records))
     print(f"written {DUMP.relative_to(ROOT)}: {len(records)} records")
     return 0
 
@@ -743,9 +747,11 @@ def inventory(source: str) -> list:
 
 def inventory_rows(guard: pathlib.Path) -> list:
     try:
-        return ["== kind | name | count | lines"] + inventory(guard.read_text("utf-8"))
+        source = guard.read_text("utf-8")
+        ast.parse(source)
     except (OSError, SyntaxError, ValueError) as exc:  # ValueError: not UTF-8, or a NUL byte before 3.12
         raise Fail(f"{guard} cannot be read as Python: {type(exc).__name__}: {exc}") from exc
+    return ["== kind | name | count | lines"] + inventory(source)
 
 
 def cmd_inventory(args) -> int:

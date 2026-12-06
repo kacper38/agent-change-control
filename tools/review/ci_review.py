@@ -12,9 +12,11 @@ default branch that carries the label now, whose last `labeled` event names the 
 prepare: decides again, reads text and diff through the API, screens them, then writes the input. receipt: checks
 the model's run (EXECUTION_FILE) and writes review-receipt/<head>.json for a clean one; exit 0 for every verdict.
 Exit 1: the forge cannot be read, the screen holds, the run is not clean. Exit 2: a malformed number, verb or variable.
-environment: reads GITHUB_REPOSITORY, else the repository `gh` resolves (GH_REPO when set, else the checkout's remote);
-its first line `repository: <owner/name>` shows which was read, then one line per check; exit 0 all hold, 1 one fails
-(its line says FAIL), 2 a read other than a 404 failed or the repository has no owner/name.
+environment: reads GITHUB_REPOSITORY, else the repository `gh` resolves from the checkout; it refuses to run while
+GH_REPO is set. Its first line `repository: <owner/name>` shows which was read, then one line per check; exit 0 all
+hold, 1 one fails (its line says FAIL), 2: GH_REPO is set (any value, empty included); GITHUB_REPOSITORY is set but
+not owner/name; the repository read fails (a 404 included) or names no owner/name; a later read fails other than
+with a 404.
 """
 import datetime as _dt
 import json
@@ -355,7 +357,9 @@ def cmd_environment(env) -> int:
     """GET only, run by the owner with his login from a checkout of this repository: does the environment LABEL
     accept the one branch main alone, and does the token lie in it and nowhere another workflow could read it?"""
     named = r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"
-    asked = env.get("GITHUB_REPOSITORY", "{owner}/{repo}")  # unset: gh fills it from GH_REPO, else the checkout
+    if "GH_REPO" in env:  # gh would read that repository, and exit 0 would not bind to this one
+        raise Stop(2, "environment: GH_REPO is set; it points gh at another repository and must be unset")
+    asked = env.get("GITHUB_REPOSITORY", "{owner}/{repo}")  # unset: gh fills it from the checkout
     if "GITHUB_REPOSITORY" in env and not re.fullmatch(named, asked):
         raise Stop(2, "GITHUB_REPOSITORY is malformed (it must be owner/name)")
     try:  # resolved once, before any other read; every later read uses this name, never the placeholder

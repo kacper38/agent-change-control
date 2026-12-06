@@ -158,7 +158,9 @@ def test_a_value_directly_after_a_letter_an_escape_or_a_percent_code_is_found(ss
 
 KEY = FOUND[5][2]  # the openai-anthropic-key row's value
 KEY_BEFORE = {"escape-n": ESCAPE_N, "escape-r": "\\" + "r", "escape-t": "\\" + "t", "percent-20": "%20",
-              "percent-3D": "%3D", "space": "key ", "quote": "'", "double-quote": '"'}
+              "percent-3D": "%3D", "space": "key ", "quote": "'", "double-quote": '"',
+              # a double quote as a JSON or C escape, written as text: a backslash, then u0022 or x22 (.NET's default)
+              "escape-u0022": "\\" + "u" + "0022", "escape-x22": "\\" + "x" + "22"}
 
 
 @pytest.mark.parametrize("before", KEY_BEFORE.values(), ids=KEY_BEFORE.keys())
@@ -168,6 +170,20 @@ def test_a_key_after_an_escape_a_percent_code_a_space_or_a_quote_is_found(ss, be
 
 def test_a_key_directly_after_a_letter_is_still_no_finding(ss):
     assert ss.hits("ta" + KEY) == []
+
+
+# Today's answer, pinned: the four self-bounded patterns miss a value right after a letter, an escape or a percent
+# code. Item #154 changes their boundaries in the table; when it does, these rows fail and ask for an update.
+SELF_BOUNDED_ROWS = [row for row in FOUND if row[0] in SELF_BOUNDED]
+GAP_BEFORE = {k: BEFORE[k] for k in ("letter", "escape", "percent-20")}
+
+
+@pytest.mark.parametrize("before", GAP_BEFORE.values(), ids=GAP_BEFORE.keys())
+@pytest.mark.parametrize("name, line, value", SELF_BOUNDED_ROWS, ids=[row[0] for row in SELF_BOUNDED_ROWS])
+def test_item_154_a_self_bounded_value_after_a_letter_an_escape_or_a_percent_code_is_not_found(
+        ss, name, line, value, before):
+    found = [n for n, _ in ss.hits("text" + before + value + " more")]
+    assert name not in found, "item #154 changed the table's boundaries: update this row and DECISIONS.md"
 
 
 # c. a range, in a repository of the test's own
@@ -349,7 +365,27 @@ def test_an_octopus_merge_is_a_range_not_read(ss, repo):
     head = git(repo, "rev-parse", "HEAD")
     assert len(git(repo, "rev-list", "--parents", "-n", "1", head).split()) == 4
     code, out, err = run(ss, "range", f"{base}..{head}")
-    assert (code, out) == (2, "") and "octopus" in err
+    assert code == 2 and out.splitlines() == [f"{head} (octopus merge, 3 parents): its own lines were not read"]
+    assert "octopus" in err
+
+
+def test_an_octopus_merge_does_not_hide_the_ranges_other_findings(ss, repo):
+    base = commit(repo, {"README": "x\n"})
+    first = commit(repo, {"f.txt": SECRET + "\n"})
+    for name in ("one", "two"):
+        git(repo, "switch", "-q", "-c", name, first)
+        commit(repo, {name + ".txt": name + "\n"})
+    git(repo, "switch", "-q", "main")
+    git(repo, "merge", "-q", "--no-ff", "--no-edit", "one", "two")
+    octopus = git(repo, "rev-parse", "HEAD")
+    later_line, later_value = FOUND[4][1], FOUND[4][2]  # the aws-key row
+    last = commit(repo, {"g.txt": later_line + "\n"})
+    code, out, err = run(ss, "range", f"{base}..{last}")
+    assert code == 2 and out.splitlines() == [
+        f"{first} f.txt:1: github-token: {SECRET_SHAPE}",
+        f"{last} g.txt:1: aws-key: {shape(later_value)}",
+        f"{octopus} (octopus merge, 3 parents): its own lines were not read"], err
+    assert "revoke it first" in err
 
 
 def test_one_value_on_two_lines_of_one_commit_is_two_findings(ss, repo):

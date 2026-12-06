@@ -40,6 +40,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ inputs.pr || github.event.workflow_run.pull_requests[0].number }}
           EVENT_HEAD: ${{ github.event.workflow_run.head_sha }}
+          RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          RUN_EVENT: ${{ github.event.workflow_run.event }}
         run: python3 kit/tools/review/ci_review.py decide
 
   review:
@@ -65,6 +67,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ inputs.pr || github.event.workflow_run.pull_requests[0].number }}
           EVENT_HEAD: ${{ github.event.workflow_run.head_sha }}
+          RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          RUN_EVENT: ${{ github.event.workflow_run.event }}
         run: python3 kit/tools/review/ci_review.py prepare
       - name: the model, with no tool (claude-code-action v1.0.269, its base action)
         id: model

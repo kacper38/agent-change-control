@@ -213,6 +213,169 @@ def test_the_required_contexts_are_the_ruleset_files():
     assert sorted(c["context"] for c in checks) == sorted(OWNER)
 
 
+# claude-review.yml itself
+# The review job of item #147, read at its final place once the owner has pushed it there, until then at the path a
+# session may write. It is read as text, like the gate, in the line forms of agent-approval-check.yml.
+REVIEW = "claude-review.yml"
+REVIEW_STAGED = ROOT / "tools" / "review" / "staged" / REVIEW
+REVIEW_MODEL = "claude-opus-5-5"
+REVIEW_ACTIONS = {"actions/checkout": re.search(r"actions/checkout@([0-9a-f]{40})",
+                                                (WORKFLOWS / "ci.yml").read_text()).group(1),
+                  "anthropics/claude-code-action/base-action": "61a9c274fa7110a66dfafc1bbbced03833eb25fe",
+                  "actions/upload-artifact": "cf430e030ddbb5b0abf93d22962f4752f3646cd9"}
+# the keys whose value may be an expression; each reads no title, body, label, comment or head ref
+REVIEW_EXPRESSION_KEYS = ("ref", "review", "GH_TOKEN", "PR_NUMBER", "EVENT_HEAD", "group", "claude_code_oauth_token",
+                          "EXECUTION_FILE", "name")
+_SECRET_OR_ENVIRONMENT = re.compile(r"""\bsecrets\b|(?:^|[\s{,])['"]?environment['"]?\s*:""")
+
+
+def review_text() -> str:
+    final = WORKFLOWS / REVIEW
+    return (final if final.exists() else REVIEW_STAGED).read_text()
+
+
+def review_jobs() -> dict:
+    body = review_text().split("\njobs:\n", 1)[1]
+    parts = re.split(r"^  ([a-z][a-z0-9_-]*):\n", body, flags=re.M)
+    return dict(zip(parts[1::2], parts[2::2]))
+
+
+def secret_holders(folder: pathlib.Path) -> list:
+    """Lines of a workflow other than claude-review.yml that name a secret or an environment, comments included."""
+    found = []
+    for wf in sorted(folder.glob("*.yml")) + sorted(folder.glob("*.yaml")):
+        if wf.name != REVIEW:
+            found += [f"{wf.name}:{n}" for n, ln in enumerate(wf.read_text().splitlines(), 1)
+                      if _SECRET_OR_ENVIRONMENT.search(ln)]
+    return found
+
+
+def test_the_review_starts_after_ci_or_by_hand_only():
+    text = review_text()
+    on = text.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
+    assert re.findall(r"^  ([a-z_]+):", on, re.M) == ["workflow_run", "workflow_dispatch"]
+    assert "workflows: [ci]" in on and "types: [completed]" in on
+    assert re.findall(r"^      ([a-z_]+):", on, re.M) == ["pr"]
+
+
+def test_the_review_grants_read_only_per_job():
+    text = review_text()
+    assert re.search(r"^permissions: \{\}$", text, re.M)
+    assert ": write" not in text and "id-token" not in text and "write-all" not in text
+    for name, job in review_jobs().items():
+        assert job.count("    permissions:\n") == 1, name
+        grants = re.match(r"(?:      \S.*\n)*", job.split("    permissions:\n", 1)[1]).group(0)
+        assert grants == "      contents: read\n      pull-requests: read\n", name
+
+
+def test_the_review_has_two_jobs_and_only_the_second_names_the_environment():
+    jobs = review_jobs()
+    assert list(jobs) == ["decide", "review"]
+    for job in jobs.values():
+        assert "    runs-on: ubuntu-24.04\n" in job and re.search(r"^    timeout-minutes: \d+$", job, re.M)
+    review = jobs["review"]
+    assert "    needs: decide\n" in review and "    if: needs.decide.outputs.review == 'yes'\n" in review
+    assert "    environment: claude-review\n" in review and "environment" not in jobs["decide"]
+    assert re.search(r"^    concurrency:\n      group: \S.*\n      cancel-in-progress: false$", review, re.M)
+    assert len(re.findall(r"environment\s*:", review_text())) == 1
+
+
+def test_the_review_uses_three_actions_at_full_shas():
+    text = review_text()
+    uses = re.findall(r"^\s*(?:-\s+)?uses:\s*(\S+)", text, re.M)
+    assert {u.split("@")[0] for u in uses} == set(REVIEW_ACTIONS)
+    assert all(u == f"{u.split('@')[0]}@{REVIEW_ACTIONS[u.split('@')[0]]}" for u in uses), uses
+    checkout = "      - uses: actions/checkout@" + REVIEW_ACTIONS["actions/checkout"]
+    with_lines = ("        with:\n          ref: ${{ github.event.repository.default_branch }}\n"
+                  "          persist-credentials: false\n          path: kit\n")
+    for name, job in review_jobs().items():
+        assert job.count(checkout) == 1 and with_lines in job.split(checkout, 1)[1][:len(with_lines) + 20], name
+
+
+def test_the_review_names_its_secret_once_as_the_token_input():
+    lines = [ln.strip() for ln in review_text().splitlines() if re.search(r"\bsecrets\b", ln)]
+    assert lines == ["claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}"]
+
+
+def test_no_other_workflow_names_a_secret_or_an_environment():
+    assert sorted(p.name for p in WORKFLOWS.glob("*.yml")) and secret_holders(WORKFLOWS) == []
+
+
+@pytest.mark.parametrize("name, body, hit", [
+    ("a.yml", "jobs:\n  x:\n    env:\n      T: ${{ secrets.T }}\n", True),
+    ("a.yml", "jobs:\n  x:\n    env:\n      T: ${{ secrets['T'] }}\n", True),
+    ("a.yml", "jobs:\n  x:\n    env:\n      T: ${{ toJSON(secrets) }}\n", True),
+    ("a.yml", "jobs:\n  x:\n    environment: prod\n", True),
+    ("a.yml", "jobs:\n  x: {environment: prod}\n", True),
+    ("a.yaml", "jobs:\n  x:\n    \"environment\":\n      name: prod\n", True),
+    ("a.yml", "jobs:\n  x:\n    secrets: inherit\n", True),
+    ("a.yml", "permissions: {}\njobs:\n  x:\n    runs-on: ubuntu-24.04\n", False),
+    (REVIEW, "jobs:\n  x:\n    environment: claude-review\n    env:\n      T: ${{ secrets.T }}\n", False),
+])
+def test_the_secret_rule_catches_its_break(tmp_path, name, body, hit):
+    (tmp_path / name).write_text(body)
+    assert bool(secret_holders(tmp_path)) is hit
+
+
+def test_the_review_puts_expressions_only_into_named_values():
+    lines = [ln.strip() for ln in review_text().splitlines() if "${{" in ln]
+    assert lines and all(re.match(r"(?:- )?([A-Za-z_-]+):", ln).group(1) in REVIEW_EXPRESSION_KEYS
+                         for ln in lines), lines
+    for ln in lines:
+        expr = " ".join(re.findall(r"\$\{\{(.*?)\}\}", ln))
+        assert not re.search(r"title|body|label|comment|head_ref|head_branch|head\.ref", expr), ln
+
+
+def test_the_review_runs_the_three_verbs_and_swallows_no_failure():
+    text = review_text()
+    runs = [ln.strip() for ln in text.splitlines() if re.match(r"\s*(?:-\s+)?run:", ln)]
+    assert runs == [f"run: python3 kit/tools/review/ci_review.py {v}" for v in ("decide", "prepare", "receipt")]
+    for word in ("continue-on-error", "always()", "failure()", "|| true", "cancelled()"):
+        assert word not in text, word
+
+
+def test_the_review_uploads_the_receipt_for_90_days_and_fails_without_one():
+    text = review_text()
+    upload = text.split("uses: actions/upload-artifact@", 1)[1]
+    assert "          retention-days: 90\n" in upload and "          if-no-files-found: error\n" in upload
+    assert "          path: review-receipt/\n" in upload
+    name = re.search(r"^          name: (.*)$", upload, re.M).group(1)
+    assert "${{ github.run_id }}" in name and "${{ github.run_attempt }}" in name
+
+
+def test_the_model_step_has_no_tool_a_budget_and_the_receipts_schema():
+    import importlib.util
+    import shlex
+
+    spec = importlib.util.spec_from_file_location("fresh_review", ROOT / "tools/review/fresh_review.py")
+    fresh = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fresh)
+    text = review_text()
+    step = text.split("uses: anthropics/claude-code-action/base-action@", 1)[1].split("\n      - ", 1)[0]
+    assert "          prompt_file: review-input/prompt.md\n" in step
+    assert "          settings: kit/tools/review/ci_settings.json\n" in step
+    args_block = step.split("          claude_args: >-\n", 1)[1]
+    args = shlex.split(" ".join(ln.strip() for ln in args_block.splitlines() if ln.startswith("            ")))
+    value = dict(zip(args, args[1:]))
+    assert value["--model"] == REVIEW_MODEL and int(value["--max-turns"]) <= 5
+    assert value["--max-budget-usd"] == "5" and value["--tools"] == ""
+    assert json.loads(value["--json-schema"]) == fresh.SCHEMA
+    assert not [a for a in args if re.match(r"--(allowed|disallowed)[-_]?tools|--dangerously|--permission", a, re.I)]
+    settings = json.loads((ROOT / "tools/review/ci_settings.json").read_text())
+    assert settings == {"permissions": {"defaultMode": "dontAsk", "allow": []},
+                        "env": {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}}
+
+
+def test_the_review_keeps_the_workflow_rules(tmp_path):
+    (tmp_path / REVIEW).write_text(review_text())
+    assert problems(tmp_path) == []
+
+
+def test_the_review_workflow_stands_at_its_place():
+    """Armed: red until the host moves the staged text to .github/workflows/ (item #147, decision 2)."""
+    assert (WORKFLOWS / REVIEW).exists() and not REVIEW_STAGED.exists()
+
+
 def test_the_gate_puts_no_event_text_into_a_shell_line():
     """An expression stands only as the value of the four keys that need one, so none sits in a `run:` line or in
     the lines of a `run: |` block (review 1 of #107)."""

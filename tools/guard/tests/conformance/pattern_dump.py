@@ -389,10 +389,10 @@ def build(guard: pathlib.Path):
     """(header, records, problems, report) of the file."""
     try:
         source = guard.read_text(encoding="utf-8")
-    except (OSError, ValueError) as exc:  # ValueError: not UTF-8
-        raise Fail(f"{guard} cannot be read: {type(exc).__name__}: {exc}") from exc
-    module, seen, others = load(guard)
-    tree = ast.parse(source)
+        tree = ast.parse(source)
+    except (OSError, SyntaxError, ValueError) as exc:  # ValueError: not UTF-8, or a NUL byte before 3.12
+        raise Fail(f"{guard} cannot be read as Python: {type(exc).__name__}: {exc}") from exc
+    module, seen, others = load(guard)  # a file that does not load: Fail inside load
     parents, calls = _parents(tree), _calls(tree)
     problems, records, bound, loaded = [], {}, set(), set()
     by_object = {id(obj): pair for pair, obj in seen.items()}

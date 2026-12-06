@@ -12,8 +12,8 @@ facts.py records it); a call of a function of `re` inside a function whose patte
 call whose pattern is built from data, with a recipe below (BUILT). Read from the file and its tree, never from a
 rule's run, so python3.9 and python3.13 write the same bytes. check fails, naming the id, when the dump differs
 (only lines moved is said so), a pattern has no site, a pattern method's call belongs to no pattern, a pattern
-is reached through a value the tool does not follow (a list, a bound method handed on), a function of re other
-than compile is called outside every def, a hand
+is reached through a value the tool does not follow (a list, a bound method handed on), a function of re is called
+outside every def other than in a compile call the load ran, a hand
 pattern's site has no `reads`, a look-around, backreference or conditional has no way or a pattern without one has
 a way other than `direct`, a built site has no recipe, or a way-A pattern fails plan section 4's conditions with
 no finding. Exit 0 good, 1 a check failed, 2 usage or a guard that does not load. Standard library, Python 3.9+.
@@ -391,7 +391,7 @@ def build(guard: pathlib.Path):
     module, seen, others = load(guard)
     tree = ast.parse(source)
     parents, calls = _parents(tree), _calls(tree)
-    problems, records, bound = [], {}, set()
+    problems, records, bound, loaded = [], {}, set(), set()
     by_object = {id(obj): pair for pair, obj in seen.items()}
 
     def add(rid, pair, line, built=None, site=None):
@@ -416,6 +416,7 @@ def build(guard: pathlib.Path):
                 raise Fail(f"{rid}: the tool cannot tell which compile call in the file made it")
             add(rid, by_object[id(obj)], call.lineno)
             bound.add(by_object[id(obj)])
+            loaded.add(call)
     for pair in sorted(set(seen) - bound):
         problems.append(f"a pattern compiled at load is bound to no module-level name: {pair[0][:80]!r}")
 
@@ -425,8 +426,8 @@ def build(guard: pathlib.Path):
         function = _function(parents, call)
         if not (_is_re(call.func) and call.func.attr in FLAG_ARG):
             continue
-        if function is None:
-            if call.func.attr != "compile":
+        if function is None:  # a compile call the load ran made a record above; any other is not followed
+            if call not in loaded:
                 problems.append(f"line {call.lineno}: re.{call.func.attr} outside every def is a call the tool "
                                 "does not follow")
             continue
@@ -741,7 +742,10 @@ def inventory(source: str) -> list:
 
 
 def inventory_rows(guard: pathlib.Path) -> list:
-    return ["== kind | name | count | lines"] + inventory(guard.read_text("utf-8"))
+    try:
+        return ["== kind | name | count | lines"] + inventory(guard.read_text("utf-8"))
+    except (OSError, SyntaxError, ValueError) as exc:  # ValueError: not UTF-8, or a NUL byte before 3.12
+        raise Fail(f"{guard} cannot be read as Python: {type(exc).__name__}: {exc}") from exc
 
 
 def cmd_inventory(args) -> int:

@@ -2,7 +2,8 @@
 """ci_review — the review of a labelled pull request in CI (item #147; plan rev 4, row 5.1). It gates nothing.
 
   python3 kit/tools/review/ci_review.py decide|prepare|receipt
-  python3 tools/review/ci_review.py environment   (the owner, once: reads back the environment's branch rule)
+  python3 tools/review/ci_review.py environment   (the owner, once, from a checkout of this repository: reads back
+                                                   the environment's branch rule and where the token lies)
 Run by .github/workflows/claude-review.yml from main's copy, with main in kit/ and no code of the pull request. Reads
 PR_NUMBER, EVENT_HEAD (empty on a manual start), GITHUB_REPOSITORY, GITHUB_REPOSITORY_OWNER; only `gh` reads GH_TOKEN.
 It starts no program but `gh`, with a list of words. decide: `review=yes` only after a `ci` run of a pull request that
@@ -27,6 +28,7 @@ import egress_screen  # noqa: E402
 from fresh_review import PROMPT_PATH, SCHEMA, effective_verdict, sha256  # noqa: E402
 
 LABEL = "claude-review"
+SECRET = "CLAUDE_CODE_OAUTH_TOKEN"  # its name only; this script never reads a value
 MODEL = "claude-opus-5-5"
 TOOLS_ALLOWED = ("StructuredOutput",)  # form A: the model has no tool; the CLI records its answer as this call
 TARGET = "claude"
@@ -92,12 +94,15 @@ def decide(env) -> dict:
     """The forge's answer to: does this pull request get a review now. Never reads a title, body or comment."""
     repo, owner = job_vars(env)
     number, event_head = env.get("PR_NUMBER", ""), env.get("EVENT_HEAD", "")
-    if env.get("GITHUB_EVENT_NAME") != "workflow_dispatch":  # after ci: only a pull request's run that succeeded
+    by_hand = env.get("GITHUB_EVENT_NAME") == "workflow_dispatch"  # the one signal of a start by hand
+    if not by_hand:  # after ci: only a pull request's run that succeeded, and its head
         conclusion, event = env.get("RUN_CONCLUSION", "")[:40], env.get("RUN_EVENT", "")[:40]
         if conclusion != "success":
             return {"yes": False, "why": f"ci's run concluded {conclusion or 'with nothing shown'}, not success"}
         if event != "pull_request":
             return {"yes": False, "why": f"ci's run was started by {event or 'no event shown'}, not pull_request"}
+        if not event_head:
+            return {"yes": False, "why": "the event of ci's run shows no head to compare"}
     if number == "":
         return {"yes": False, "why": "no pull request number (a run of ci without one)"}
     if not re.fullmatch(r"[1-9][0-9]{0,9}", number):
@@ -114,7 +119,7 @@ def decide(env) -> dict:
         d["why"] = f"its base is {base_ref}, not the default branch {default}"
     elif not isinstance(head, str) or not SHA.fullmatch(head):
         d["why"] = "the forge shows no full head SHA"
-    elif event_head and event_head != head:
+    elif not by_hand and event_head != head:
         d["why"] = f"the event's head {event_head[:40]} is not the forge's head {head}"
     elif LABEL not in [dig(lb, "name") for lb in pr.get("labels") or []]:
         d["why"] = f"no label {LABEL} on it now"
@@ -334,19 +339,25 @@ def cmd_receipt(env) -> int:
     return 0
 
 
+def found_or_none(path: str):
+    """The forge's object at path, or None on a 404; any other failed read stops."""
+    try:
+        return gh_json(path)
+    except Stop as stop:
+        if "(HTTP 404)" not in stop.msg:
+            raise
+        return None
+
+
 def cmd_environment(env) -> int:
-    """GET only, run by the owner with his login: does the environment LABEL accept the one branch main alone?"""
-    repo = env.get("GITHUB_REPOSITORY") or "{owner}/{repo}"  # gh fills the placeholders from the clone's origin
-    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+|\{owner\}/\{repo\}", repo):
-        raise Stop(2, "GITHUB_REPOSITORY is malformed")
+    """GET only, run by the owner with his login from a checkout of this repository: does the environment LABEL
+    accept the one branch main alone, and does the token lie in it and nowhere another workflow could read it?"""
+    repo = env.get("GITHUB_REPOSITORY", "{owner}/{repo}")  # unset: gh fills the placeholders from the checkout
+    if "GITHUB_REPOSITORY" in env and not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
+        raise Stop(2, "GITHUB_REPOSITORY is malformed (it must be owner/name)")
     path = f"repos/{repo}/environments/{LABEL}"
     try:
-        try:
-            found = gh_json(path)
-        except Stop as stop:
-            if "(HTTP 404)" not in stop.msg:
-                raise
-            found = None
+        found = found_or_none(path)
         policy = dig(found, "deployment_branch_policy")
         custom = isinstance(policy, dict) and policy.get("custom_branch_policies") is True \
             and policy.get("protected_branches") is False
@@ -356,11 +367,15 @@ def cmd_environment(env) -> int:
             items = got.get("branch_policies")
             alone = got.get("total_count") == 1 and isinstance(items, list) \
                 and [(dig(p, "type"), dig(p, "name")) for p in items] == [("branch", "main")]
-    except Stop as stop:  # any read but a 404 of the environment: no answer at all
+        repo_secret = found_or_none(f"repos/{repo}/actions/secrets/{SECRET}")  # the forge never returns a value
+        env_secret = found_or_none(f"{path}/secrets/{SECRET}")
+    except Stop as stop:  # any read but a 404 of the environment or a secret: no answer at all
         raise Stop(2, f"environment: the read failed: {stop.msg}") from stop
     checks = [(found is not None, f"the environment {LABEL} exists"),
               (custom, "its deployment branches are a custom policy (not protected branches, not every branch)"),
-              (alone, "that policy allows the one branch main and nothing else")]
+              (alone, "that policy allows the one branch main and nothing else"),
+              (repo_secret is None, f"no repository secret {SECRET}, which every workflow on any branch could read"),
+              (dig(env_secret, "name") == SECRET, f"the environment {LABEL} holds the secret {SECRET}")]
     for ok, what in checks:
         print(f"{'ok' if ok else 'FAIL'}: {what}")
     return 0 if all(ok for ok, _ in checks) else 1

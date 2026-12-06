@@ -322,6 +322,19 @@ def test_a_token_that_may_approve_is_a_fail_however_worded(sc, world, monkeypatc
     assert code == 1 and len(fails) == 1 and "may approve pull requests" in fails[0], out
 
 
+def test_a_rules_difference_and_a_token_that_may_approve_are_each_reported_once(sc, world):
+    """The token's lines are the full check less the check with no token: a rule's FAIL is not counted again as a
+    token line, and every other ruleset line stands once (delta review of 79dd0ed, finding 1)."""
+    _drop_check(world.live)
+    world.token = dict(TOKEN, can_approve_pull_request_reviews=True)
+    code, out, _ = run(sc)
+    lines = out.split("## Ruleset\n\n", 1)[1].split("\n\n", 1)[0].splitlines()
+    rule = [ln for ln in lines if ln.startswith("- FAIL rule required_status_checks")]
+    token = [ln for ln in lines if ln.startswith("- FAIL") and "may approve pull requests" in ln]
+    assert code == 1 and len(rule) == 1 and len(token) == 1, out
+    assert sorted(lines) == sorted(rule + token + [f"- {sc.NOT_READ_BYPASS}"]), out
+
+
 def test_a_listing_that_cannot_be_read_is_a_gap(sc, world):
     world.rulesets = None
     code, out, _ = run(sc)
@@ -392,6 +405,7 @@ def plant(w, author, labels):
 @pytest.mark.parametrize("author, labels", [
     ("mallory", ["type/agent-note", "status/backlog"]),  # (a) another author, even with the labels
     ("app/github-actions", []),  # (b) the job's author, without the job's label
+    ("github-actions[bot]", []),  # (b) the job's REST login, without the job's label (delta review, finding 2)
 ])
 def test_an_issue_that_is_not_the_jobs_is_never_written(sc, world, author, labels):
     other = plant(world, author, labels)
@@ -403,9 +417,10 @@ def test_an_issue_that_is_not_the_jobs_is_never_written(sc, world, author, label
     assert own.author == "app/github-actions" and "type/agent-note" in own.labels and "--bare" in own.body
 
 
-def test_the_jobs_own_issue_is_written_and_the_same_findings_add_no_comment(sc, world):
+@pytest.mark.parametrize("author", ["app/github-actions", "github-actions[bot]"])  # gh's name, the REST login
+def test_the_jobs_own_issue_is_written_and_the_same_findings_add_no_comment(sc, world, author):
     """(c) found by its list entry, read in full: the body's fingerprint is seen though the list carries no body."""
-    own = plant(world, "app/github-actions", ["type/agent-note", "status/backlog"])
+    own = plant(world, author, ["type/agent-note", "status/backlog"])
     run(sc, "--post")
     run(sc, "--post")
     issue = world.backend.get_issue(own)

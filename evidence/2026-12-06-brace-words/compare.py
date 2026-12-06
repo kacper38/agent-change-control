@@ -1,6 +1,7 @@
 """Item #130, run 5: the words _brace_expand builds, at 9e535ae (run 2's head) and in the working tree, compared.
 Seed 20261206, 200,000 words from the generator below. Run from the repository's root: python3 <this file>.
 Standard library only; prints counts only (no word), and exits 1 when any word differs.
+Run 6: a raise is compared by its reason; it counts as the cap's only when its reason is that version's _TOO_MANY_BUILT.
 """
 import random
 import subprocess
@@ -66,8 +67,8 @@ def _word(rng: random.Random, depth: int) -> str:
 def _run(mod, word: str):
     try:
         return ("words", mod._brace_expand(word))
-    except mod.CommandNotRead:
-        return ("cap", None)
+    except mod.CommandNotRead as exc:  # kept with its reason: two raises are equal only when their reasons are
+        return ("raised", str(exc))
 
 
 def main() -> int:
@@ -77,19 +78,26 @@ def main() -> int:
         new_src = f.read()
     old, new = _module("_brace_old", old_src), _module("_brace_new", new_src)
     rng = random.Random(SEED)
-    equal = different = raised_old = raised_new = built = 0
+    equal = different = built = 0
+    cap = {old: 0, new: 0}  # raised with that version's _TOO_MANY_BUILT
+    other = {old: 0, new: 0}  # raised with any other reason
     for _ in range(COUNT):
         word = _word(rng, 0)
         a, b = _run(old, word), _run(new, word)
-        raised_old += a[0] == "cap"
-        raised_new += b[0] == "cap"
+        for mod, got in ((old, a), (new, b)):
+            if got[0] == "raised":
+                if got[1] == mod._TOO_MANY_BUILT:
+                    cap[mod] += 1
+                else:
+                    other[mod] += 1
         built += a[0] == "words" and a[1] != [word]
         if a == b:
             equal += 1
         else:
             different += 1
     print(f"seed {SEED}; words {COUNT}; equal {equal}; different {different}; built other words at {OLD[:7]} "
-          f"{built}; raised at {OLD[:7]} {raised_old}; raised in the working tree {raised_new}; "
+          f"{built}; raised with the cap's reason at {OLD[:7]} {cap[old]}, in the working tree {cap[new]}; "
+          f"raised with another reason at {OLD[:7]} {other[old]}, in the working tree {other[new]}; "
           f"{time.monotonic() - t0:.1f} s")
     return 1 if different else 0
 

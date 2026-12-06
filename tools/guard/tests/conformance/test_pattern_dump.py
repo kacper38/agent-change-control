@@ -177,9 +177,29 @@ def test_inventory_of_a_missing_or_unparsable_file_is_one_line_and_exit_2(tmp_pa
     assert (r.returncode, len(r.stderr.splitlines()), "Traceback" in r.stderr) == (2, 1, False), r.stderr[-2000:]
 
 
-def test_check_of_a_missing_file_is_one_line_and_exit_2(tmp_path):
-    r = _tool("check", "--guard", str(tmp_path / "guard.py"))
+@pytest.mark.parametrize("text", [None, b"def (\n", b"x = '\xff'\n"])
+def test_check_of_a_missing_or_unparsable_file_is_one_line_and_exit_2(tmp_path, text):
+    copy = tmp_path / "guard.py"
+    if text is not None:
+        copy.write_bytes(text)
+    r = _tool("check", "--guard", str(copy))
     assert (r.returncode, len(r.stderr.splitlines()), "Traceback" in r.stderr) == (2, 1, False), r.stderr[-2000:]
+    assert "cannot be read" in r.stderr, r.stderr[-2000:]
+
+
+# inventory's own logic raising, in a process of its own: its ValueError reaches the caller, not Fail
+_INVENTORY_RAISES = ("import pathlib, sys; sys.path.insert(0, sys.argv[1]); import pattern_dump as p\n"
+                     "def planted(_source): raise ValueError('planted in inventory')\n"
+                     "p.inventory = planted\n"
+                     "try:\n    p.inventory_rows(p.GUARD)\n"
+                     "except ValueError as exc:\n    print(type(exc).__name__, exc)\n"
+                     "except p.Fail as exc:\n    print('Fail', exc)\n")
+
+
+def test_a_value_error_of_inventory_itself_is_not_turned_into_exit_2():
+    r = subprocess.run([sys.executable, "-c", _INVENTORY_RAISES, str(HERE)], capture_output=True, text=True,
+                       timeout=300)
+    assert (r.returncode, r.stdout) == (0, "ValueError planted in inventory\n"), r.stdout + r.stderr[-2000:]
 
 
 # write in a process of its own, into the folder argv[2] instead of the clone's dump

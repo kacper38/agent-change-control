@@ -69,12 +69,22 @@ def test_a_changed_hi_lex_setting_fails_check_by_name(tmp_path):
     assert "_hi_lex's setting commenters is '#'" in r.stderr, r.stderr[-3000:]
 
 
-# a form of setting the lexer the reader does not read: (what is changed, its replacement, what the exit names)
+# the lexer in a form the reader does not read: (what is changed, its replacement, the line the exit names)
+_C = '    lex.commenters = ""\n'
 FORMS = {
-    "a tuple assignment": ('    lex.whitespace_split = True\n    lex.commenters = ""\n',
-                           '    lex.whitespace_split, lex.commenters = True, ""\n', "a tuple or list target"),
-    "an annotated assignment": ('    lex.commenters = ""\n', '    lex.commenters: str = ""\n', "not a plain ="),
-    "setattr on the lexer": ('    lex.commenters = ""\n', '    setattr(lex, "commenters", "")\n', "setattr"),
+    "a tuple assignment": ('    lex.whitespace_split = True\n' + _C,
+                           '    lex.whitespace_split, lex.commenters = True, ""\n',
+                           'lex.whitespace_split, lex.commenters = True, ""'),
+    "an annotated assignment": (_C, '    lex.commenters: str = ""\n', 'lex.commenters: str = ""'),
+    "setattr on the lexer": (_C, '    setattr(lex, "commenters", "")\n', 'setattr(lex, "commenters", "")'),
+    "an augmented assignment": (_C, _C + '    lex.commenters += "#"\n', 'lex.commenters += "#"'),
+    "del of an attribute": (_C, _C + "    del lex.commenters\n", "del lex.commenters"),
+    "a for target": (_C, _C + '    for lex.commenters in ["#"]:\n        pass\n', 'for lex.commenters in ["#"]:'),
+    "an alias then changed": (_C, _C + '    alias = lex\n    alias.commenters = "#"\n', "alias = lex"),
+    "a method call": (_C, _C + '    lex.__setattr__("commenters", "#")\n', 'lex.__setattr__("commenters", "#")'),
+    "passed to a helper": (_C, _C + "    _configure(lex)\n", "_configure(lex)"),
+    "setattr with keywords only": (_C, '    setattr(**{"obj": lex, "name": "commenters", "value": ""})\n',
+                                   'setattr(**{"obj": lex, "name": "commenters", "value": ""})'),
 }
 
 
@@ -83,12 +93,15 @@ def test_a_setting_in_a_form_the_reader_does_not_read_exits_naming_it(tmp_path, 
     old, new, form = FORMS[name]
     r = _run(_copy(tmp_path, old, new), "check", tmp_path)
     assert (r.returncode, "_hi_lex's setting" in r.stderr, "Traceback" in r.stderr) == (1, False, False), r.stderr
-    assert "guard.py's _hi_lex configuration cannot be read" in r.stderr and form in r.stderr, r.stderr
+    assert "guard.py's _hi_lex configuration cannot be read" in r.stderr, r.stderr
+    assert form in r.stderr, r.stderr
 
 
 # a vectors file check cannot read: (its text or None for no file, what the one line names)
-UNREADABLE = {"missing": (None, "No such file"), "not JSON": ("{\n", "Expecting"),
-              "a hi_lex that is no object": ('{"hi_lex": []}\n', "no hi_lex object")}
+UNREADABLE = {"missing": (None, "No such file"), "not JSON": (b"{\n", "Expecting"),
+              "a hi_lex that is no object": (b'{"hi_lex": []}\n', "no hi_lex object"),
+              "not ASCII": (b'{"hi_lex": {}}\n\xc3\xa9\n', "can't decode"),
+              "a first line that is no object": (b"[]\n", "no hi_lex object")}
 
 
 @pytest.mark.parametrize("name", sorted(UNREADABLE))
@@ -99,7 +112,7 @@ def test_check_of_a_vectors_file_it_cannot_read_is_one_line_and_exit_1(tmp_path,
     if text is None:
         vectors.unlink()
     else:
-        vectors.write_text(text, encoding="ascii")
+        vectors.write_bytes(text)
     r = _run(here, "check", tmp_path)
     lines = r.stderr.splitlines()
     assert (r.returncode, len(lines), "Traceback" in r.stderr) == (1, 1, False), r.stderr[-3000:]

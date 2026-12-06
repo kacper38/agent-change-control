@@ -2,13 +2,16 @@
 """ci_review — the review of a labelled pull request in CI (item #147; plan rev 4, row 5.1). It gates nothing.
 
   python3 kit/tools/review/ci_review.py decide|prepare|receipt
+  python3 tools/review/ci_review.py environment   (the owner, once: reads back the environment's branch rule)
 Run by .github/workflows/claude-review.yml from main's copy, with main in kit/ and no code of the pull request. Reads
 PR_NUMBER, EVENT_HEAD (empty on a manual start), GITHUB_REPOSITORY, GITHUB_REPOSITORY_OWNER; only `gh` reads GH_TOKEN.
-It starts no program but `gh`, with a list of words. decide: `review=yes` only for an open pull request of this
-repository against the default branch that carries the label now, whose last `labeled` event names the owner.
+It starts no program but `gh`, with a list of words. decide: `review=yes` only after a `ci` run of a pull request that
+succeeded (RUN_CONCLUSION, RUN_EVENT; not on a manual start), for an open pull request of this repository against the
+default branch that carries the label now, whose last `labeled` event names the owner.
 prepare: decides again, reads text and diff through the API, screens them, then writes the input. receipt: checks
 the model's run (EXECUTION_FILE) and writes review-receipt/<head>.json for a clean one; exit 0 for every verdict.
 Exit 1: the forge cannot be read, the screen holds, the run is not clean. Exit 2: a malformed number, verb or variable.
+environment: one line per check; exit 0 all hold, 1 one fails (its line says FAIL), 2 a read other than a 404 failed.
 """
 import datetime as _dt
 import json
@@ -89,6 +92,12 @@ def decide(env) -> dict:
     """The forge's answer to: does this pull request get a review now. Never reads a title, body or comment."""
     repo, owner = job_vars(env)
     number, event_head = env.get("PR_NUMBER", ""), env.get("EVENT_HEAD", "")
+    if env.get("GITHUB_EVENT_NAME") != "workflow_dispatch":  # after ci: only a pull request's run that succeeded
+        conclusion, event = env.get("RUN_CONCLUSION", "")[:40], env.get("RUN_EVENT", "")[:40]
+        if conclusion != "success":
+            return {"yes": False, "why": f"ci's run concluded {conclusion or 'with nothing shown'}, not success"}
+        if event != "pull_request":
+            return {"yes": False, "why": f"ci's run was started by {event or 'no event shown'}, not pull_request"}
     if number == "":
         return {"yes": False, "why": "no pull request number (a run of ci without one)"}
     if not re.fullmatch(r"[1-9][0-9]{0,9}", number):
@@ -111,14 +120,14 @@ def decide(env) -> dict:
         d["why"] = f"no label {LABEL} on it now"
     else:
         events = gh_json(f"repos/{repo}/issues/{number}/events", paginate=True)
-        setters = [dig(e, "actor", "login") for e in events
-                   if dig(e, "event") == "labeled" and dig(e, "label", "name") == LABEL]
+        sets = [e for e in events if dig(e, "event") == "labeled" and dig(e, "label", "name") == LABEL]
+        setters = [dig(e, "actor", "login") for e in sets]
         if not setters:
             d["why"] = f"no `labeled` event for {LABEL}"
         elif setters[-1] != owner:
             d["why"] = f"the label {LABEL} was last set by {setters[-1]}, not by the owner {owner}"
-        else:
-            d.update(yes=True, setter=owner, pr=pr,
+        else:  # the time is recorded, not judged: a head pushed after it is reviewed too (decision 3 of run 2)
+            d.update(yes=True, setter=owner, set_at=dig(sets[-1], "created_at"), pr=pr,
                      why=f"the owner {owner} set {LABEL} on open pull request #{number}, head {head}")
     return d
 
@@ -208,9 +217,9 @@ def cmd_prepare(env) -> int:
     parts += [f"## Diff ({base_sha}...{head})", "", fence(diff, "diff"), ""]
     prompt = "\n".join(parts)
     state = {"pull_request": number, "repository": repo, "head": head, "base": default, "base_sha": base_sha,
-             "merge_base": merge_base, "label_set_by": d["setter"], "prompt_sha256": sha256(prompt),
-             "text_sha256": sha256(text), "diff_sha256": sha256(diff), "cut": cuts, "comments_in": len(mine),
-             "comments_left_out": left_out, "prompt_file": "tools/review/prompt.md",
+             "merge_base": merge_base, "label_set_by": d["setter"], "label_set_at": d["set_at"],
+             "prompt_sha256": sha256(prompt), "text_sha256": sha256(text), "diff_sha256": sha256(diff), "cut": cuts,
+             "comments_in": len(mine), "comments_left_out": left_out, "prompt_file": "tools/review/prompt.md",
              "frame_file": "tools/review/ci_frame.md",
              "diff_read": f"GET {compare} with {DIFF_ACCEPT}, two full SHAs, no branch name"}
     write_new(os.path.join(INPUT_DIR, "prompt.md"), prompt)
@@ -260,7 +269,8 @@ def check_run(entries) -> tuple:
         raise Stop(1, f"the result's subtype is {str(result.get('subtype'))[:40]!r}, not 'success'")
     denials = result.get("permission_denials")
     if not isinstance(denials, list) or denials:
-        raise Stop(1, f"permission_denials is not an empty list (a {type(denials).__name__} of {len(denials or '')})")
+        size = f" of {len(denials)}" if isinstance(denials, (list, str, dict)) else ""
+        raise Stop(1, f"permission_denials is not an empty list (a {type(denials).__name__}{size})")
     for e in entries:
         content = dig(e, "message", "content") if e.get("type") == "assistant" else None
         for call in content if isinstance(content, list) else []:  # a message that is a string holds no call
@@ -324,7 +334,39 @@ def cmd_receipt(env) -> int:
     return 0
 
 
-VERBS = {"decide": cmd_decide, "prepare": cmd_prepare, "receipt": cmd_receipt}
+def cmd_environment(env) -> int:
+    """GET only, run by the owner with his login: does the environment LABEL accept the one branch main alone?"""
+    repo = env.get("GITHUB_REPOSITORY") or "{owner}/{repo}"  # gh fills the placeholders from the clone's origin
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+|\{owner\}/\{repo\}", repo):
+        raise Stop(2, "GITHUB_REPOSITORY is malformed")
+    path = f"repos/{repo}/environments/{LABEL}"
+    try:
+        try:
+            found = gh_json(path)
+        except Stop as stop:
+            if "(HTTP 404)" not in stop.msg:
+                raise
+            found = None
+        policy = dig(found, "deployment_branch_policy")
+        custom = isinstance(policy, dict) and policy.get("custom_branch_policies") is True \
+            and policy.get("protected_branches") is False
+        alone = False
+        if custom:
+            got = gh_json(f"{path}/deployment-branch-policies?per_page=100")
+            items = got.get("branch_policies")
+            alone = got.get("total_count") == 1 and isinstance(items, list) \
+                and [(dig(p, "type"), dig(p, "name")) for p in items] == [("branch", "main")]
+    except Stop as stop:  # any read but a 404 of the environment: no answer at all
+        raise Stop(2, f"environment: the read failed: {stop.msg}") from stop
+    checks = [(found is not None, f"the environment {LABEL} exists"),
+              (custom, "its deployment branches are a custom policy (not protected branches, not every branch)"),
+              (alone, "that policy allows the one branch main and nothing else")]
+    for ok, what in checks:
+        print(f"{'ok' if ok else 'FAIL'}: {what}")
+    return 0 if all(ok for ok, _ in checks) else 1
+
+
+VERBS = {"decide": cmd_decide, "prepare": cmd_prepare, "receipt": cmd_receipt, "environment": cmd_environment}
 
 
 def main(argv: list, env=None) -> int:

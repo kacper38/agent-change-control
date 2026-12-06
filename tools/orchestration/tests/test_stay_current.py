@@ -472,7 +472,8 @@ def test_one_failure_never_hides_the_rest(sc, world, fail, gap):
     assert len(world.backend.list_issues()) == 1, "the other parts are still written"
 
 
-@pytest.mark.parametrize("keywords", [["subagent", 7], [], "subagent"], ids=["not-a-string", "empty", "no-list"])
+@pytest.mark.parametrize("keywords", [["subagent", 7], [], "subagent", ["subagent", ""]],
+                         ids=["not-a-string", "empty", "no-list", "empty-string"])
 def test_keywords_that_are_no_non_empty_list_of_strings_are_a_gap_of_each_part(sc, world, keywords):
     world.watch.write_text(json.dumps(dict(json.loads(world.watch.read_text()), keywords=keywords)))
     code, out, err = run(sc)

@@ -283,8 +283,8 @@ On the server and in CI:
   creates the environment with its rule (`main` alone), sets the token in it
   only (never as a repository or Dependabot secret), runs
   `python3 tools/review/ci_review.py environment` from a checkout of this
-  repository under his login, with no `GH_REPO` set (it changes which
-  repository is read), and keeps its output: the line
+  repository under his login, with no `GH_REPO` set (the verb refuses to
+  run while it is set), and keeps its output: the line
   `repository: <owner/name>`, which shows the repository read, then six
   `ok:` lines; then come the host's `git mv` commit and the first label.
 

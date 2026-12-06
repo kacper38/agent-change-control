@@ -12,7 +12,9 @@ default branch that carries the label now, whose last `labeled` event names the 
 prepare: decides again, reads text and diff through the API, screens them, then writes the input. receipt: checks
 the model's run (EXECUTION_FILE) and writes review-receipt/<head>.json for a clean one; exit 0 for every verdict.
 Exit 1: the forge cannot be read, the screen holds, the run is not clean. Exit 2: a malformed number, verb or variable.
-environment: one line per check; exit 0 all hold, 1 one fails (its line says FAIL), 2 a read other than a 404 failed.
+environment: reads GITHUB_REPOSITORY, else the repository `gh` resolves (GH_REPO when set, else the checkout's remote);
+its first line `repository: <owner/name>` shows which was read, then one line per check; exit 0 all hold, 1 one fails
+(its line says FAIL), 2 a read other than a 404 failed or the repository has no owner/name.
 """
 import datetime as _dt
 import json
@@ -352,9 +354,17 @@ def found_or_none(path: str):
 def cmd_environment(env) -> int:
     """GET only, run by the owner with his login from a checkout of this repository: does the environment LABEL
     accept the one branch main alone, and does the token lie in it and nowhere another workflow could read it?"""
-    repo = env.get("GITHUB_REPOSITORY", "{owner}/{repo}")  # unset: gh fills the placeholders from the checkout
-    if "GITHUB_REPOSITORY" in env and not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
+    named = r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"
+    asked = env.get("GITHUB_REPOSITORY", "{owner}/{repo}")  # unset: gh fills it from GH_REPO, else the checkout
+    if "GITHUB_REPOSITORY" in env and not re.fullmatch(named, asked):
         raise Stop(2, "GITHUB_REPOSITORY is malformed (it must be owner/name)")
+    try:  # resolved once, before any other read; every later read uses this name, never the placeholder
+        repo = dig(gh_json(f"repos/{asked}"), "full_name")
+    except Stop as stop:
+        raise Stop(2, f"environment: the repository read failed: {stop.msg}") from stop
+    if not isinstance(repo, str) or not re.fullmatch(named, repo):
+        raise Stop(2, f"environment: the repository read of repos/{asked} names no owner/name")
+    print(f"repository: {repo}")
     path = f"repos/{repo}/environments/{LABEL}"
     try:
         found = found_or_none(path)
@@ -368,6 +378,7 @@ def cmd_environment(env) -> int:
             alone = got.get("total_count") == 1 and isinstance(items, list) \
                 and [(dig(p, "type"), dig(p, "name")) for p in items] == [("branch", "main")]
         repo_secret = found_or_none(f"repos/{repo}/actions/secrets/{SECRET}")  # the forge never returns a value
+        bot_secret = found_or_none(f"repos/{repo}/dependabot/secrets/{SECRET}")
         env_secret = found_or_none(f"{path}/secrets/{SECRET}")
     except Stop as stop:  # any read but a 404 of the environment or a secret: no answer at all
         raise Stop(2, f"environment: the read failed: {stop.msg}") from stop
@@ -375,6 +386,7 @@ def cmd_environment(env) -> int:
               (custom, "its deployment branches are a custom policy (not protected branches, not every branch)"),
               (alone, "that policy allows the one branch main and nothing else"),
               (repo_secret is None, f"no repository secret {SECRET}, which every workflow on any branch could read"),
+              (bot_secret is None, f"no Dependabot secret {SECRET}, which a run started by Dependabot reads"),
               (dig(env_secret, "name") == SECRET, f"the environment {LABEL} holds the secret {SECRET}")]
     for ok, what in checks:
         print(f"{'ok' if ok else 'FAIL'}: {what}")

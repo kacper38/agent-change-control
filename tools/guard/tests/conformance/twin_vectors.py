@@ -127,8 +127,12 @@ def answer(fn, args):
 @functools.cache
 def _hi_lex_config():
     """Every setting guard.py's _hi_lex gives its lexer, read from its syntax tree: (the keywords of its one
-    shlex.shlex call, the attributes then set on the lexer), each a literal or a module-level name bound to one."""
-    tree = ast.parse(GUARD.read_text(encoding="utf-8"))
+    shlex.shlex call, the attributes then set on the lexer), each a literal or a module-level name bound to one.
+    An allow list: in _hi_lex the lexer's name may stand only as the target of that one call's assignment, as
+    `lexer.attr = literal` (one target, each attribute once), and as the iterable of a `for` (`for tok in lexer:`);
+    anywhere else it exits naming the line."""
+    text = GUARD.read_text(encoding="utf-8")
+    tree, source_lines = ast.parse(text), text.splitlines()
     names = {t.id: s.value for s in tree.body if isinstance(s, ast.Assign) for t in s.targets
              if isinstance(t, ast.Name)}
 
@@ -137,24 +141,26 @@ def _hi_lex_config():
 
     func = [f for f in tree.body if isinstance(f, ast.FunctionDef) and f.name == "_hi_lex"]
     nodes = list(ast.walk(func[0])) if func else []
-    try:  # a ValueError: not one lexer, an argument or setting that is no literal, one setting given twice
+    parent = {c: p for p in nodes for c in ast.iter_child_nodes(p)}
+    try:  # a ValueError: not one lexer, the lexer in a form not allowed, a value that is no literal, a setting twice
         (made,) = [n for n in nodes if isinstance(n, ast.Assign) and isinstance(n.value, ast.Call)
                    and ast.unparse(n.value.func) == "shlex.shlex"]
-        (var,) = [ast.unparse(t) for t in made.targets]
+        (var,) = [t.id for t in made.targets if isinstance(t, ast.Name)] if len(made.targets) == 1 else []
         called = {kw.arg: literal(kw.value) for kw in made.value.keywords}
         assigned = {}
         for n in nodes:
-            if isinstance(n, ast.Call) and ast.unparse(n.func) == "setattr" and ast.unparse(n.args[0]) == var:
-                raise ValueError(f"line {n.lineno}: setattr on {var}")
-            targets = n.targets if isinstance(n, ast.Assign) else [n.target] if isinstance(
-                n, (ast.AugAssign, ast.AnnAssign)) else []
-            for t in targets:
-                if isinstance(t, ast.Attribute) and ast.unparse(t.value) == var:
-                    if not isinstance(n, ast.Assign) or len(n.targets) != 1 or t.attr in assigned:
-                        raise ValueError(f"line {n.lineno}: {var}.{t.attr} set twice, or in a form not a plain =")
-                    assigned[t.attr] = literal(n.value)
-                elif any(isinstance(a, ast.Attribute) and ast.unparse(a.value) == var for a in ast.walk(t)):
-                    raise ValueError(f"line {n.lineno}: {var} is set through a tuple or list target")
+            if not isinstance(n, ast.Name) or n.id != var or n in made.targets:
+                continue
+            up = parent[n]
+            if isinstance(up, ast.For) and up.iter is n:
+                continue
+            at = parent.get(up)
+            if not (isinstance(up, ast.Attribute) and isinstance(at, ast.Assign) and at.targets == [up]):
+                raise ValueError(f"line {n.lineno}: {var} in a form the reader does not read: "
+                                 f"{source_lines[n.lineno - 1].strip()}")
+            if up.attr in assigned:
+                raise ValueError(f"line {n.lineno}: {var}.{up.attr} is set twice")
+            assigned[up.attr] = literal(at.value)
         if (len(made.value.args) != 1 or None in called or set(called) & set(assigned)
                 or "punctuation_chars" not in called or "whitespace" not in assigned):  # the vectors' arguments
             raise ValueError

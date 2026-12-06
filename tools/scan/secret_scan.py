@@ -4,8 +4,9 @@
 The patterns are the egress screen's table `SECRET_RES` (tools/egress/egress_screen.py), imported and not copied,
 and the kit's canary: `acc-canary-` and 32 lower-case hexadecimal digits, a shape no provider issues. One narrowing,
 the calibration's, for `openai-anthropic-key` only: no finding where a letter or a digit stands directly before the
-match (`risk-assessment-...` holds `sk-` inside a word), unless it ends an escape (`\\n`, `\\r`, `\\t` as two
-characters) or a percent code (`%20`). There is no allow list. A finding is one line: commit, path, line, pattern
+match (`risk-assessment-...` holds `sk-` inside a word), unless it ends an escape written as text (`\\n`, `\\r`, `\\t`
+as two characters, a backslash-u and four hexadecimal digits, a backslash-x and two) or a percent sign and two
+hexadecimal digits (`%20`, `%3D`). There is no allow list. A finding is one line: commit, path, line, pattern
 and the match's shape (each lower-case letter as `a`, each capital as `A`, each digit as `0`, other characters as
 they are), one line for each place. The value, a part of it or a hash of it is never printed: the job's log is public.
 

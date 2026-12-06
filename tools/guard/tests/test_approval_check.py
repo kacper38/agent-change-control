@@ -279,7 +279,10 @@ def listed(*names, status="modified", previous=None):
     "tools/review/fresh_review.py", "tools/review/prompt.md", "bin/fresh-review", ".github/hooks/guard.json",
     ".github/instructions/review.instructions.md", "tools/review/tests/test_fresh_review.py", ".github/agents/x.md",
     ".github/copilot-instructions.md", ".claude/agents/code-reviewer.md", "tools/x/pyproject.toml", "pytest.ini",
-    ".pytest.ini", "tox.ini", "setup.cfg", "ruff.toml", ".ruff.toml",
+    ".pytest.ini", "tox.ini", "setup.cfg", "ruff.toml", ".ruff.toml", "tools/x/pytest.ini", "tools/x/.pytest.ini",
+    "tools/x/tox.ini", "tools/x/setup.cfg", "tools/x/ruff.toml", "tools/x/.ruff.toml", "tools/rs/Cargo.toml",
+    "tools/rs/guard/Cargo.toml", "tools/rs/Cargo.lock", "tools/rs/.cargo/config.toml", ".cargo/config.toml",
+    ".claude/settings.local.json", ".github/skills/orchestrate/SKILL.md",
 ])
 def test_the_merge_gate(ac, path):
     assert ac.gate_path(path)
@@ -300,7 +303,8 @@ def test_every_gate_entry_has_a_row(ac):
     """A new GATE entry without a row in test_the_merge_gate fails here, so the list and its test stay one."""
     rows = {p for p in test_the_merge_gate.pytestmark[0].args[1]}
     assert all(any(r == g or (g.endswith("/") and r.startswith(g)) for r in rows) for g in ac.GATE)
-    assert all(any(r.rsplit("/", 1)[-1] == n for r in rows) for n in ac.GATE_NAMES)
+    assert all(any(r.rsplit("/", 1)[-1] == n and "/" in r for r in rows) for n in ac.GATE_NAMES)  # below the root
+    assert all(any(f"/{d}/" in r for r in rows) for d in ac.GATE_DIRS)
 
 
 @pytest.mark.parametrize("text, until", [
@@ -340,6 +344,7 @@ def test_no_pause_file_no_pause(ac):
     (listed("tools/rs/tests/twins.rs"), 1),
     (listed("tools/rs/tests/fixtures/new.json", status="added"), 1),
     (listed("tools/rs/src/attestation.rs", status="removed"), 1),                       # "test" inside a word only
+    (listed("docs/latest.md", status="removed"), 1),
     (listed("docs/new.md", status="renamed", previous="docs/old.md"), 1),
 ])
 def test_what_the_pause_covers(ac, files, changed):
@@ -365,6 +370,13 @@ def test_what_the_pause_covers(ac, files, changed):
     (listed("web/a.spec.js", status="removed"), 1, "test file removed"),
     (listed("web/__tests__/a.js", status="removed"), 1, "test file removed"),
     (listed("pytest.ini", status="added"), 1, "merge gate: pytest.ini"),            # review 2: pytest settings
+    (listed("tools/rs/Cargo.toml"), 1, "merge gate: tools/rs/Cargo.toml"),          # review 3: Rust's test settings
+    (listed(".claude/settings.local.json", status="added"), 1, "merge gate"),        # review 3: hooks switched off
+    (listed("tools/rs/src/parser_tests.rs", status="removed"), 1, "test file removed"),
+    (listed("pkg/testdata/a.json", status="removed"), 1, "test file removed"),
+    (listed("spec/foo_spec.rb", status="removed"), 1, "test file removed"),
+    (listed("src/Tests/a.cs", status="removed"), 1, "test file removed"),
+    (listed("src/FooTest.java", status="removed"), 1, "test file removed"),
     (listed("a.md", "b.md"), 3, "2 of 3"),                                     # the forge cut the listing short
     (listed("a.md"), None, "of None"),
     ([{"status": "modified"}], 1, "no name"),
@@ -459,8 +471,8 @@ def test_the_pause_file_stays_out_of_the_kit():
 
 
 def test_main_the_posted_reason_fits_the_forges_140_characters(ac, tmp_path):
-    """Reviews 1 and 2: a description over 140 characters would lose the reason; the poster cuts at 140. The
-    longest path of the gate, and a long removed test file."""
+    """Reviews 1 to 3: the poster cuts a description at 140 characters, so the reason comes first and a long path
+    of the gate, or a long removed test file, keeps its name."""
     root = paused_tree(tmp_path)
     for files in (listed("tools/orchestration/tests/test_assert_run_ruleset.py"),
                   listed("tools/guard/tests/conformance/test_twin_vectors.py", status="removed")):
@@ -468,4 +480,4 @@ def test_main_the_posted_reason_fits_the_forges_140_characters(ac, tmp_path):
         run_on(ac, forge, root, "2026-12-06")
         call = next(c for c in forge.calls if any("/statuses/" in a for a in c))
         text = next(a.split("=", 1)[1] for a in call if a.startswith("description="))
-        assert status(forge) == "pending" and text.endswith(files[0]["filename"]) and len(text) <= 140, text
+        assert status(forge) == "pending" and files[0]["filename"] in text and len(text) <= 140, text

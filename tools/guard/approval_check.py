@@ -42,19 +42,24 @@ SKEW = _dt.timedelta(minutes=5)  # the runner's clock against the forge's
 PAUSE_FILE = ".github/approval-pause.json"
 # The merge gate (item #168): what decides whether a pull request merges, the review receipt that `merge-ready`
 # wants, the hooks, instructions and agent definitions of both harnesses, the test and lint settings, and the tests of
-# the gate's code. A pull request that changes one of these (a folder by its prefix), or a file named in GATE_NAMES
-# anywhere, waits for the owner's approval during a pause too.
+# the gate's code. A pull request that changes one of these (a folder by its prefix), a file named in GATE_NAMES or
+# anything in a folder named in GATE_DIRS, wherever it stands, waits for the owner's approval during a pause too.
+# The list fits this repository: the pause file exists only here (it is not in kit.manifest).
 GATE = ("tools/guard/approval_check.py", "tools/guard/decision_line.py", "tools/guard/tests/test_approval_check.py",
         "tools/guard/tests/test_decision_line.py", "tools/tracker/tracker.py", "tools/tracker/tests/",
         "tools/orchestration/assert_run.py", "tools/orchestration/tests/test_assert_run.py",
         "tools/orchestration/tests/test_assert_run_ruleset.py", "tools/review/fresh_review.py",
         "tools/review/prompt.md", "tools/review/tests/test_fresh_review.py", "bin/fresh-review", "tools/testguard/",
         ".github/workflows/", ".github/rulesets/", ".github/hooks/", ".github/instructions/", ".github/agents/",
-        ".github/copilot-instructions.md", PAUSE_FILE, ".claude/guard.json", ".claude/settings.json",
-        ".claude/agents/", ".claude/skills/orchestrate/")
+        ".github/copilot-instructions.md", ".github/skills/orchestrate/", PAUSE_FILE, ".claude/guard.json",
+        ".claude/settings.json", ".claude/settings.local.json", ".claude/agents/", ".claude/skills/orchestrate/")
 GATE_NAMES = ("AGENTS.md", "CLAUDE.md", "conftest.py", "pyproject.toml", "pytest.ini", ".pytest.ini", "tox.ini",
-              "setup.cfg", "ruff.toml", ".ruff.toml")
-TEST_FOLDERS = ("tests", "test", "__tests__")
+              "setup.cfg", "ruff.toml", ".ruff.toml", "Cargo.toml", "Cargo.lock")
+GATE_DIRS = (".cargo",)
+# a test or a fixture by a word of its path, any letter case: tests/, test_x, x_test., x_tests., x.test., x.spec.,
+# spec/, fixtures/, testdata/, __tests__/, tests.rs; and FooTest.java, FooTests.cs by the capital
+_TEST_WORD_RE = re.compile(r"(^|[/_.\-])(tests?|specs?|fixtures?|testdata)([/_.\-]|$)")
+_TEST_CAMEL_RE = re.compile(r"[a-z0-9]Tests?\.[^/]*$")
 _DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
 
@@ -89,17 +94,15 @@ def agent_work(pr: dict, commits: list, ident: dict) -> Optional[str]:
 
 def gate_path(path: str) -> bool:
     """True for a path of the merge gate: an entry of GATE, a path under a GATE folder, or a GATE_NAMES file."""
+    parts = path.split("/")
     return (any(path == g or (g.endswith("/") and path.startswith(g)) for g in GATE)
-            or path.rsplit("/", 1)[-1] in GATE_NAMES)
+            or parts[-1] in GATE_NAMES or any(p in GATE_DIRS for p in parts[:-1]))
 
 
 def is_test_file(path: str) -> bool:
-    """A test or a fixture: under a TEST_FOLDERS folder, a file whose stem is `tests` or `test` (Rust's `tests.rs`),
-    or named test_*, *_test.*, *.test.* or *.spec.*."""
-    parts = path.split("/")
-    name = parts[-1]
-    return (any(p in TEST_FOLDERS for p in parts[:-1]) or name.split(".", 1)[0] in ("tests", "test")
-            or name.startswith("test_") or any(m in name for m in ("_test.", ".test.", ".spec.")))
+    """A test or a fixture, by _TEST_WORD_RE on the lower-case path or _TEST_CAMEL_RE on the file name. A false
+    match costs an /approve, the safe direction."""
+    return bool(_TEST_WORD_RE.search(path.lower()) or _TEST_CAMEL_RE.search(path))
 
 
 def pause_until(root: str) -> Optional[str]:
@@ -160,7 +163,7 @@ def judge(pr: dict, commits: list, ident: dict, approvals: Callable[[], list], c
             if refusal is None:
                 return "success", (f"no /approve needed until {until} (owner's pause, {PAUSE_FILE}): "
                                    "merge gate untouched")
-            return "pending", f"waiting for /approve of {head[:12]}; pause to {until} not for: {refusal}"
+            return "pending", f"pause to {until} not for {refusal}; waiting for /approve of {head[:12]}"
         return "pending", f"waiting for /approve {head} by a writer; agent work: {why}"
     return "success", f"approved by {approval.login} ({approval.form}) for {head[:12]}"
 

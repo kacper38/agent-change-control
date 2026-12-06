@@ -472,6 +472,18 @@ def test_one_failure_never_hides_the_rest(sc, world, fail, gap):
     assert len(world.backend.list_issues()) == 1, "the other parts are still written"
 
 
+@pytest.mark.parametrize("keywords", [["subagent", 7], [], "subagent"], ids=["not-a-string", "empty", "no-list"])
+def test_keywords_that_are_no_non_empty_list_of_strings_are_a_gap_of_each_part(sc, world, keywords):
+    world.watch.write_text(json.dumps(dict(json.loads(world.watch.read_text()), keywords=keywords)))
+    code, out, err = run(sc)
+    sections = dict(re.findall(r"^## (.+)\n((?:(?!## ).*\n)*)", out, re.M))
+    for name in ("Claude Code", "VS Code"):
+        gaps = [ln for ln in sections[name].splitlines() if ln.startswith("- GAP")]
+        assert gaps and all("watch.json" in g and "keywords" in g for g in gaps), out
+    assert "Ruleset" in sections and "GAP" not in sections["Ruleset"], out
+    assert code == 1 and "Traceback" not in out + err, out + err
+
+
 @pytest.mark.parametrize("stderr", [
     b"gh: Resource not accessible by integration (HTTP 403)\nAuthorization: token ghp_" + b"a" * 36 + b"\n",
     b"HTTP 403: Forbidden for ghp_" + b"b" * 36 + b" " + b"x" * 400 + b"\nAccept: application/vnd.github+json\n",

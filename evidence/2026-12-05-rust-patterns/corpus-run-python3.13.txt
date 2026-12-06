@@ -1,0 +1,31 @@
+command: python3.13 tools/guard/tests/conformance/pattern_dump.py evidence evidence/2026-12-05-rust-patterns | interpreter: Python 3.13.13 | head: cdf0f9ff0b9f72d2e820610c659b5438f7b070ae
+guard 0.13.0 sha256 c8cf6b77e134de7793b25a989a0db48dace98128030b34c5fecbcb5a987936b6
+cases: 4939 (conformance_cases.all_cases(), through conformance_runner.run_cases)
+dump: 112 records, 110 distinct (text, flags) pairs
+the guard's own patterns at load: 99 (gate G0: 99)
+after the corpus: 105 (gate G0: 104)
+compiled while the corpus ran, beyond load:
+    _gh_graphql_path:re.sub:1 _github_api_path:re.sub:1 _tracker_seg:re.sub:1
+    _git_local_remote:re.match:1
+    _graphql_fields:re.search:1
+    rule_protected_branch:re.search[hotfix]
+    rule_protected_branch:re.search[main]
+    rule_protected_branch:re.search[release]
+gate G0's beyond load (facts.py: every rule on every fixture event, in-process), not compiled here:
+    _gc_targets:re.match:1
+seen by the run, not in the dump: 0
+in the dump, never compiled by the run (a path no case reaches, or a value no case sends):
+    _gc_targets:re.match:1
+    _git_remote_add_local:re.match:1
+    _git_remote_add_local:re.match:2
+    _graphql_verdict:re.search:1
+    _receipt_failed:re.fullmatch[0000000000000000000000000000000000000000]
+compiled by the standard library on the guard's behalf (not counted): 6
+    flags 0 | '%(?:\\((?P<key>.*?)\\))?(?P<modifiers>[-#0-9 +*.hlL]*?)[eEfFgGdiouxXcrs%]'
+    flags 0 | '(?s:git\\-123\\-fix)\\Z'
+    flags 0 | '(?s:hf\\-123)\\Z'
+    flags 0 | '(?s:step\\-2)\\Z'
+    flags 0 | '[.。．｡]'
+    flags 256 | '[^\\w@%+=:,./-]'
+compiled by the standard library while this tool loaded the guard: 1
+    flags 256 | '[^\\w@%+=:,./-]'

@@ -1,9 +1,14 @@
 //! Twin of the guard's `str` methods in the forms it calls: `split()`, `split(sep)`,
 //! `split(sep, n)`, `rsplit(sep, n)`, `strip()`, `strip(chars)`, `lstrip()`, `lstrip(chars)`,
 //! `rstrip(chars)` and `splitlines()`. White space is `str.isspace`'s (U+001C to U+001F as
-//! well, which Rust's is not); line breaks are `splitlines`'s, not `lines()`'s.
+//! well, which Rust's is not); line breaks are `splitlines`'s, not `lines()`'s. Python's
+//! `ValueError` of an empty separator is an error value.
 
-use serde_json::Value as J;
+use serde_json::{Value as J, json};
+
+/// Python's `ValueError: empty separator` of `split` and `rsplit`.
+#[derive(Debug, PartialEq)]
+pub struct ValueError;
 
 pub fn is_space(c: char) -> bool {
     c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)
@@ -21,19 +26,25 @@ pub fn split_space(s: &str) -> Vec<&str> {
     s.split(is_space).filter(|t| !t.is_empty()).collect()
 }
 
-/// `s.split(sep)` and `s.split(sep, n)`; `sep` is not empty.
-pub fn split<'a>(s: &'a str, sep: &str, n: Option<usize>) -> Vec<&'a str> {
-    match n {
+/// `s.split(sep)` and `s.split(sep, n)`.
+pub fn split<'a>(s: &'a str, sep: &str, n: Option<usize>) -> Result<Vec<&'a str>, ValueError> {
+    if sep.is_empty() {
+        return Err(ValueError);
+    }
+    Ok(match n {
         None => s.split(sep).collect(),
         Some(n) => s.splitn(n + 1, sep).collect(),
-    }
+    })
 }
 
 /// `s.rsplit(sep, n)`: the cuts made from the right.
-pub fn rsplit<'a>(s: &'a str, sep: &str, n: usize) -> Vec<&'a str> {
+pub fn rsplit<'a>(s: &'a str, sep: &str, n: usize) -> Result<Vec<&'a str>, ValueError> {
+    if sep.is_empty() {
+        return Err(ValueError);
+    }
     let mut out: Vec<&str> = s.rsplitn(n + 1, sep).collect();
     out.reverse();
-    out
+    Ok(out)
 }
 
 /// `strip`, `lstrip` and `rstrip`: white space when `chars` is None, else each of its characters.
@@ -66,11 +77,12 @@ pub fn splitlines(s: &str) -> Vec<&str> {
 pub(super) fn answer(f: &str, args: &[J]) -> Option<J> {
     let s = |i: usize| args.get(i).and_then(J::as_str);
     let n = |i: usize| args.get(i).and_then(J::as_u64).map(|n| n as usize);
+    let err = |r: Result<Vec<&str>, ValueError>| r.map_or(json!({"raises": "ValueError"}), J::from);
     Some(match (f, args.len()) {
         ("str.split", 1) => J::from(split_space(s(0)?)),
-        ("str.split", 2) => J::from(split(s(0)?, s(1)?, None)),
-        ("str.split", 3) => J::from(split(s(0)?, s(1)?, Some(n(2)?))),
-        ("str.rsplit", 3) => J::from(rsplit(s(0)?, s(1)?, n(2)?)),
+        ("str.split", 2) => err(split(s(0)?, s(1)?, None)),
+        ("str.split", 3) => err(split(s(0)?, s(1)?, Some(n(2)?))),
+        ("str.rsplit", 3) => err(rsplit(s(0)?, s(1)?, n(2)?)),
         ("str.strip", 1 | 2) => J::from(strip(s(0)?, s(1), true, true)),
         ("str.lstrip", 1 | 2) => J::from(strip(s(0)?, s(1), true, false)),
         ("str.rstrip", 2) => J::from(strip(s(0)?, s(1), false, true)),
@@ -91,7 +103,6 @@ pub(super) fn set(f: &str) -> Option<fn(char) -> bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     /// Python's `"a".split("")` and `"a".rsplit("", 1)` raise `ValueError: empty separator`.
     #[test]
@@ -100,6 +111,9 @@ mod tests {
         for args in [json!(["a", ""]), json!(["a", "", 1])] {
             assert_eq!(answer("str.split", args.as_array().unwrap()), raises);
         }
-        assert_eq!(answer("str.rsplit", json!(["a", "", 1]).as_array().unwrap()), raises);
+        assert_eq!(
+            answer("str.rsplit", json!(["a", "", 1]).as_array().unwrap()),
+            raises
+        );
     }
 }

@@ -2,16 +2,18 @@
 """secret-scan — secrets in the lines a range of commits adds (plan rev 4, row 4.6; item #146).
 
 The patterns are the egress screen's table `SECRET_RES` (tools/egress/egress_screen.py), imported and not copied,
-and the kit's canary: `acc-canary-` and 32 lower-case hexadecimal digits, a shape no provider issues. One narrowing:
-a pattern that begins with a fixed prefix is no finding where a letter or a digit stands directly before the match
-(`risk-assessment-...` holds `sk-` inside a word). There is no allow list. A finding is one line: commit, path, line,
-pattern and the match's shape (each lower-case letter as `a`, each capital as `A`, each digit as `0`, other
-characters as they are). The value, a part of it or a hash of it is never printed: the job's log is public.
+and the kit's canary: `acc-canary-` and 32 lower-case hexadecimal digits, a shape no provider issues. One narrowing,
+the calibration's, for `openai-anthropic-key` only: no finding where a letter or a digit stands directly before the
+match (`risk-assessment-...` holds `sk-` inside a word), unless it ends an escape (`\\n`, `\\r`, `\\t` as two
+characters) or a percent code (`%20`). There is no allow list. A finding is one line: commit, path, line, pattern
+and the match's shape (each lower-case letter as `a`, each capital as `A`, each digit as `0`, other characters as
+they are), one line for each place. The value, a part of it or a hash of it is never printed: the job's log is public.
 
-  secret_scan.py range A..B   each commit of A..B that is no merge (its message and the lines it adds), then the
-                              lines the range adds as a whole (the merge base of A and B to B, so a line a merge
-                              adds is read too). One line per finding on stdout, a summary on stderr; exit 0 clean,
-                              1 on a finding, 2 when the range cannot be read
+  secret_scan.py range A..B   each commit of A..B, its message and the lines it adds; for a merge, the lines its tree
+                              adds to git's own merge of its two parents (`--remerge-diff`), and an octopus merge
+                              exits 2. Then the lines the range adds as a whole (the merge base of A and B to B), for
+                              a value no commit's read found in that path. One line per finding on stdout, a summary
+                              on stderr; exit 0 clean, 1 on a finding, 2 when the range cannot be read
   secret_scan.py ci           the range of the CI event, from EVENT, PR_BASE, PR_HEAD, PUSH_BEFORE and PUSH_AFTER:
                               pull_request reads PR_BASE..PR_HEAD, push reads PUSH_BEFORE..PUSH_AFTER; any other
                               event, a missing value or one that is not 40 hexadecimal digits (or is forty zeros)
@@ -44,18 +46,18 @@ def _egress():
 
 
 CANARY_PREFIX = "acc-canary-"
-# The patterns of the table that begin with a fixed prefix; the other four bound their match themselves.
-PREFIXED = {"private-key", "github-token", "aws-key", "openai-anthropic-key", "slack-token", "huggingface-token",
-            "npm-token", "gitlab-token", "google-api-key", "age-secret-key", "jwt", "azure-account-key", "canary"}
-_NOT_INSIDE_A_WORD = r"(?<![^\W_])"  # no letter or digit directly before the match
+# The one pattern the calibration narrowed (`sk-` inside a word): no letter or digit directly before the match,
+# unless it ends an escape written as two characters (`\n`, `\r`, `\t`) or a percent code (`%20`, `%3D`).
+NARROWED = "openai-anthropic-key"
+_AT_A_BOUNDARY = r"(?:(?<![^\W_])|(?<=\\[nrt])|(?<=%[0-9A-Fa-f]{2}))"
 
 
 def _narrow(name: str, rx: "re.Pattern") -> "re.Pattern":
-    return re.compile(_NOT_INSIDE_A_WORD + "(?:" + rx.pattern + ")", rx.flags) if name in PREFIXED else rx
+    return re.compile(_AT_A_BOUNDARY + "(?:" + rx.pattern + ")", rx.flags) if name == NARROWED else rx
 
 
 PATTERNS = [(name, _narrow(name, rx)) for name, rx in _egress().SECRET_RES]
-PATTERNS.append(("canary", _narrow("canary", re.compile(re.escape(CANARY_PREFIX) + "[0-9a-f]{32}"))))
+PATTERNS.append(("canary", re.compile(re.escape(CANARY_PREFIX) + "[0-9a-f]{32}")))
 
 GIT = ["git", "--no-pager", "-c", "core.quotePath=false"]
 DIFF = ["diff-tree", "-r", "-p", "-M", "-U0", "--text", "--no-color", "--no-ext-diff", "--no-textconv",
@@ -154,30 +156,34 @@ def scan_range(spec: str) -> tuple:
         raise Unread(f"{spec!r} is no range A..B")
     a, b = _verify(a), _verify(b)
     stats = {"commits": 0, "lines": 0, "message_lines": 0, "binary": 0}
-    findings, seen = [], set()
+    findings = []
 
-    def read(commit: str, lines: list) -> None:
+    def read(commit: str, lines: list, skip=frozenset()) -> None:
         for path, n, text in lines:
-            for name, value in hits(text):
-                if path == MESSAGE or (path, name, value) not in seen:
-                    findings.append((commit, path, n, name, value))
-                    seen.add((path, name, value))
+            findings.extend((commit, path, n, name, value) for name, value in hits(text)
+                            if (path, name, value) not in skip)
 
-    for c in git("rev-list", "--reverse", "--no-merges", f"{a}..{b}").decode().split():
+    for c in git("rev-list", "--reverse", f"{a}..{b}").decode().split():
         stats["commits"] += 1
-        message = git("cat-file", "commit", c).partition(b"\n\n")[2].decode("utf-8", errors="replace")
-        message_lines = message.splitlines()
+        header, _, message = git("cat-file", "commit", c).partition(b"\n\n")
+        parents = sum(1 for line in header.split(b"\n") if line.startswith(b"parent "))
+        message_lines = message.decode("utf-8", errors="replace").splitlines()
         stats["message_lines"] += len(message_lines)
         read(c, [(MESSAGE, i, text) for i, text in enumerate(message_lines, 1)])
-        lines, binary = added_lines(git(*DIFF, "--root", c))
+        if parents > 2:  # git skips the remerge of an octopus, with a warning and exit 0
+            raise Unread(f"{c} is an octopus merge ({parents} parents): its own lines cannot be read")
+        # a merge: the lines its tree adds to git's own merge of its two parents (conflict resolution or more)
+        lines, binary = added_lines(git(*DIFF, "--remerge-diff" if parents == 2 else "--root", c))
         stats["lines"] += len(lines)
         stats["binary"] += len(binary)
         read(c, lines)
+    # the net: what the range adds as a whole, for a value no commit's read found in that path
+    found = {(path, name, value) for _, path, _, name, value in findings}
     base = git("merge-base", a, b).decode().strip()
     lines, binary = added_lines(git(*DIFF, base, b))
     stats["lines"] += len(lines)
     stats["binary"] += len(binary)
-    read(b, lines)
+    read(b, lines, found)
     return findings, stats
 
 

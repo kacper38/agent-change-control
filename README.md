@@ -610,7 +610,7 @@ variables (`KZ_TRACKER_REPO`, `KZ_TRACKER_AREA`, `KZ_TRACKER_ADO_MODE`,
   built at run time). `range A..B` reads each commit, merges included (message
   and added lines) and the range as a whole; `ci` takes the range of the
   pull request or of the push to `main` from the event, and the job `guards`
-  runs it (item #146, once the owner pushes the step). The scanner and the
+  runs it (item #146, the step in `ci.yml` since `f9ff6a9`). The scanner and the
   table run from the pull request's own head, so a pull request that edits
   them is judged by its edited copy (backstops: the forge's own scanning, the
   owner's approval of the head, the test guard). A finding is commit,

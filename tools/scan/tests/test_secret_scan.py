@@ -372,14 +372,16 @@ def test_an_octopus_merge_is_a_range_not_read(ss, repo):
     assert len(git(repo, "rev-list", "--parents", "-n", "1", head).split()) == 4
     code, out, err = run(ss, "range", f"{base}..{head}")
     assert code == 2 and out.splitlines() == [f"{head} (octopus merge, 3 parents): its own lines were not read"]
-    assert_octopus_err(err, [head])
+    assert_octopus_err(err, [head], found=False)
 
 
-def assert_octopus_err(err: str, octopi: list) -> None:
-    """The stderr line names the octopus merges and says only their own lines were not read."""
+def assert_octopus_err(err: str, octopi: list, found: bool) -> None:
+    """The stderr line names the octopus merges, says only their own lines were not read, and ends on the findings."""
     lines = [ln for ln in err.splitlines() if "octopus" in ln]
     assert len(lines) == 1 and all(c in lines[0] for c in octopi), err
     assert "their own lines were not read" in lines[0] and "the range was not read" not in err, err
+    ending = "exit 2, the findings above stand" if found else "exit 2, no finding in the lines read"
+    assert lines[0].endswith(ending), err
 
 
 def test_an_octopus_merge_does_not_hide_the_ranges_other_findings(ss, repo):
@@ -399,7 +401,7 @@ def test_an_octopus_merge_does_not_hide_the_ranges_other_findings(ss, repo):
         f"{last} g.txt:1: aws-key: {shape(later_value)}",
         f"{octopus} (octopus merge, 3 parents): its own lines were not read"], err
     assert "revoke it first" in err
-    assert_octopus_err(err, [octopus])
+    assert_octopus_err(err, [octopus], found=True)
 
 
 def test_one_value_on_two_lines_of_one_commit_is_two_findings(ss, repo):
@@ -470,6 +472,7 @@ def test_ci_an_octopus_merge_in_the_events_range_exits_2_after_the_findings(ss, 
     assert code == 2 and out.splitlines() == [
         f"{last} g.txt:1: github-token: {SECRET_SHAPE}",
         f"{octopus} (octopus merge, 3 parents): its own lines were not read"], err
+    assert_octopus_err(err, [octopus], found=True)
 
 
 @pytest.mark.parametrize("env, says", [

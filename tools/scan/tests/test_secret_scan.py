@@ -135,6 +135,41 @@ def test_a_name_with_sk_inside_a_word_is_no_key(ss, egress, found):
     assert ss.hits(text) == []
 
 
+# The narrowing is the calibration's, for one pattern only. Before a value: a letter, an escape written as two
+# characters (backslash and n) and a percent code (a one-line PEM bundle, `Bearer%20...`, `key%3D...`).
+ESCAPE_N = "\\" + "n"
+BEFORE = {"letter": "x", "escape": ESCAPE_N, "percent-20": "%20", "percent-3D": "%3D"}
+# These four bound their match in the table itself (tools/egress/egress_screen.py): the scan takes them as they are.
+SELF_BOUNDED = {"azure-devops-pat", "basic-auth-header", "connection-string", "assignment"}
+UNNARROWED = [row for row in FOUND if row[0] not in SELF_BOUNDED | {"openai-anthropic-key"}]
+
+
+def test_only_the_calibrated_pattern_is_narrowed(ss, egress):
+    table = dict(egress.SECRET_RES)
+    changed = [name for name, rx in ss.PATTERNS if name in table and rx.pattern != table[name].pattern]
+    assert changed == ["openai-anthropic-key"]
+
+
+@pytest.mark.parametrize("before", BEFORE.values(), ids=BEFORE.keys())
+@pytest.mark.parametrize("name, line, value", UNNARROWED, ids=[row[0] for row in UNNARROWED])
+def test_a_value_directly_after_a_letter_an_escape_or_a_percent_code_is_found(ss, name, line, value, before):
+    assert (name, value) in ss.hits("text" + before + value + " more")
+
+
+KEY = FOUND[5][2]  # the openai-anthropic-key row's value
+KEY_BEFORE = {"escape-n": ESCAPE_N, "escape-r": "\\" + "r", "escape-t": "\\" + "t", "percent-20": "%20",
+              "percent-3D": "%3D", "space": "key ", "quote": "'", "double-quote": '"'}
+
+
+@pytest.mark.parametrize("before", KEY_BEFORE.values(), ids=KEY_BEFORE.keys())
+def test_a_key_after_an_escape_a_percent_code_a_space_or_a_quote_is_found(ss, before):
+    assert ("openai-anthropic-key", KEY) in ss.hits("text" + before + KEY)
+
+
+def test_a_key_directly_after_a_letter_is_still_no_finding(ss):
+    assert ss.hits("ta" + KEY) == []
+
+
 # c. a range, in a repository of the test's own
 def git(repo: pathlib.Path, *args: str) -> str:
     r = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, env=ENV)
@@ -260,6 +295,86 @@ def test_the_line_number_is_the_new_files(ss, repo):
     c = commit(repo, {"f.txt": "".join(lines)})
     code, out, _ = run(ss, "range", f"{base}..{c}")
     assert code == 1 and out.splitlines() == [f"{c} f.txt:4: github-token: {SECRET_SHAPE}"]
+
+
+def conflicted_merge(repo: pathlib.Path) -> str:
+    """main and feat each change a.txt; `git merge feat` on main stops at the conflict. The base's name."""
+    base = commit(repo, {"a.txt": "a\n"})
+    git(repo, "switch", "-q", "-c", "feat")
+    commit(repo, {"a.txt": "feat\n"})
+    git(repo, "switch", "-q", "main")
+    commit(repo, {"a.txt": "main\n"})
+    r = subprocess.run(["git", "merge", "-q", "feat"], cwd=repo, capture_output=True, text=True, env=ENV)
+    assert r.returncode == 1 and "CONFLICT" in r.stdout + r.stderr
+    return base
+
+
+def test_a_line_a_merge_resolution_adds_and_a_later_commit_removes_is_found_under_the_merge(ss, repo):
+    base = conflicted_merge(repo)
+    merge = commit(repo, {"a.txt": "feat\n" + SECRET + "\n"}, "merge feat")
+    last = commit(repo, {"a.txt": "feat\n"})
+    assert len(git(repo, "rev-list", "--parents", "-n", "1", merge).split()) == 3
+    code, out, err = run(ss, "range", f"{base}..{last}")
+    assert code == 1 and out.splitlines() == [f"{merge} a.txt:2: github-token: {SECRET_SHAPE}"], err
+
+
+def test_a_value_in_a_merge_commits_message_is_found(ss, repo):
+    base = conflicted_merge(repo)
+    merge = commit(repo, {"a.txt": "feat\n"}, "merge feat\n\nresolved with " + SECRET + "\n")
+    code, out, err = run(ss, "range", f"{base}..{merge}")
+    assert code == 1 and out.splitlines() == [f"{merge} (message):3: github-token: {SECRET_SHAPE}"], err
+
+
+def test_a_clean_merge_adds_no_finding_of_its_own_and_no_line_twice(ss, repo):
+    base = commit(repo, {"README": "x\n"})
+    git(repo, "switch", "-q", "-c", "feat")
+    on_feat = commit(repo, {"f.txt": SECRET + "\n"})
+    git(repo, "switch", "-q", "main")
+    on_main = commit(repo, {"g.txt": "a\n" + SECRET + "\n"})
+    git(repo, "merge", "-q", "--no-ff", "--no-edit", "feat")
+    merge = git(repo, "rev-parse", "HEAD")
+    code, out, err = run(ss, "range", f"{base}..{merge}")
+    assert code == 1 and sorted(out.splitlines()) == sorted([f"{on_feat} f.txt:1: github-token: {SECRET_SHAPE}",
+                                                             f"{on_main} g.txt:2: github-token: {SECRET_SHAPE}"])
+    assert "3 commit(s)" in err  # the merge is read too
+
+
+def test_an_octopus_merge_is_a_range_not_read(ss, repo):
+    base = commit(repo, {"README": "x\n"})
+    for name in ("one", "two"):
+        git(repo, "switch", "-q", "-c", name, base)
+        commit(repo, {name + ".txt": name + "\n"})
+    git(repo, "switch", "-q", "main")
+    git(repo, "merge", "-q", "--no-ff", "--no-edit", "one", "two")
+    head = git(repo, "rev-parse", "HEAD")
+    assert len(git(repo, "rev-list", "--parents", "-n", "1", head).split()) == 4
+    code, out, err = run(ss, "range", f"{base}..{head}")
+    assert (code, out) == (2, "") and "octopus" in err
+
+
+def test_one_value_on_two_lines_of_one_commit_is_two_findings(ss, repo):
+    base = commit(repo, {"README": "x\n"})
+    c = commit(repo, {"f.txt": SECRET + "\nbetween\n" + SECRET + "\n"})
+    code, out, _ = run(ss, "range", f"{base}..{c}")
+    assert code == 1 and out.splitlines() == [f"{c} f.txt:1: github-token: {SECRET_SHAPE}",
+                                              f"{c} f.txt:3: github-token: {SECRET_SHAPE}"]
+
+
+def test_the_same_value_again_in_a_later_commit_is_found_under_that_commit(ss, repo):
+    base = commit(repo, {"README": "x\n"})
+    first = commit(repo, {"f.txt": SECRET + "\n"})
+    again = commit(repo, {"f.txt": SECRET + "\n" + SECRET + "\n"})
+    code, out, _ = run(ss, "range", f"{base}..{again}")
+    assert code == 1 and out.splitlines() == [f"{first} f.txt:1: github-token: {SECRET_SHAPE}",
+                                              f"{again} f.txt:2: github-token: {SECRET_SHAPE}"]
+
+
+def test_the_whole_range_pass_adds_nothing_a_commit_read_found(ss, repo):
+    base = commit(repo, {"README": "x\n"})
+    first = commit(repo, {"f.txt": SECRET + "\n"})
+    moved = commit(repo, {"f.txt": "a line above\n" + SECRET + "\n"})  # the value now stands on line 2
+    code, out, _ = run(ss, "range", f"{base}..{moved}")
+    assert code == 1 and out.splitlines() == [f"{first} f.txt:1: github-token: {SECRET_SHAPE}"]
 
 
 # d. verbs and exit codes

@@ -99,6 +99,7 @@ def _move(after, to):
 
 # a setting or the lexer's assignment where it does not always run before the lexer is read: (old, new, the line)
 _L = "    lex = shlex.shlex(text, posix=True, punctuation_chars=_HI_PUNCT)\n"
+_W = '    lex.whitespace = " \\t\\r"\n'
 PLACES = {
     "a setting inside an if": (_C, '    if text:\n        lex.commenters = ""\n', 'lex.commenters = ""'),
     "a setting inside the try before the for": (*_move("    try:\n", '        lex.commenters = ""\n'),
@@ -107,6 +108,7 @@ PLACES = {
         _C, '    def _later(lex):\n        lex.commenters = ""\n', 'lex.commenters = ""'),
     "a setting after the statement that holds the for": (*_move("        return None\n", _C), 'lex.commenters = ""'),
     "the lexer's assignment inside an if": (_L, "    if text:\n    " + _L, _L.strip()),
+    "a setting before the lexer's assignment": (_L + _W, _W + _L, _W.strip()),
 }
 
 

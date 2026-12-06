@@ -285,6 +285,13 @@ def test_the_hook_without_a_resource_module(guard_path, tmp_path, monkeypatch):
     assert cpu is None, cpu
 
 
+# Run 11 (the review of run 10's finding 2): the CPU bound drops only where the platform has no resource module; a
+# platform that should have it and has not fails here instead of passing the timed rows without the bound
+def test_the_cpu_bound_is_read_wherever_the_platform_has_resource():
+    assert resource is not None or sys.platform == "win32", (
+        f"no resource module on {sys.platform}: the timed rows' 2 s CPU bound is not read")
+
+
 # Run 5 (the review of run 4's finding 1): the H3 lines whose words stay under the cap, read by _brace_expand itself:
 # 30,000 `{}` are 30,000 pairs the second pass looks at as sequences and leaves as text (one word, the line); the
 # sequence 200 groups deep builds 200 `a` and then 1 2 3, which only the second pass gives

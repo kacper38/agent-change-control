@@ -96,12 +96,12 @@ class Forge:
         log = self.bin / "log"
         return [json.loads(ln) for ln in log.read_text().splitlines()] if log.exists() else []
 
-    def run(self, verb: str, script=SCRIPT, path=None, **env):
-        base = {"PATH": f"{self.bin}:/usr/bin:/bin" if path is None else path, "PR_NUMBER": "7", "EVENT_HEAD": "",
+    def run(self, verb: str, script=SCRIPT, path=None, **env):  # a variable given as None is left out
+        base = {"PATH": f"{self.bin}:/usr/bin:/bin" if path is None else path, "PR_NUMBER": "7", "EVENT_HEAD": HEAD,
                 "GITHUB_REPOSITORY": REPO, "GITHUB_REPOSITORY_OWNER": OWNER, "GITHUB_OUTPUT": str(self.output),
                 "GITHUB_RUN_ID": "4242", "GITHUB_RUN_ATTEMPT": "1", "GITHUB_WORKFLOW_SHA": BASE,
                 "GITHUB_EVENT_NAME": "workflow_run", "RUN_CONCLUSION": "success", "RUN_EVENT": "pull_request"}
-        base.update(env)
+        base = {k: v for k, v in {**base, **env}.items() if v is not None}
         r = subprocess.run([sys.executable, str(script), verb], cwd=self.ws, env=base, capture_output=True,
                            text=True, timeout=60)
         return r.returncode, r.stdout + r.stderr
@@ -164,11 +164,18 @@ def test_a_ci_run_that_failed_or_was_no_pull_requests_says_no_before_reading_the
 
 @pytest.mark.parametrize("env", [{"GITHUB_EVENT_NAME": "workflow_run", "RUN_CONCLUSION": "success",
                                   "RUN_EVENT": "pull_request"},
-                                 {"GITHUB_EVENT_NAME": "workflow_dispatch", "RUN_CONCLUSION": "", "RUN_EVENT": ""}])
+                                 {"GITHUB_EVENT_NAME": "workflow_dispatch", "RUN_CONCLUSION": "", "RUN_EVENT": "",
+                                  "EVENT_HEAD": ""}])
 def test_a_successful_ci_run_of_a_pull_request_or_a_start_by_hand_says_yes(tmp_path, env):
     f = Forge(tmp_path, answers())
     rc, out = f.run("decide", **env)
     assert rc == 0 and f.out() == "review=yes\n", out
+
+
+def test_a_ci_run_whose_event_shows_no_head_says_no_and_why_before_reading_the_forge(tmp_path):
+    f = Forge(tmp_path, answers())
+    rc, out = f.run("decide", EVENT_HEAD="")
+    assert rc == 0 and f.out() == "review=no\n" and "shows no head" in out and f.calls() == [], out
 
 
 def test_the_time_of_the_last_labeled_event_is_in_the_state_and_the_receipt(tmp_path):
@@ -441,19 +448,60 @@ def test_a_receipt_without_the_state_of_prepare_is_exit_1(tmp_path):
 
 ENV = f"repos/{REPO}/environments/claude-review"
 POLICIES = ENV + "/deployment-branch-policies?per_page=100"
+SECRET = "CLAUDE_CODE_OAUTH_TOKEN"
+REPO_SECRET, ENV_SECRET = f"repos/{REPO}/actions/secrets/{SECRET}", f"{ENV}/secrets/{SECRET}"
+SECRET_ANSWER = {"name": SECRET, "created_at": "2026-12-06T08:00:00Z", "updated_at": "zz-never-printed"}
 
 
-def environment(policy=None, names=("main",)) -> dict:
+def environment(policy=None, names=("main",), repo=REPO) -> dict:  # no repository secret: its read answers 404
     policy = {"protected_branches": False, "custom_branch_policies": True} if policy is None else policy
-    return {ENV: [{"name": "claude-review", "deployment_branch_policy": policy or None}],
-            POLICIES: [{"total_count": len(names), "branch_policies": [{"name": n, "type": "branch"} for n in names]}]}
+    env = f"repos/{repo}/environments/claude-review"
+    return {env: [{"name": "claude-review", "deployment_branch_policy": policy or None}],
+            env + "/deployment-branch-policies?per_page=100":
+                [{"total_count": len(names), "branch_policies": [{"name": n, "type": "branch"} for n in names]}],
+            f"{env}/secrets/{SECRET}": [SECRET_ANSWER]}
 
 
 def test_an_environment_that_accepts_main_alone_is_exit_0_by_get_only(tmp_path):
     f = Forge(tmp_path, environment())
     rc, out = f.run("environment")
-    assert rc == 0 and out.count("ok: ") == 3 and "FAIL" not in out, out
-    assert [c[:3] for c in f.calls()] == [["api", "--method", "GET"]] * 2, f.calls()
+    assert rc == 0 and out.count("ok: ") == 5 and len(out.splitlines()) == 5 and "FAIL" not in out, out
+    assert [c[:3] for c in f.calls()] == [["api", "--method", "GET"]] * 4, f.calls()
+    assert {REPO_SECRET, ENV_SECRET} <= {c[-1] for c in f.calls()} and "zz-never-printed" not in out, f.calls()
+
+
+def test_the_owners_call_without_github_repository_reads_the_clones_repository(tmp_path):
+    f = Forge(tmp_path, environment(repo="{owner}/{repo}"))
+    rc, out = f.run("environment", GITHUB_REPOSITORY=None)
+    assert rc == 0 and out.count("ok: ") == 5, out
+    assert len(f.calls()) == 4 and all(c[-1].startswith("repos/{owner}/{repo}/") for c in f.calls()), f.calls()
+
+
+@pytest.mark.parametrize("value", ["", "kit", "a/b/c", "a/b;id", "{owner}/{repo}", "a/b\n"])
+def test_a_malformed_github_repository_is_exit_2_before_gh(tmp_path, value):
+    f = Forge(tmp_path, environment())
+    rc, out = f.run("environment", GITHUB_REPOSITORY=value)
+    assert rc == 2 and "GITHUB_REPOSITORY" in out and f.calls() == [], out
+
+
+@pytest.mark.parametrize("table, check", [
+    ({**environment(), REPO_SECRET: [SECRET_ANSWER]}, "no repository secret"),
+    ({k: v for k, v in environment().items() if k != ENV_SECRET}, "holds the secret"),
+])
+def test_a_token_outside_the_environment_alone_is_exit_1_and_names_the_check(tmp_path, table, check):
+    f = Forge(tmp_path, table)
+    rc, out = f.run("environment")
+    fails = [ln for ln in out.splitlines() if ln.startswith("FAIL: ")]
+    assert rc == 1 and len(fails) == 1 and check in fails[0] and "zz-never-printed" not in out, out
+
+
+@pytest.mark.parametrize("table, path", [({**environment(), REPO_SECRET: "<http 500>"}, REPO_SECRET),
+                                         ({**environment(), ENV_SECRET: "<http 500>"}, ENV_SECRET),
+                                         ({**environment(), ENV_SECRET: "<html>"}, ENV_SECRET)])
+def test_a_failed_read_of_a_secret_is_exit_2(tmp_path, table, path):
+    f = Forge(tmp_path, table)
+    rc, out = f.run("environment")
+    assert rc == 2 and "the read failed" in out and path in out and "Traceback" not in out, out
 
 
 @pytest.mark.parametrize("table, check", [

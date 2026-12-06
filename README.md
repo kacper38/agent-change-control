@@ -279,7 +279,9 @@ On the server and in CI:
   [`docs/ADO-ADMIN.md`](docs/ADO-ADMIN.md).
 - GitHub, since item #147: `claude-review.yml` runs from `main` after `ci` or
   by hand, gates nothing, and alone names a secret, the owner's
-  `CLAUDE_CODE_OAUTH_TOKEN` in the environment `claude-review` (`main` only).
+  `CLAUDE_CODE_OAUTH_TOKEN` in the environment `claude-review`, whose rule
+  (`main` alone) the owner sets and reads back with
+  `python3 tools/review/ci_review.py environment`.
 
 ## Status and verification
 
@@ -635,7 +637,7 @@ variables (`KZ_TRACKER_REPO`, `KZ_TRACKER_AREA`, `KZ_TRACKER_ADO_MODE`,
   and the guard still read the local receipt.
 - The review in CI (`.github/workflows/claude-review.yml`, item #147) is
   advisory: no required check and not `merge-ready` reads it. The owner sets
-  the label `claude-review` on a pull request; after `ci` ends on its head,
+  the label `claude-review` on a pull request; after `ci` passes on its head,
   or when he starts the workflow by hand with `pr`, `main`'s copy of the job
   reviews it. `tools/review/ci_review.py` counts the label only when its last
   `labeled` event names the owner, reads the text and the diff between two

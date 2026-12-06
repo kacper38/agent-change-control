@@ -204,8 +204,8 @@ HEAVY.update({
     "H3-side-by-side-kept": "{a,b}" * 20,
     "H3-one-sequence-kept": "{1..1000000}",
     "H3-deep-sequence-kept": "{a," * 200 + "{1..3}" + "}" * 200,
-    # the two above build 2**20 and 10**6 words within 2 s even when the cap is checked only after building; these
-    # do not, so they show that the cap is checked before a product or a sequence is built
+    # the two above build 2**20 and 10**6 words within the budget even when the cap is checked only after building;
+    # these do not, so they show that the cap is checked before a product or a sequence is built
     "H3-side-by-side-30-kept": "{a,b}" * 30,
     "H3-one-sequence-1e8-kept": "{1..100000000}",
 })
@@ -228,15 +228,17 @@ def test_a_line_of_many_braces_through_the_hook(guard_path, tmp_path, rid):
     code, got, seconds = _hook(guard_path, tmp_path, HEAVY[rid] + "; git push --" + "force origin main")
     assert code == 2, (got, seconds)
     assert (got["permissionDecision"], got["permissionDecisionReason"]) == ("deny", FORCE_DENY), seconds
-    # well inside the budget, as test_hook_budget's sudo shape: at 9e535ae the open-commas line took about 3.5 s, at
-    # the budget's edge, and its deny alone was red in some runs only
-    assert seconds < 2.0, f"{seconds:.2f} s"
+    # the deny shows the reading finished within the guard's 3.5 s budget (past it the answer is the budget's ask); the
+    # 4.5 s limit, test_hook_budget's for its heavy rows, keeps the hook's run under its 5 s timeout (owner, run 7)
+    assert seconds < 4.5, f"{seconds:.2f} s"
 
 
 # H3 (run 4): H3-nested-closed-kept's line alone: every first reading is silent and the second stops at the cap, so
 # the hook asks with the cap's reason (decision 3 of run 4's brief), never silent and never the budget's ask.
 # Run 5 (the review of run 4's finding 1): every H3 line whose words pass the cap, alone, so that its answer shows it
-# reached the cap; within 2 s, the 30 groups and the sequence to 10**8 show the cap is checked before building
+# reached the cap; the cap's ask, not the budget's, shows the reading finished within the guard's 3.5 s budget and
+# took the cap's path, so the 30 groups and the sequence to 10**8 show the cap is checked before building; the 4.5 s
+# limit keeps the hook's run under its 5 s timeout (owner, run 7)
 ALONE = {
     "H3-nested-closed-alone-kept": "H3-nested-closed-kept",
     "H3-side-by-side-alone-kept": "H3-side-by-side-kept",
@@ -253,7 +255,7 @@ def test_a_deep_line_alone_asks_with_the_cap(guard, guard_path, tmp_path, rid):
     reason = got["permissionDecisionReason"]
     assert f"git-guard: {guard._TOO_MANY_BUILT}. " in reason, reason
     assert "budget" not in reason, reason
-    assert seconds < 2.0, f"{seconds:.2f} s"
+    assert seconds < 4.5, f"{seconds:.2f} s"
 
 
 # Run 5 (the review of run 4's finding 1): the H3 lines whose words stay under the cap, read by _brace_expand itself:

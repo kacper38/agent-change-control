@@ -246,3 +246,67 @@ def test_the_gate_runs_the_two_scripts_and_posts():
     text = gate()
     assert "python3 tools/guard/approval_check.py --post" in text
     assert "python3 tools/guard/decision_line.py --post" in text
+
+
+# stay-current.yml (item #143): at .github/workflows/, moved there from tools/orchestration/staged/ by the host
+STAY = WORKFLOWS / "stay-current.yml"
+STAGED = ROOT / "tools" / "orchestration" / "staged" / "stay-current.yml"
+
+
+def stay_current() -> str:
+    return (STAY if STAY.exists() else STAGED).read_text()
+
+
+def test_stay_current_starts_daily_and_by_hand():
+    text = stay_current()
+    on = text.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
+    assert re.findall(r"^  ([a-z_]+):", on, re.M) == ["schedule", "workflow_dispatch"]
+    crons = re.findall(r'^    - cron: "([^"]*)"$', on, re.M)
+    assert len(crons) == 1 and on.count("cron") == 1
+    minute, hour, *rest = crons[0].split()
+    assert minute.isdigit() and minute != "0" and hour.isdigit() and rest == ["*", "*", "*"]
+
+
+def test_stay_current_grants_contents_read_and_issues_write_at_the_top_only():
+    text = stay_current()
+    top = text.split("\npermissions:\n", 1)[1].split("\n\n", 1)[0].splitlines()
+    assert top == ["  contents: read", "  issues: write"] and text.count("permissions:") == 1
+
+
+def test_stay_current_pins_checkout_as_ci_does():
+    pin = re.search(r"uses: (actions/checkout@[0-9a-f]{40})", (WORKFLOWS / "ci.yml").read_text()).group(1)
+    text = stay_current()
+    assert [m.group(1) for m in map(_USES.match, text.splitlines()) if m] == [pin]
+    assert re.search(r"^          persist-credentials: false$", text, re.M)
+
+
+def test_stay_current_reads_no_secret_and_puts_no_expression_in_a_shell_line():
+    text = stay_current()
+    assert "secrets." not in text and text.count("${{") == 1
+    assert [ln.strip() for ln in text.splitlines() if "${{" in ln] == ["GH_TOKEN: ${{ github.token }}"]
+
+
+def test_stay_current_runs_the_script_once():
+    runs = [ln.strip().lstrip("- ") for ln in stay_current().splitlines() if re.match(r"\s*(-\s+)?run:", ln)]
+    assert runs == ["run: python3 tools/orchestration/stay_current.py run --post"]
+
+
+def test_stay_current_job_shape():
+    text = stay_current()
+    assert re.findall(r"^  ([a-z-]+):$", text.split("\njobs:\n", 1)[1], re.M) == ["stay-current"]
+    for line in ("name: stay-current", "    name: stay-current", "    runs-on: ubuntu-24.04",
+                 "    timeout-minutes: 5", "  group: stay-current", "  cancel-in-progress: false"):
+        assert re.search("^" + re.escape(line) + "$", text, re.M), line
+    assert not re.search(r"name:.*: ", text)
+
+
+def test_stay_current_keeps_the_workflow_rules(tmp_path):
+    (tmp_path / "stay-current.yml").write_text(stay_current())
+    assert problems(tmp_path) == []
+
+
+def test_stay_current_stands_at_its_place_and_runs_daily():
+    """Armed: red until the host moves the staged file to .github/workflows/ in one commit."""
+    assert STAY.is_file() and not STAGED.exists()
+    text = STAY.read_text()
+    assert "\n  schedule:\n" in text and "python3 tools/orchestration/stay_current.py run --post" in text

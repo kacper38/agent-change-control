@@ -1,0 +1,32 @@
+# Daily and on a manual start: lists the upstream changelog entries of Claude Code and VS Code above the verified
+# versions that hold a watched keyword, compares the live ruleset of main with .github/rulesets/main.json, and
+# opens or updates one issue. No model and no stored secret; fetched text is data. See
+# tools/orchestration/stay_current.py.
+name: stay-current
+
+on:
+  schedule:
+    - cron: "41 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: stay-current
+  cancel-in-progress: false
+
+jobs:
+  stay-current:
+    name: stay-current
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: stay-current
+        run: python3 tools/orchestration/stay_current.py run --post
+        env:
+          GH_TOKEN: ${{ github.token }}

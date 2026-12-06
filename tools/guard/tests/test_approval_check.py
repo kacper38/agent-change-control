@@ -288,7 +288,9 @@ def listed(*names, status="modified", previous=None):
     "Tools/Guard/Approval_Check.py", ".Github/Workflows/ci.yml", "tools/rs/.CARGO/config.toml",
     "tools/rs/rustfmt.toml", "tools/rs/.rustfmt.toml", "tools/rs/deny.toml", "tools/rs/.config/nextest.toml",
     "tools/x/.python-version", "tools/x/uv.toml", "tools/x/uv.lock", "tools/x/requirements.txt",
-    "tools/x/requirements-dev.txt", "tools/x/constraints.txt",
+    "tools/x/requirements-dev.txt", "tools/x/constraints.txt", "tools/x/pytest.toml", "tools/x/.pytest.toml",  # 6
+    "tools/x/.python-versions", "tools/x/pylock.toml", "tools/x/poetry.lock", "tools/x/Pipfile", "tools/x/Pipfile.lock",
+    "tools/x/requirements.in", "tools/x/requirements-test.txt", "tools/guard/tests/pytest.toml",
 ])
 def test_the_merge_gate(ac, path):
     assert ac.gate_path(path)
@@ -351,8 +353,6 @@ def test_no_pause_file_no_pause(ac):
     (listed("tools/rs/tests/fixtures/new.json", status="added"), 1),
     (listed("tools/rs/src/attestation.rs", status="removed"), 1),                       # "test" inside a word only
     (listed("docs/latest.md", status="removed"), 1),
-    (listed("docs/AUDIT.md", "docs/GIT.md", "docs/KIT.md", "docs/COMMIT.md", "docs/APISpec.yaml", status="removed"),
-     5),                                                                                 # review 5: no tests
     (listed("docs/new.md", status="renamed", previous="docs/old.md"), 1),
 ])
 def test_what_the_pause_covers(ac, files, changed):
@@ -390,6 +390,10 @@ def test_what_the_pause_covers(ac, files, changed):
     (listed("src/TestFoo.java", status="removed"), 1, "test file removed"),
     (listed("src/FooSpec.kt", status="removed"), 1, "test file removed"),
     (listed("src/FooIT.java", status="removed"), 1, "test file removed"),
+    (listed("src/integrationTest/java/UserDAOIT.java", status="removed"), 1, "test file removed"),  # review 6
+    (listed("src/RestAPIIT.java", status="removed"), 1, "test file removed"),
+    (listed("src/JSONSpec.kt", status="removed"), 1, "test file removed"),
+    (listed("docs/AUDIT.md", status="removed"), 1, "test file removed"),             # a false match, the safe side
     (listed("a.md", "b.md"), 3, "2 of 3"),                                     # the forge cut the listing short
     (listed("a.md"), None, "of None"),
     ([{"status": "modified"}], 1, "no name"),

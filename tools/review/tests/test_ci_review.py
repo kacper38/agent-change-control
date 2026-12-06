@@ -60,12 +60,13 @@ def answers(pr=None, events=None, comments=None, diff=DIFF) -> dict:  # pages by
 
 
 FAKE_GH = r'''
-import json, pathlib, sys
+import json, os, pathlib, sys
 here = pathlib.Path(__file__).resolve().parent
 with open(here / "log", "a") as fh:
     fh.write(json.dumps(sys.argv[1:]) + "\n")
 args = sys.argv[1:]
 key = args[-1] + ("|diff" if any("vnd.github.diff" in a for a in args) else "")
+key = key.replace("{owner}/{repo}", os.environ.get("GH_REPO", "{owner}/{repo}"))  # as gh fills it from GH_REPO
 table = json.loads((here / "answers.json").read_text())
 if args[:1] != ["api"] or key not in table:
     sys.stderr.write("gh: Not Found (HTTP 404)\n")
@@ -450,13 +451,16 @@ ENV = f"repos/{REPO}/environments/claude-review"
 POLICIES = ENV + "/deployment-branch-policies?per_page=100"
 SECRET = "CLAUDE_CODE_OAUTH_TOKEN"
 REPO_SECRET, ENV_SECRET = f"repos/{REPO}/actions/secrets/{SECRET}", f"{ENV}/secrets/{SECRET}"
+BOT_SECRET = f"repos/{REPO}/dependabot/secrets/{SECRET}"
 SECRET_ANSWER = {"name": SECRET, "created_at": "2026-12-06T08:00:00Z", "updated_at": "zz-never-printed"}
+NAMED = {f"repos/{REPO}": [{"full_name": REPO, "id": 1}]}  # the repository's own read, which names it
 
 
-def environment(policy=None, names=("main",), repo=REPO) -> dict:  # no repository secret: its read answers 404
+def environment(policy=None, names=("main",), repo=REPO) -> dict:  # no repository or Dependabot secret: 404
     policy = {"protected_branches": False, "custom_branch_policies": True} if policy is None else policy
     env = f"repos/{repo}/environments/claude-review"
-    return {env: [{"name": "claude-review", "deployment_branch_policy": policy or None}],
+    return {f"repos/{repo}": [{"full_name": repo, "id": 1}],
+            env: [{"name": "claude-review", "deployment_branch_policy": policy or None}],
             env + "/deployment-branch-policies?per_page=100":
                 [{"total_count": len(names), "branch_policies": [{"name": n, "type": "branch"} for n in names]}],
             f"{env}/secrets/{SECRET}": [SECRET_ANSWER]}
@@ -465,16 +469,39 @@ def environment(policy=None, names=("main",), repo=REPO) -> dict:  # no reposito
 def test_an_environment_that_accepts_main_alone_is_exit_0_by_get_only(tmp_path):
     f = Forge(tmp_path, environment())
     rc, out = f.run("environment")
-    assert rc == 0 and out.count("ok: ") == 5 and len(out.splitlines()) == 5 and "FAIL" not in out, out
-    assert [c[:3] for c in f.calls()] == [["api", "--method", "GET"]] * 4, f.calls()
-    assert {REPO_SECRET, ENV_SECRET} <= {c[-1] for c in f.calls()} and "zz-never-printed" not in out, f.calls()
+    lines = out.splitlines()
+    assert rc == 0 and lines[0] == f"repository: {REPO}" and "FAIL" not in out, out
+    assert len(lines) == 7 and all(ln.startswith("ok: ") for ln in lines[1:]), out
+    assert [c[:3] for c in f.calls()] == [["api", "--method", "GET"]] * 6, f.calls()
+    paths = [c[-1] for c in f.calls()]
+    assert paths[0] == f"repos/{REPO}" and all(p.startswith(f"repos/{REPO}/") for p in paths[1:]), paths
+    assert {REPO_SECRET, BOT_SECRET, ENV_SECRET} <= set(paths) and "zz-never-printed" not in out, paths
 
 
-def test_the_owners_call_without_github_repository_reads_the_clones_repository(tmp_path):
-    f = Forge(tmp_path, environment(repo="{owner}/{repo}"))
-    rc, out = f.run("environment", GITHUB_REPOSITORY=None)
-    assert rc == 0 and out.count("ok: ") == 5, out
-    assert len(f.calls()) == 4 and all(c[-1].startswith("repos/{owner}/{repo}/") for c in f.calls()), f.calls()
+@pytest.mark.parametrize("gh_repo, name", [(None, REPO), ("other-o/forked", "other-o/forked")])
+def test_the_owners_call_without_github_repository_reads_and_names_what_gh_resolves(tmp_path, gh_repo, name):
+    f = Forge(tmp_path, {**environment(repo=name), "repos/{owner}/{repo}": [{"full_name": REPO}]})  # the checkout's
+    rc, out = f.run("environment", GITHUB_REPOSITORY=None, GH_REPO=gh_repo)
+    assert rc == 0 and out.splitlines()[0] == f"repository: {name}" and out.count("ok: ") == 6, out
+    paths = [c[-1] for c in f.calls()]
+    assert paths[0] == "repos/{owner}/{repo}" and len(paths) == 6, paths
+    assert all(p.startswith(f"repos/{name}/") for p in paths[1:]), paths
+
+
+@pytest.mark.parametrize("answer", ["<http 500>", "<html>", [{}], [{"full_name": 7}], [{"full_name": "kit"}],
+                                    [{"full_name": "a/b/c"}], [{"full_name": "a/b;id"}], [{"full_name": "a/b\n"}]])
+def test_a_repository_read_that_fails_or_names_no_repository_is_exit_2_and_reads_nothing_more(tmp_path, answer):
+    table = {**environment(), f"repos/{REPO}": answer}
+    f = Forge(tmp_path, table)
+    rc, out = f.run("environment")
+    assert rc == 2 and "repository" in out and "Traceback" not in out and "ok: " not in out, out
+    assert [c[-1] for c in f.calls()] == [f"repos/{REPO}"], f.calls()
+
+
+def test_a_repository_that_is_not_found_is_exit_2_and_reads_nothing_more(tmp_path):
+    f = Forge(tmp_path, {k: v for k, v in environment().items() if k != f"repos/{REPO}"})
+    rc, out = f.run("environment")
+    assert rc == 2 and "repository" in out and [c[-1] for c in f.calls()] == [f"repos/{REPO}"], out
 
 
 @pytest.mark.parametrize("value", ["", "kit", "a/b/c", "a/b;id", "{owner}/{repo}", "a/b\n"])
@@ -486,6 +513,7 @@ def test_a_malformed_github_repository_is_exit_2_before_gh(tmp_path, value):
 
 @pytest.mark.parametrize("table, check", [
     ({**environment(), REPO_SECRET: [SECRET_ANSWER]}, "no repository secret"),
+    ({**environment(), BOT_SECRET: [SECRET_ANSWER]}, "no Dependabot secret"),
     ({k: v for k, v in environment().items() if k != ENV_SECRET}, "holds the secret"),
 ])
 def test_a_token_outside_the_environment_alone_is_exit_1_and_names_the_check(tmp_path, table, check):
@@ -496,6 +524,7 @@ def test_a_token_outside_the_environment_alone_is_exit_1_and_names_the_check(tmp
 
 
 @pytest.mark.parametrize("table, path", [({**environment(), REPO_SECRET: "<http 500>"}, REPO_SECRET),
+                                         ({**environment(), BOT_SECRET: "<http 500>"}, BOT_SECRET),
                                          ({**environment(), ENV_SECRET: "<http 500>"}, ENV_SECRET),
                                          ({**environment(), ENV_SECRET: "<html>"}, ENV_SECRET)])
 def test_a_failed_read_of_a_secret_is_exit_2(tmp_path, table, path):
@@ -505,7 +534,7 @@ def test_a_failed_read_of_a_secret_is_exit_2(tmp_path, table, path):
 
 
 @pytest.mark.parametrize("table, check", [
-    ({}, "exists"),
+    (NAMED, "exists"),
     (environment(policy={"protected_branches": True, "custom_branch_policies": False}), "custom policy"),
     (environment(policy={}), "custom policy"),  # no policy: every branch may deploy
     (environment(names=("main", "release")), "the one branch main"),
@@ -517,7 +546,8 @@ def test_an_environment_that_accepts_more_is_exit_1_and_names_the_check(tmp_path
     assert rc == 1 and any(ln.startswith("FAIL: ") and check in ln for ln in out.splitlines()), out
 
 
-@pytest.mark.parametrize("table", [{ENV: "<http 500>"}, {ENV: "<html>"}, {**environment(), POLICIES: "<http 500>"}])
+@pytest.mark.parametrize("table", [{**NAMED, ENV: "<http 500>"}, {**NAMED, ENV: "<html>"},
+                                   {**environment(), POLICIES: "<http 500>"}])
 def test_a_failed_read_of_the_environment_is_exit_2(tmp_path, table):
     f = Forge(tmp_path, table)
     rc, out = f.run("environment")

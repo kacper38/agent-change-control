@@ -242,7 +242,8 @@ def test_a_line_of_many_braces_through_the_hook(guard_path, tmp_path, rid):
     # the deny shows the reading finished within the guard's 3.5 s budget (past it the answer is the budget's ask) and
     # took its path; the 2 s CPU bound (run 8, the review of run 7's finding 1) shows the hook did no more work than it
     # should, whatever the load; the 4.5 s limit, test_hook_budget's for its heavy rows, keeps the hook's run under its
-    # 5 s timeout (owner, run 7)
+    # 5 s timeout (owner, run 7); the CPU time is a number wherever resource is (the review of run 11's finding 1)
+    assert (cpu is None) == (resource is None), cpu
     assert cpu is None or cpu < 2.0, f"{cpu:.2f} s of CPU time"
     assert seconds < 4.5, f"{seconds:.2f} s"
 
@@ -270,6 +271,7 @@ def test_a_deep_line_alone_asks_with_the_cap(guard, guard_path, tmp_path, rid):
     reason = got["permissionDecisionReason"]
     assert f"git-guard: {guard._TOO_MANY_BUILT}. " in reason, reason
     assert "budget" not in reason, reason
+    assert (cpu is None) == (resource is None), cpu
     assert cpu is None or cpu < 2.0, f"{cpu:.2f} s of CPU time"
     assert seconds < 4.5, f"{seconds:.2f} s"
 
@@ -286,7 +288,8 @@ def test_the_hook_without_a_resource_module(guard_path, tmp_path, monkeypatch):
 
 
 # Run 11 (the review of run 10's finding 2): the CPU bound drops only where the platform has no resource module; a
-# platform that should have it and has not fails here instead of passing the timed rows without the bound
+# platform that should have it and has not fails here instead of passing the timed rows without the bound; where it is,
+# the timed rows hold _hook's CPU time to a number (the review of run 11's finding 1)
 def test_the_cpu_bound_is_read_wherever_the_platform_has_resource():
     assert resource is not None or sys.platform == "win32", (
         f"no resource module on {sys.platform}: the timed rows' 2 s CPU bound is not read")

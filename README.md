@@ -279,9 +279,12 @@ On the server and in CI:
   [`docs/ADO-ADMIN.md`](docs/ADO-ADMIN.md).
 - GitHub, since item #147: `claude-review.yml` runs from `main` after `ci` or
   by hand, gates nothing, and alone names a secret, the owner's
-  `CLAUDE_CODE_OAUTH_TOKEN` in the environment `claude-review`, whose rule
-  (`main` alone) the owner sets and reads back with
-  `python3 tools/review/ci_review.py environment`.
+  `CLAUDE_CODE_OAUTH_TOKEN` in the environment `claude-review`. The owner
+  creates the environment with its rule (`main` alone), sets the token in it
+  only (never as a repository secret), runs
+  `python3 tools/review/ci_review.py environment` from a checkout of this
+  repository under his login and keeps its output; then come the host's
+  `git mv` commit and the first label.
 
 ## Status and verification
 

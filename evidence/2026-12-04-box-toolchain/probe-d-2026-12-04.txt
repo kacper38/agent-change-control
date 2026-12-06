@@ -1,0 +1,36 @@
+Recorded 2026-12-04 16:37:30 UTC on the host by the session's wrapper: the command and what it printed on standard output; the checkout's path is shown as CHECKOUT, the owner's
+home folder as ~.
+$ python3 -I evidence/2026-12-04-box-toolchain/probe-d.py agent-box:b2bf866dcae5a9f7ccd0eca3cb63764f628db7c7 .
+probe (d) for the box, run 2026-12-04 16:37:30 UTC
+script: probe-d.py, sha256 1d299ef3901a85d9fcff2f3c4f018b3e43ce231e9365ed487c577778b62393a9
+image: agent-box:b2bf866dcae5a9f7ccd0eca3cb63764f628db7c7, id sha256:4a11b5f3f3a48afb4a523a3308b3edacd8e25501027c16f4c7b06ead2a064031
+sources: tools/rs at commit b2bf866dcae5a9f7ccd0eca3cb63764f628db7c7 (git archive), mounted read-only at /src
+as: node (uid 1000), machine aarch64
+toolchain folders: 1.100.0-aarch64-unknown-linux-gnu 
+cc: cc (Debian 14.2.0-19) 14.2.0
+in /tmp before the copy: nothing
+[build, cold] ./build.sh build: exit 0 in 4.28 s
+       Compiling guard v0.0.0 (/tmp/rs/guard)
+        Finished `release` profile [optimized] target(s) in 4.21s
+    build.sh: built tools/rs/bin/guard
+[build, warm] ./build.sh build: exit 0 in 0.07 s
+    build.sh: cargo build with /usr/local/rustup/toolchains/1.100.0-aarch64-unknown-linux-gnu/bin (rustc 1.100.0 (0ef1bc386 2026-11-09))
+        Finished `release` profile [optimized] target(s) in 0.01s
+    build.sh: tools/rs/bin/guard is up to date
+[test] ./build.sh test: exit 0 in 3.16 s
+    
+    test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+    
+[clippy] ./build.sh clippy: exit 0 in 1.84 s
+        Checking regex v1.13.2
+        Checking guard v0.0.0 (/tmp/rs/guard)
+        Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.76s
+[fmt] ./build.sh fmt: exit 0 in 0.05 s
+    build.sh: cargo fmt with /usr/local/rustup/toolchains/1.100.0-aarch64-unknown-linux-gnu/bin (rustc 1.100.0 (0ef1bc386 2026-11-09))
+[the program] ./bin/guard version: exit 0 in 0.00 s
+    0.13.0
+[the program] ./bin/guard build: exit 0 in 0.00 s
+    {"lock":"5f29d35099e048ad76fa0905c8813fbe1fd9fd003749a0409cf87e0ecdbd99b4","rustc":"rustc 1.100.0 (0ef1bc386 2026-11-09)","source":"04ec9516890ce6f284002c09937eba52dbde3e360aa5760f6e3fa9d78685997f","target":"aarch64-unknown-linux-gnu"}
+a crate registry from inside (https://static.crates.io/): not reached; curl exit 6: curl: (6) Could not resolve host: static.crates.io
+probe (d): exit 0, every verb exited 0
+# exit 0

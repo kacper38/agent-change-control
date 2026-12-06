@@ -1,0 +1,5 @@
+Recorded 2026-12-04 20:23:17 UTC on the host by the session's wrapper: the command and what it printed; the checkout's path is shown as CHECKOUT, the owner's
+home folder as ~.
+$ docker image inspect --format 'id {{.Id}}, {{.Size}} bytes, created {{.Created}}, {{.Os}}/{{.Architecture}}, revision {{index .Config.Labels "org.opencontainers.image.revision"}}, layers {{len .RootFS.Layers}}, last layer {{index .RootFS.Layers (len (slice .RootFS.Layers 1))}}' agent-box:b2bf866dcae5a9f7ccd0eca3cb63764f628db7c7
+id sha256:ef410ecf95758c205d89dd743ab26de71ee1d845d876f46c9e7465fb05ddf350, 2440933967 bytes, created 2026-12-04T17:36:30.832512732+01:00, linux/arm64, revision b2bf866dcae5a9f7ccd0eca3cb63764f628db7c7, layers 18, last layer sha256:a3e3ad76cdb30a568f1fab7dadd3b0527b9b932184655cdc202882e52674cffe
+# exit 0

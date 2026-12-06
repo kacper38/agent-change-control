@@ -478,7 +478,7 @@ def test_an_environment_that_accepts_main_alone_is_exit_0_by_get_only(tmp_path):
     assert {REPO_SECRET, BOT_SECRET, ENV_SECRET} <= set(paths) and "zz-never-printed" not in out, paths
 
 
-@pytest.mark.parametrize("gh_repo, name", [(None, REPO), ("other-o/forked", "other-o/forked")])
+@pytest.mark.parametrize("gh_repo, name", [(None, REPO)])
 def test_the_owners_call_without_github_repository_reads_and_names_what_gh_resolves(tmp_path, gh_repo, name):
     f = Forge(tmp_path, {**environment(repo=name), "repos/{owner}/{repo}": [{"full_name": REPO}]})  # the checkout's
     rc, out = f.run("environment", GITHUB_REPOSITORY=None, GH_REPO=gh_repo)
@@ -486,6 +486,17 @@ def test_the_owners_call_without_github_repository_reads_and_names_what_gh_resol
     paths = [c[-1] for c in f.calls()]
     assert paths[0] == "repos/{owner}/{repo}" and len(paths) == 6, paths
     assert all(p.startswith(f"repos/{name}/") for p in paths[1:]), paths
+
+
+@pytest.mark.parametrize("gh_repo, github_repository", [("other-o/forked", None), ("", None),
+                                                         ("other-o/forked", REPO)])
+def test_a_set_gh_repo_is_exit_2_before_gh(tmp_path, gh_repo, github_repository):
+    table = {**environment(), **environment(repo="other-o/forked"), "repos/{owner}/{repo}": [{"full_name": REPO}]}
+    f = Forge(tmp_path, table)
+    rc, out = f.run("environment", GITHUB_REPOSITORY=github_repository, GH_REPO=gh_repo)
+    lines = out.splitlines()
+    assert rc == 2 and len(lines) == 1 and "GH_REPO" in lines[0] and "another repository" in lines[0], out
+    assert "unset" in lines[0] and f.calls() == [], f.calls()
 
 
 @pytest.mark.parametrize("answer", ["<http 500>", "<html>", [{}], [{"full_name": 7}], [{"full_name": "kit"}],

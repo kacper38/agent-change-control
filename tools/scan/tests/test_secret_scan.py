@@ -186,6 +186,12 @@ def test_item_154_a_self_bounded_value_after_a_letter_an_escape_or_a_percent_cod
     assert name not in found, "item #154 changed the table's boundaries: update this row and DECISIONS.md"
 
 
+def test_item_154_the_pin_holds_the_four_self_bounded_patterns():
+    # an empty parametrize list would skip the pin above, not fail it
+    names = [row[0] for row in SELF_BOUNDED_ROWS]
+    assert names == ["azure-devops-pat", "basic-auth-header", "connection-string", "assignment"]
+
+
 # c. a range, in a repository of the test's own
 def git(repo: pathlib.Path, *args: str) -> str:
     r = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, env=ENV)
@@ -366,7 +372,14 @@ def test_an_octopus_merge_is_a_range_not_read(ss, repo):
     assert len(git(repo, "rev-list", "--parents", "-n", "1", head).split()) == 4
     code, out, err = run(ss, "range", f"{base}..{head}")
     assert code == 2 and out.splitlines() == [f"{head} (octopus merge, 3 parents): its own lines were not read"]
-    assert "octopus" in err
+    assert_octopus_err(err, [head])
+
+
+def assert_octopus_err(err: str, octopi: list) -> None:
+    """The stderr line names the octopus merges and says only their own lines were not read."""
+    lines = [ln for ln in err.splitlines() if "octopus" in ln]
+    assert len(lines) == 1 and all(c in lines[0] for c in octopi), err
+    assert "their own lines were not read" in lines[0] and "the range was not read" not in err, err
 
 
 def test_an_octopus_merge_does_not_hide_the_ranges_other_findings(ss, repo):
@@ -386,6 +399,7 @@ def test_an_octopus_merge_does_not_hide_the_ranges_other_findings(ss, repo):
         f"{last} g.txt:1: aws-key: {shape(later_value)}",
         f"{octopus} (octopus merge, 3 parents): its own lines were not read"], err
     assert "revoke it first" in err
+    assert_octopus_err(err, [octopus])
 
 
 def test_one_value_on_two_lines_of_one_commit_is_two_findings(ss, repo):
@@ -441,6 +455,21 @@ def test_ci_reads_the_range_of_its_event(ss, repo):
     code, _, err = run(ss, "ci", env=ci_env(EVENT="push", PUSH_BEFORE=clean, PUSH_AFTER=clean,
                                             PR_BASE=base, PR_HEAD=dirty))
     assert code == 0, err  # push reads the pushed range and nothing else
+
+
+def test_ci_an_octopus_merge_in_the_events_range_exits_2_after_the_findings(ss, repo):
+    base = commit(repo, {"README": "x\n"})
+    for name in ("one", "two"):
+        git(repo, "switch", "-q", "-c", name, base)
+        commit(repo, {name + ".txt": name + "\n"})
+    git(repo, "switch", "-q", "main")
+    git(repo, "merge", "-q", "--no-ff", "--no-edit", "one", "two")
+    octopus = git(repo, "rev-parse", "HEAD")
+    last = commit(repo, {"g.txt": SECRET + "\n"})
+    code, out, err = run(ss, "ci", env=ci_env(EVENT="pull_request", PR_BASE=base, PR_HEAD=last))
+    assert code == 2 and out.splitlines() == [
+        f"{last} g.txt:1: github-token: {SECRET_SHAPE}",
+        f"{octopus} (octopus merge, 3 parents): its own lines were not read"], err
 
 
 @pytest.mark.parametrize("env, says", [

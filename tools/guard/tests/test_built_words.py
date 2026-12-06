@@ -22,6 +22,11 @@ import time
 
 import pytest
 
+try:
+    import resource
+except ImportError:  # Windows: no CPU time of the hook's run (run 10)
+    resource = None
+
 HERE = pathlib.Path(__file__).resolve().parent
 
 
@@ -214,17 +219,17 @@ HEAVY.update({
 def _hook(guard_path, tmp_path, command):
     """The hook as test_hook_budget.py starts it: (its exit code, its answer, the seconds it took, the CPU seconds
     it used: the change of RUSAGE_CHILDREN's user and system time around its one run, which waiting for a CPU does
-    not add to)."""
-    resource = pytest.importorskip("resource")
+    not add to; None without a resource module, run 10)."""
     raw = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": str(tmp_path), "session_id": "s1",
            "transcript_path": "/t", "tool_input": {"command": command}}
-    cpu = resource.getrusage(resource.RUSAGE_CHILDREN)
+    cpu = resource.getrusage(resource.RUSAGE_CHILDREN) if resource is not None else None
     t0 = time.monotonic()
     r = subprocess.run([sys.executable, guard_path, "hook", "pre", "--wrapper", "claude"], input=json.dumps(raw),
                        capture_output=True, text=True, timeout=30, cwd=str(tmp_path))
     seconds = time.monotonic() - t0
-    after = resource.getrusage(resource.RUSAGE_CHILDREN)
-    cpu = (after.ru_utime + after.ru_stime) - (cpu.ru_utime + cpu.ru_stime)
+    if cpu is not None:
+        after = resource.getrusage(resource.RUSAGE_CHILDREN)
+        cpu = (after.ru_utime + after.ru_stime) - (cpu.ru_utime + cpu.ru_stime)
     assert r.returncode in (0, 2), (r.returncode, r.stdout[:300], r.stderr[:300], seconds, cpu)
     return r.returncode, (json.loads(r.stdout) if r.stdout.strip() else {}), seconds, cpu
 
@@ -238,7 +243,7 @@ def test_a_line_of_many_braces_through_the_hook(guard_path, tmp_path, rid):
     # took its path; the 2 s CPU bound (run 8, the review of run 7's finding 1) shows the hook did no more work than it
     # should, whatever the load; the 4.5 s limit, test_hook_budget's for its heavy rows, keeps the hook's run under its
     # 5 s timeout (owner, run 7)
-    assert cpu < 2.0, f"{cpu:.2f} s of CPU time"
+    assert cpu is None or cpu < 2.0, f"{cpu:.2f} s of CPU time"
     assert seconds < 4.5, f"{seconds:.2f} s"
 
 
@@ -265,8 +270,19 @@ def test_a_deep_line_alone_asks_with_the_cap(guard, guard_path, tmp_path, rid):
     reason = got["permissionDecisionReason"]
     assert f"git-guard: {guard._TOO_MANY_BUILT}. " in reason, reason
     assert "budget" not in reason, reason
-    assert cpu < 2.0, f"{cpu:.2f} s of CPU time"
+    assert cpu is None or cpu < 2.0, f"{cpu:.2f} s of CPU time"
     assert seconds < 4.5, f"{seconds:.2f} s"
+
+
+# Run 10 (the review of run 9's finding 1): without a resource module (Windows) _hook gives no CPU time and the answer
+# is still checked; on every platform this row runs that path
+def test_the_hook_without_a_resource_module(guard_path, tmp_path, monkeypatch):
+    monkeypatch.setitem(globals(), "resource", None)
+    line = HEAVY["H1-new-unclosed"] + "; git push --" + "force origin main"
+    code, got, seconds, cpu = _hook(guard_path, tmp_path, line)
+    assert code == 2, (got, seconds, cpu)
+    assert (got["permissionDecision"], got["permissionDecisionReason"]) == ("deny", FORCE_DENY), (seconds, cpu)
+    assert cpu is None, cpu
 
 
 # Run 5 (the review of run 4's finding 1): the H3 lines whose words stay under the cap, read by _brace_expand itself:

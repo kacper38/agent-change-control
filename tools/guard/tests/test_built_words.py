@@ -16,7 +16,6 @@ Run 5 (the review of run 4) adds each H3 line's path (the cap alone, or the word
 import importlib.util
 import json
 import pathlib
-import resource
 import subprocess
 import sys
 import time
@@ -216,6 +215,7 @@ def _hook(guard_path, tmp_path, command):
     """The hook as test_hook_budget.py starts it: (its exit code, its answer, the seconds it took, the CPU seconds
     it used: the change of RUSAGE_CHILDREN's user and system time around its one run, which waiting for a CPU does
     not add to)."""
+    resource = pytest.importorskip("resource")
     raw = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": str(tmp_path), "session_id": "s1",
            "transcript_path": "/t", "tool_input": {"command": command}}
     cpu = resource.getrusage(resource.RUSAGE_CHILDREN)

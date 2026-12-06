@@ -395,9 +395,12 @@ variables (`KZ_TRACKER_REPO`, `KZ_TRACKER_AREA`, `KZ_TRACKER_ADO_MODE`,
   clone does not hold. Not seen: a body in a file or built at run time
   without `/approve` on the line, a script that calls `git config` or
   `security` itself, local refs or files a host session forges, and, for
-  every rule but the approval reading, a command word or option the shell
-  builds (`{git,} push --force origin main`, backlog #130) (`DECISIONS.md`,
-  2026-11-30).
+  every rule but the approval reading, a word the shell builds from `$`, a
+  backtick, a glob, `~` or `=cmd` (`DECISIONS.md`, 2026-11-30). Since item
+  #130 a rule silent on a line reads it again with the words its braces
+  build (`{git,} push --force origin main` denies as its plain spelling),
+  and gh's grouped, `=` and repeated options are read as gh reads them
+  (`DECISIONS.md`, 2026-12-05).
 - Since guard 0.12.3 (item #119) `host-install` also asks before a host call
   whose command is `cargo`, `rustup`, `rustc`, a `cargo-<tool>` or another
   `rustup` proxy (`rustdoc`, `rustfmt`, `clippy-driver`, `rust-analyzer`,

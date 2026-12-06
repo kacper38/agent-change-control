@@ -85,7 +85,38 @@ FORMS = {
     "passed to a helper": (_C, _C + "    _configure(lex)\n", "_configure(lex)"),
     "setattr with keywords only": (_C, '    setattr(**{"obj": lex, "name": "commenters", "value": ""})\n',
                                    'setattr(**{"obj": lex, "name": "commenters", "value": ""})'),
+    "one attribute set twice": (_C, _C + '    lex.commenters = "#"\n', "lex.commenters is set twice"),
 }
+
+
+def _move(after, to):
+    """(old, new) that moves _C, unchanged in value, to `to` placed after the first `after` that follows it."""
+    text = (HERE.parents[1] / "guard.py").read_text(encoding="utf-8")
+    start = text.index(_C)
+    old = text[start:text.index(after, start) + len(after)]
+    return old, old[len(_C):] + to
+
+
+# a setting or the lexer's assignment where it does not always run before the lexer is read: (old, new, the line)
+_L = "    lex = shlex.shlex(text, posix=True, punctuation_chars=_HI_PUNCT)\n"
+PLACES = {
+    "a setting inside an if": (_C, '    if text:\n        lex.commenters = ""\n', 'lex.commenters = ""'),
+    "a setting inside the try before the for": (*_move("    try:\n", '        lex.commenters = ""\n'),
+                                                'lex.commenters = ""'),
+    "a setting in a nested function with a parameter named like the lexer": (
+        _C, '    def _later(lex):\n        lex.commenters = ""\n', 'lex.commenters = ""'),
+    "a setting after the statement that holds the for": (*_move("        return None\n", _C), 'lex.commenters = ""'),
+    "the lexer's assignment inside an if": (_L, "    if text:\n    " + _L, _L.strip()),
+}
+
+
+@pytest.mark.parametrize("name", sorted(PLACES))
+def test_a_setting_that_does_not_always_run_before_the_lexer_is_read_exits_naming_it(tmp_path, name):
+    old, new, line = PLACES[name]
+    r = _run(_copy(tmp_path, old, new), "check", tmp_path)
+    assert (r.returncode, "_hi_lex's setting" in r.stderr, "Traceback" in r.stderr) == (1, False, False), r.stderr
+    assert "guard.py's _hi_lex configuration cannot be read" in r.stderr, r.stderr
+    assert line in r.stderr, r.stderr
 
 
 @pytest.mark.parametrize("name", sorted(FORMS))

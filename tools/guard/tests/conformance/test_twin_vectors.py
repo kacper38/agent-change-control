@@ -6,6 +6,8 @@ import pathlib
 import subprocess
 import sys
 
+import pytest
+
 HERE = pathlib.Path(__file__).resolve().parent
 TOOL = HERE / "twin_vectors.py"
 VECTORS = HERE / "twins" / "vectors.jsonl"
@@ -65,6 +67,43 @@ def test_a_changed_hi_lex_setting_fails_check_by_name(tmp_path):
     r = _run(here, "check", tmp_path)
     assert r.returncode == 1
     assert "_hi_lex's setting commenters is '#'" in r.stderr, r.stderr[-3000:]
+
+
+# a form of setting the lexer the reader does not read: (what is changed, its replacement, what the exit names)
+FORMS = {
+    "a tuple assignment": ('    lex.whitespace_split = True\n    lex.commenters = ""\n',
+                           '    lex.whitespace_split, lex.commenters = True, ""\n', "a tuple or list target"),
+    "an annotated assignment": ('    lex.commenters = ""\n', '    lex.commenters: str = ""\n', "not a plain ="),
+    "setattr on the lexer": ('    lex.commenters = ""\n', '    setattr(lex, "commenters", "")\n', "setattr"),
+}
+
+
+@pytest.mark.parametrize("name", sorted(FORMS))
+def test_a_setting_in_a_form_the_reader_does_not_read_exits_naming_it(tmp_path, name):
+    old, new, form = FORMS[name]
+    r = _run(_copy(tmp_path, old, new), "check", tmp_path)
+    assert (r.returncode, "_hi_lex's setting" in r.stderr, "Traceback" in r.stderr) == (1, False, False), r.stderr
+    assert "guard.py's _hi_lex configuration cannot be read" in r.stderr and form in r.stderr, r.stderr
+
+
+# a vectors file check cannot read: (its text or None for no file, what the one line names)
+UNREADABLE = {"missing": (None, "No such file"), "not JSON": ("{\n", "Expecting"),
+              "a hi_lex that is no object": ('{"hi_lex": []}\n', "no hi_lex object")}
+
+
+@pytest.mark.parametrize("name", sorted(UNREADABLE))
+def test_check_of_a_vectors_file_it_cannot_read_is_one_line_and_exit_1(tmp_path, name):
+    text, why = UNREADABLE[name]
+    here = _copy(tmp_path)
+    vectors = here / "twins" / "vectors.jsonl"
+    if text is None:
+        vectors.unlink()
+    else:
+        vectors.write_text(text, encoding="ascii")
+    r = _run(here, "check", tmp_path)
+    lines = r.stderr.splitlines()
+    assert (r.returncode, len(lines), "Traceback" in r.stderr) == (1, 1, False), r.stderr[-3000:]
+    assert "vectors.jsonl" in lines[0] and why in lines[0], lines[0]
 
 
 def test_the_first_line_counts_the_file():

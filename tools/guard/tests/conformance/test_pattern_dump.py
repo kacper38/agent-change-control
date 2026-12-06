@@ -168,10 +168,27 @@ def test_a_global_inline_flag_is_a_feature_and_the_implicit_unicode_is_not(tmp_p
     assert (features["_PLANTED_I_RE"], features["_PLANTED_A_RE"]) == (["inline:IGNORECASE"], ["inline:ASCII"])
 
 
-@pytest.mark.parametrize("text", [None, "def (\n"])
+@pytest.mark.parametrize("text", [None, b"def (\n", b"x = '\xff'\n"])
 def test_inventory_of_a_missing_or_unparsable_file_is_one_line_and_exit_2(tmp_path, text):
     copy = tmp_path / "guard.py"
     if text is not None:
-        copy.write_text(text, encoding="utf-8")
+        copy.write_bytes(text)
     r = _tool("inventory", "--guard", str(copy))
     assert (r.returncode, len(r.stderr.splitlines()), "Traceback" in r.stderr) == (2, 1, False), r.stderr[-2000:]
+
+
+def test_check_of_a_missing_file_is_one_line_and_exit_2(tmp_path):
+    r = _tool("check", "--guard", str(tmp_path / "guard.py"))
+    assert (r.returncode, len(r.stderr.splitlines()), "Traceback" in r.stderr) == (2, 1, False), r.stderr[-2000:]
+
+
+# write in a process of its own, into the folder argv[2] instead of the clone's dump
+_WRITE_INTO = ("import pathlib, sys; sys.path.insert(0, sys.argv[1]); import pattern_dump as p; "
+               "p.ROOT = pathlib.Path(sys.argv[2]); p.DUMP = p.ROOT / 'patterns.jsonl'; sys.exit(p.main(['write']))")
+
+
+def test_write_on_this_python_gives_the_committed_bytes(tmp_path):
+    r = subprocess.run([sys.executable, "-c", _WRITE_INTO, str(HERE), str(tmp_path)], capture_output=True, text=True,
+                       timeout=300)
+    assert r.returncode == 0, r.stderr[-2000:]
+    assert (tmp_path / "patterns.jsonl").read_bytes() == DUMP.read_bytes()

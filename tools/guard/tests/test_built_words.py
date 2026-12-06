@@ -11,6 +11,7 @@ build nothing or nothing a rule reads; D a line not read with certainty; E gh's 
 words one word builds (bash 5.2 printed each of them); H the cost of the brace reading and the count of its cap (run 3).
 Run 3 (the review of 9e535ae) adds B7, C3, D3, E4, F4 and H; there `-new` fails at 9e535ae and `-kept` passes on it.
 Run 4 (the review of run 3) adds H3, braces that reach _brace_expand's second pass; each passes at 9e92682 (`-kept`).
+Run 5 (the review of run 4) adds each H3 line's path (the cap alone, or the words built) and F5, the replay's false ask.
 """
 import importlib.util
 import json
@@ -109,6 +110,10 @@ F4-kept | ask | git-guard | git --config-env {user.name,}=V commit -m y | git-gu
 C3-kept | silent | - | \{git,\} push --force origin main | -
 B7-kept | deny | git-guard | echo "$({git,} push --force origin main)" | git-guard: force push. Work on a branch and open a PR; force pushes and hook bypasses are never auto-approved.
 E4-kept | ask | tracker-guard | gh api -iXPUT repos/o/r/pulls/3/merge | tracker-guard: `gh api PUT repos/o/r/pulls/3/merge` merges a pull request, which is the owner's call. Confirm the command.
+# --- run 5 (the review of run 4's finding 2): the 45-day replay's false ask, pinned as today's answer; a brace pair
+# with no comma and no `..` is text in bash, but _built reads any brace as built. When the key test is mended, this
+# row's answer changes and the row goes with it
+F5-false-ask-kept | ask | git-guard | git -c color.{ui}=never status | git-guard: git takes a setting whose name the shell builds. Confirm the command; the guard could not check it.
 """  # noqa: E501 (a row holds its command and reason as written)
 
 # H2 (run 3, the review's finding 4): the cap counts the words braces add to one simple command; a long command whose
@@ -229,15 +234,43 @@ def test_a_line_of_many_braces_through_the_hook(guard_path, tmp_path, rid):
 
 
 # H3 (run 4): H3-nested-closed-kept's line alone: every first reading is silent and the second stops at the cap, so
-# the hook asks with the cap's reason (decision 3 of run 4's brief), never silent and never the budget's ask
-@pytest.mark.parametrize("rid", ["H3-nested-closed-alone-kept"])
+# the hook asks with the cap's reason (decision 3 of run 4's brief), never silent and never the budget's ask.
+# Run 5 (the review of run 4's finding 1): every H3 line whose words pass the cap, alone, so that its answer shows it
+# reached the cap; within 2 s, the 30 groups and the sequence to 10**8 show the cap is checked before building
+ALONE = {
+    "H3-nested-closed-alone-kept": "H3-nested-closed-kept",
+    "H3-side-by-side-alone-kept": "H3-side-by-side-kept",
+    "H3-side-by-side-30-alone-kept": "H3-side-by-side-30-kept",
+    "H3-one-sequence-alone-kept": "H3-one-sequence-kept",
+    "H3-one-sequence-1e8-alone-kept": "H3-one-sequence-1e8-kept",
+}
+
+
+@pytest.mark.parametrize("rid", list(ALONE))
 def test_a_deep_line_alone_asks_with_the_cap(guard, guard_path, tmp_path, rid):
-    code, got, seconds = _hook(guard_path, tmp_path, HEAVY["H3-nested-closed-kept"])
+    code, got, seconds = _hook(guard_path, tmp_path, HEAVY[ALONE[rid]])
     assert got.get("permissionDecision") == "ask", (code, got, seconds)
     reason = got["permissionDecisionReason"]
     assert f"git-guard: {guard._TOO_MANY_BUILT}. " in reason, reason
     assert "budget" not in reason, reason
     assert seconds < 2.0, f"{seconds:.2f} s"
+
+
+# Run 5 (the review of run 4's finding 1): the H3 lines whose words stay under the cap, read by _brace_expand itself:
+# 30,000 `{}` are 30,000 pairs the second pass looks at as sequences and leaves as text (one word, the line); the
+# sequence 200 groups deep builds 200 `a` and then 1 2 3, which only the second pass gives
+@pytest.mark.parametrize("rid", ["H3-empty-closed-words-kept", "H3-deep-sequence-words-kept"])
+def test_a_line_under_the_cap_builds_its_words(guard, monkeypatch, rid):
+    seen = []
+    seq = guard._brace_seq
+    monkeypatch.setattr(guard, "_brace_seq", lambda word, lo, hi: seen.append(word[lo:hi]) or seq(word, lo, hi))
+    line = HEAVY[rid.replace("-words-", "-")]
+    words = guard._brace_expand(line)
+    if rid == "H3-empty-closed-words-kept":
+        assert words == [line] and seen == [""] * 30000, (len(words), len(seen))
+    else:
+        assert len(words) == 203 and words[:2] == ["a", "a"] and words[-3:] == ["1", "2", "3"], words[-5:]
+        assert seen == ["1..3"], seen
 
 
 # H2 (run 3): braces that add 1,025 words (999 + 26) to one simple command still ask with the cap's reason; the full

@@ -40,12 +40,18 @@ CONTEXT = "agent-approval-check"
 COMMITS_MAX = 250  # the forge lists at most 250 commits of a pull request
 SKEW = _dt.timedelta(minutes=5)  # the runner's clock against the forge's
 PAUSE_FILE = ".github/approval-pause.json"
-# The merge gate (item #168): what decides whether a pull request merges. A pull request that changes one of these
-# (a folder by its prefix), or any conftest.py, waits for the owner's approval during a pause too.
-GATE = ("tools/guard/approval_check.py", "tools/guard/decision_line.py", "tools/tracker/tracker.py",
-        "tools/orchestration/assert_run.py", "tools/testguard/", ".github/workflows/", ".github/rulesets/", PAUSE_FILE,
-        ".claude/guard.json", ".claude/settings.json", ".claude/skills/orchestrate/", "AGENTS.md", "CLAUDE.md",
-        "pyproject.toml")
+# The merge gate (item #168): what decides whether a pull request merges, the review receipt that `merge-ready`
+# wants, the hooks of both harnesses, and the tests of these. A pull request that changes one of these (a folder by
+# its prefix), or a file named in GATE_NAMES anywhere, waits for the owner's approval during a pause too.
+GATE = ("tools/guard/approval_check.py", "tools/guard/decision_line.py", "tools/guard/tests/test_approval_check.py",
+        "tools/guard/tests/test_decision_line.py", "tools/tracker/tracker.py", "tools/tracker/tests/",
+        "tools/orchestration/assert_run.py", "tools/orchestration/tests/test_assert_run.py",
+        "tools/orchestration/tests/test_assert_run_ruleset.py", "tools/review/fresh_review.py",
+        "tools/review/prompt.md", "bin/fresh-review", "tools/testguard/", ".github/workflows/", ".github/rulesets/",
+        ".github/hooks/", ".github/instructions/", PAUSE_FILE, ".claude/guard.json", ".claude/settings.json",
+        ".claude/skills/orchestrate/", "pyproject.toml")
+GATE_NAMES = ("AGENTS.md", "CLAUDE.md", "conftest.py")
+TEST_FOLDERS = ("tests", "test")
 _DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
 
@@ -79,14 +85,16 @@ def agent_work(pr: dict, commits: list, ident: dict) -> Optional[str]:
 
 
 def gate_path(path: str) -> bool:
-    """True for a path of the merge gate: an entry of GATE, a path under a GATE folder, or any conftest.py."""
+    """True for a path of the merge gate: an entry of GATE, a path under a GATE folder, or a GATE_NAMES file."""
     return (any(path == g or (g.endswith("/") and path.startswith(g)) for g in GATE)
-            or path.rsplit("/", 1)[-1] == "conftest.py")
+            or path.rsplit("/", 1)[-1] in GATE_NAMES)
 
 
 def is_test_file(path: str) -> bool:
-    name = path.rsplit("/", 1)[-1]
-    return name.endswith(".py") and (name.startswith("test_") or name.endswith("_test.py"))
+    """A test of any language or a fixture: under a `tests` or `test` folder, or named test_* or *_test.*."""
+    parts = path.split("/")
+    name = parts[-1]
+    return any(p in TEST_FOLDERS for p in parts[:-1]) or name.startswith("test_") or "_test." in name
 
 
 def pause_until(root: str) -> Optional[str]:
@@ -120,9 +128,9 @@ def pause_refusal(files: list, changed_files) -> Optional[str]:
             return "a listed file has no name"
         for p in (n for n in names if isinstance(n, str) and n):
             if gate_path(p):
-                return f"{p} is part of the merge gate"
+                return f"merge gate: {p}"
             if e.get("status") in ("removed", "renamed") and is_test_file(p):
-                return f"test file {p} is {e.get('status')}"
+                return f"test file {e.get('status')}: {p}"
     return None
 
 
@@ -147,7 +155,7 @@ def judge(pr: dict, commits: list, ident: dict, approvals: Callable[[], list], c
             if refusal is None:
                 return "success", (f"no /approve needed until {until} (owner's pause, {PAUSE_FILE}): "
                                    "merge gate untouched")
-            return "pending", f"waiting for /approve {head}; the pause to {until} does not cover it: {refusal}"
+            return "pending", f"waiting for /approve {head}; pause to {until} not for: {refusal}"
         return "pending", f"waiting for /approve {head} by a writer; agent work: {why}"
     return "success", f"approved by {approval.login} ({approval.form}) for {head[:12]}"
 

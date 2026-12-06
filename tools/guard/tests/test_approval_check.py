@@ -273,7 +273,11 @@ def listed(*names, status="modified", previous=None):
     "tools/orchestration/assert_run.py", "tools/testguard/testguard.py", ".github/workflows/ci.yml",
     ".github/workflows/new.yml", ".github/rulesets/main.json", ".github/approval-pause.json", ".claude/guard.json",
     ".claude/settings.json", ".claude/skills/orchestrate/SKILL.md", "AGENTS.md", "CLAUDE.md", "pyproject.toml",
-    "conftest.py", "tools/box/tests/conftest.py",
+    "conftest.py", "tools/box/tests/conftest.py", "docs/AGENTS.md", "tools/x/CLAUDE.md",
+    "tools/guard/tests/test_approval_check.py", "tools/guard/tests/test_decision_line.py", "tools/tracker/tests/x.py",
+    "tools/orchestration/tests/test_assert_run.py", "tools/orchestration/tests/test_assert_run_ruleset.py",
+    "tools/review/fresh_review.py", "tools/review/prompt.md", "bin/fresh-review", ".github/hooks/guard.json",
+    ".github/instructions/review.instructions.md",
 ])
 def test_the_merge_gate(ac, path):
     assert ac.gate_path(path)
@@ -281,9 +285,10 @@ def test_the_merge_gate(ac, path):
 
 @pytest.mark.parametrize("path", [
     "tools/rs/src/main.rs", "tools/guard/guard.py", "tools/scan/secret_scan.py", "tools/orchestration/stay_current.py",
-    "tools/review/ci_review.py", "DECISIONS.md", "docs/RULES.md", "README.md", "AGENTS.md.bak", "docs/AGENTS.md",
-    "tools/testguardx/a.py", ".github/workflowsx", ".github/approval-pause.json.old", "tools/tracker/tests/x.py",
-    "my_conftest.py",
+    "tools/review/ci_review.py", "DECISIONS.md", "docs/RULES.md", "README.md", "AGENTS.md.bak",
+    "tools/testguardx/a.py", ".github/workflowsx", ".github/approval-pause.json.old", "tools/tracker/trackerx.py",
+    "my_conftest.py", "tools/review/tests/test_ci_review.py", "tools/orchestration/stay_current.py",
+    ".github/ISSUE_TEMPLATE/task.yml",
 ])
 def test_outside_the_merge_gate(ac, path):
     assert not ac.gate_path(path)
@@ -293,6 +298,7 @@ def test_every_gate_entry_has_a_row(ac):
     """A new GATE entry without a row in test_the_merge_gate fails here, so the list and its test stay one."""
     rows = {p for p in test_the_merge_gate.pytestmark[0].args[1]}
     assert all(any(r == g or (g.endswith("/") and r.startswith(g)) for r in rows) for g in ac.GATE)
+    assert all(any(r.rsplit("/", 1)[-1] == n and "/" in r for r in rows) for n in ac.GATE_NAMES)
 
 
 @pytest.mark.parametrize("text, until", [
@@ -329,6 +335,8 @@ def test_no_pause_file_no_pause(ac):
     (listed("tools/guard/guard.py", "tools/guard/tests/test_guard.py"), 2),     # the guard's rules are not the gate
     (listed("tools/rs/tests/new_test.py", status="added"), 1),
     (listed("tools/scan/tests/test_secret_scan.py"), 1),                       # a modified test file: the test guard
+    (listed("tools/rs/tests/twins.rs"), 1),
+    (listed("tools/rs/tests/fixtures/new.json", status="added"), 1),
     (listed("docs/new.md", status="renamed", previous="docs/old.md"), 1),
 ])
 def test_what_the_pause_covers(ac, files, changed):
@@ -336,15 +344,19 @@ def test_what_the_pause_covers(ac, files, changed):
 
 
 @pytest.mark.parametrize("files, changed, words", [
-    (listed("DECISIONS.md", "tools/guard/approval_check.py"), 2, "merge gate"),
-    (listed("docs/x.md", status="renamed", previous="AGENTS.md"), 1, "AGENTS.md is part of the merge gate"),
+    (listed("DECISIONS.md", "tools/guard/approval_check.py"), 2, "merge gate: tools/guard/approval_check.py"),
+    (listed("docs/x.md", status="renamed", previous="AGENTS.md"), 1, "merge gate: AGENTS.md"),
     (listed(".github/approval-pause.json"), 1, "merge gate"),
     (listed("tools/egress/tests/conftest.py", status="added"), 1, "merge gate"),
-    (listed("tools/guard/tests/test_guard.py", status="removed"), 1, "is removed"),
+    (listed("tools/guard/tests/test_guard.py", status="removed"), 1, "test file removed"),
     (listed("tools/guard/tests/test_new.py", status="renamed", previous="tools/guard/tests/test_old.py"), 1,
-     "is renamed"),
-    (listed("tools/guard/tests/helper.py", status="renamed", previous="tools/guard/tests/x_test.py"), 1,
-     "x_test.py is renamed"),
+     "test file renamed"),
+    (listed("tools/guard/helper.py", status="renamed", previous="tools/guard/x_test.py"), 1,
+     "renamed: tools/guard/x_test.py"),
+    (listed("tools/rs/tests/twins.rs", status="removed"), 1, "test file removed"),       # review 1: not only Python
+    (listed("tools/rs/src/pattern_test.rs", status="removed"), 1, "test file removed"),
+    (listed("tools/guard/tests/conformance/twins/vectors.jsonl", status="removed"), 1, "test file removed"),
+    (listed("tools/x.json", status="renamed", previous="tools/rs/tests/fixtures/a.json"), 1, "test file renamed"),
     (listed("a.md", "b.md"), 3, "2 of 3"),                                     # the forge cut the listing short
     (listed("a.md"), None, "of None"),
     ([{"status": "modified"}], 1, "no name"),
@@ -367,7 +379,7 @@ def test_judge_the_pause_passes_agent_work(ac):
 
 def test_judge_a_refused_pause_stays_pending(ac):
     state, why = ac.judge(pr(opener=APP), [commit()], IDENT, lambda: [], writers("kacper38"), "2026-12-06T12:00:00Z",
-                          lambda: (UNTIL, "AGENTS.md is part of the merge gate"))
+                          lambda: (UNTIL, "merge gate: AGENTS.md"))
     assert state == "pending" and f"/approve {HEAD}" in why and "AGENTS.md" in why
 
 
@@ -436,3 +448,12 @@ def test_this_repositorys_pause_ends_on_the_29th_of_january_2027(ac):
 def test_the_pause_file_stays_out_of_the_kit():
     """No other repository gets the pause: kit.manifest does not name it."""
     assert ".github/approval-pause.json" not in (ROOT / "kit.manifest").read_text()
+
+
+def test_main_the_posted_reason_fits_the_forges_140_characters(ac, tmp_path):
+    """Review 1: a description over 140 characters would lose the reason; the poster cuts at 140."""
+    forge = Forge(pr(opener=APP), [commit()], files=listed(".claude/skills/orchestrate/SKILL.md"))
+    run_on(ac, forge, paused_tree(tmp_path), "2026-12-06")
+    call = next(c for c in forge.calls if any("/statuses/" in a for a in c))
+    text = next(a.split("=", 1)[1] for a in call if a.startswith("description="))
+    assert status(forge) == "pending" and text.endswith(".claude/skills/orchestrate/SKILL.md") and len(text) <= 140

@@ -15,7 +15,9 @@ they are), one line for each place. The value, a part of it or a hash of it is n
                               and the exit is 2. Then the lines the range adds as a whole (the merge base of A and B
                               to B), for
                               a value no commit's read found in that path. One line per finding on stdout, a summary
-                              on stderr; exit 0 clean, 1 on a finding, 2 when the range cannot be read
+                              on stderr; exit 0 clean, 1 on a finding, 2 when the range or a part of it (an
+                              octopus merge's own lines) cannot be read; 2 wins over 1, so read the findings
+                              from stdout, not from the exit code alone
   secret_scan.py ci           the range of the CI event, from EVENT, PR_BASE, PR_HEAD, PUSH_BEFORE and PUSH_AFTER:
                               pull_request reads PR_BASE..PR_HEAD, push reads PUSH_BEFORE..PUSH_AFTER; any other
                               event, a missing value or one that is not 40 hexadecimal digits (or is forty zeros)
@@ -154,7 +156,10 @@ def _verify(rev: str) -> str:
 
 
 def scan_range(spec: str) -> tuple:
-    """(findings [(commit, path, line, pattern, value)], stats) of a range A..B; raises Unread."""
+    """(findings [(commit, path, line, pattern, value)], stats) of a range A..B; raises Unread.
+
+    An octopus merge raises nothing: it lands in stats["octopus"], and the caller must turn that into exit 2
+    (cmd_range does; every verb reads a range through it)."""
     a, sep, b = spec.partition("..")
     if not sep or b.startswith("."):
         raise Unread(f"{spec!r} is no range A..B")
@@ -212,7 +217,9 @@ def cmd_range(spec: str, out, err) -> int:
     if findings:
         err.write("secret-scan: a value pushed to the forge is exposed: revoke it first, then remove it\n")
     if stats["octopus"]:
-        err.write(f"secret-scan: {len(stats['octopus'])} octopus merge(s) in {spec}; the range was not read (exit 2)\n")
+        names = " ".join(c for c, _ in stats["octopus"])
+        err.write(f"secret-scan: {len(stats['octopus'])} octopus merge(s) in {spec} ({names}): their own lines were "
+                  "not read, the rest of the range was; exit 2, the findings above stand\n")
         return 2
     return 1 if findings else 0
 

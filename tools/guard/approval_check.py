@@ -55,13 +55,15 @@ GATE = ("tools/guard/approval_check.py", "tools/guard/decision_line.py", "tools/
         ".claude/settings.json", ".claude/settings.local.json", ".claude/agents/", ".claude/skills/orchestrate/")
 GATE_NAMES = ("AGENTS.md", "CLAUDE.md", "conftest.py", "pyproject.toml", "pytest.ini", ".pytest.ini", "tox.ini",
               "setup.cfg", "ruff.toml", ".ruff.toml", "Cargo.toml", "Cargo.lock", "rust-toolchain",
-              "rust-toolchain.toml", "clippy.toml", ".clippy.toml")
+              "rust-toolchain.toml", "clippy.toml", ".clippy.toml", "rustfmt.toml", ".rustfmt.toml", "deny.toml",
+              "nextest.toml", ".python-version", "uv.toml", "uv.lock", "requirements.txt", "requirements-dev.txt",
+              "constraints.txt")
 GATE_DIRS = (".cargo",)
 # a test or a fixture by a word of its path, any letter case: tests/, test_x, x_test., x_tests., x.test., x.spec.,
 # spec/, fixtures/, testdata/, __tests__/, tests.rs; and by the capitals of a file name: FooTest.java, APITests.swift,
-# FooSpec.kt, FooIT.java, TestFoo.java
+# FooSpec.kt, FooIT.java (a lower-case letter before Spec or IT, so AUDIT.md is none), TestFoo.java
 _TEST_WORD_RE = re.compile(r"(^|[/_.\-])(tests?|specs?|fixtures?|testdata)([/_.\-]|$)")
-_TEST_CAMEL_RE = re.compile(r"(^|/)(Test[A-Z0-9_][^/]*|[^/]*[A-Za-z0-9](Tests?|Spec|IT)\.[^/]*)$")
+_TEST_CAMEL_RE = re.compile(r"(^|/)(Test[A-Z0-9_][^/]*|[^/]*[A-Za-z0-9]Tests?\.[^/]*|[^/]*[a-z0-9](Spec|IT)\.[^/]*)$")
 _DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
 

@@ -18,7 +18,7 @@ Command, from the repository's root (standard library only, about 20 s on Python
     python3 evidence/2026-12-06-brace-words/compare.py
 
 Run 6, on 2026-12-06 in the box, the working tree's `guard.py` that of `6cc56334d957f803f9c84a2ac3ce8874073adea8`
-(this script as committed in run 6), each line exactly as printed. Python 3.13:
+(this script at `5bcc0d30af5d29a822c62228e88e1e97ad23452b`, unchanged since), each line exactly as printed. Python 3.13:
 
     seed 20261206; words 200000; equal 200000; different 0; built other words at 9e535ae 97745; raised with the cap's reason at 9e535ae 26043, in the working tree 26043; raised with another reason at 9e535ae 0, in the working tree 0; 18.6 s
 

@@ -10,8 +10,10 @@ and the match's shape (each lower-case letter as `a`, each capital as `A`, each 
 they are), one line for each place. The value, a part of it or a hash of it is never printed: the job's log is public.
 
   secret_scan.py range A..B   each commit of A..B, its message and the lines it adds; for a merge, the lines its tree
-                              adds to git's own merge of its two parents (`--remerge-diff`), and an octopus merge
-                              exits 2. Then the lines the range adds as a whole (the merge base of A and B to B), for
+                              adds to git's own merge of its two parents (`--remerge-diff`); an octopus merge's own
+                              lines are not read: the rest is, its findings are printed, then a line for the octopus,
+                              and the exit is 2. Then the lines the range adds as a whole (the merge base of A and B
+                              to B), for
                               a value no commit's read found in that path. One line per finding on stdout, a summary
                               on stderr; exit 0 clean, 1 on a finding, 2 when the range cannot be read
   secret_scan.py ci           the range of the CI event, from EVENT, PR_BASE, PR_HEAD, PUSH_BEFORE and PUSH_AFTER:
@@ -47,9 +49,11 @@ def _egress():
 
 CANARY_PREFIX = "acc-canary-"
 # The one pattern the calibration narrowed (`sk-` inside a word): no letter or digit directly before the match,
-# unless it ends an escape written as two characters (`\n`, `\r`, `\t`) or a percent code (`%20`, `%3D`).
+# unless it ends an escape written as text (`\n`, `\r`, `\t`, a backslash-u and four hexadecimal digits, a
+# backslash-x and two) or a percent code (`%20`, `%3D`).
 NARROWED = "openai-anthropic-key"
-_AT_A_BOUNDARY = r"(?:(?<![^\W_])|(?<=\\[nrt])|(?<=%[0-9A-Fa-f]{2}))"
+_AT_A_BOUNDARY = (r"(?:(?<![^\W_])|(?<=\\[nrt])|(?<=\\u[0-9A-Fa-f]{4})|(?<=\\x[0-9A-Fa-f]{2})"
+                  r"|(?<=%[0-9A-Fa-f]{2}))")
 
 
 def _narrow(name: str, rx: "re.Pattern") -> "re.Pattern":
@@ -155,7 +159,7 @@ def scan_range(spec: str) -> tuple:
     if not sep or b.startswith("."):
         raise Unread(f"{spec!r} is no range A..B")
     a, b = _verify(a), _verify(b)
-    stats = {"commits": 0, "lines": 0, "message_lines": 0, "binary": 0}
+    stats = {"commits": 0, "lines": 0, "message_lines": 0, "binary": 0, "octopus": []}
     findings = []
 
     def read(commit: str, lines: list, skip=frozenset()) -> None:
@@ -170,8 +174,9 @@ def scan_range(spec: str) -> tuple:
         message_lines = message.decode("utf-8", errors="replace").splitlines()
         stats["message_lines"] += len(message_lines)
         read(c, [(MESSAGE, i, text) for i, text in enumerate(message_lines, 1)])
-        if parents > 2:  # git skips the remerge of an octopus, with a warning and exit 0
-            raise Unread(f"{c} is an octopus merge ({parents} parents): its own lines cannot be read")
+        if parents > 2:  # git skips the remerge of an octopus, with a warning and exit 0: read on, exit 2 at the end
+            stats["octopus"].append((c, parents))
+            continue
         # a merge: the lines its tree adds to git's own merge of its two parents (conflict resolution or more)
         lines, binary = added_lines(git(*DIFF, "--remerge-diff" if parents == 2 else "--root", c))
         stats["lines"] += len(lines)
@@ -199,11 +204,16 @@ def cmd_range(spec: str, out, err) -> int:
         return 2
     for commit, path, n, name, value in findings:
         out.write(f"{commit} {_printable(path)}:{n}: {name}: {shape(value)}\n")
+    for commit, parents in stats["octopus"]:
+        out.write(f"{commit} (octopus merge, {parents} parents): its own lines were not read\n")
     err.write(f"secret-scan: {len(findings)} finding(s) in {spec}: {stats['commits']} commit(s), "
               f"{stats['lines']} added line(s) and {stats['message_lines']} message line(s) read, "
               f"{stats['binary']} binary file(s) skipped\n")
     if findings:
         err.write("secret-scan: a value pushed to the forge is exposed: revoke it first, then remove it\n")
+    if stats["octopus"]:
+        err.write(f"secret-scan: {len(stats['octopus'])} octopus merge(s) in {spec}; the range was not read (exit 2)\n")
+        return 2
     return 1 if findings else 0
 
 

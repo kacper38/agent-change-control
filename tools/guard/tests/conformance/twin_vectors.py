@@ -130,7 +130,9 @@ def _hi_lex_config():
     shlex.shlex call, the attributes then set on the lexer), each a literal or a module-level name bound to one.
     An allow list: in _hi_lex the lexer's name may stand only as the target of that one call's assignment, as
     `lexer.attr = literal` (one target, each attribute once), and as the iterable of a `for` (`for tok in lexer:`);
-    anywhere else it exits naming the line."""
+    anywhere else it exits naming the line. A place: the assignment and every setting are direct statements of
+    _hi_lex's body (in no if, try, loop, with, match, nested function or class), each setting after the assignment
+    and before the first statement that holds a `for ... in lexer`; that `for` may stand anywhere in _hi_lex."""
     text = GUARD.read_text(encoding="utf-8")
     tree, source_lines = ast.parse(text), text.splitlines()
     names = {t.id: s.value for s in tree.body if isinstance(s, ast.Assign) for t in s.targets
@@ -147,6 +149,18 @@ def _hi_lex_config():
                    and ast.unparse(n.value.func) == "shlex.shlex"]
         (var,) = [t.id for t in made.targets if isinstance(t, ast.Name)] if len(made.targets) == 1 else []
         called = {kw.arg: literal(kw.value) for kw in made.value.keywords}
+        body = func[0].body
+        place = {id(s): i for i, s in enumerate(body)}
+        reads = [i for i, s in enumerate(body) if any(isinstance(f, ast.For) and isinstance(f.iter, ast.Name)
+                                                      and f.iter.id == var for f in ast.walk(s))]
+        first_read = min(reads, default=len(body))
+
+        def stands_where_it_runs(stmt, lo, hi):
+            if not lo < place.get(id(stmt), -1) < hi:
+                raise ValueError(f"line {stmt.lineno}: {var} where it does not always run before the lexer is "
+                                 f"read: {source_lines[stmt.lineno - 1].strip()}")
+
+        stands_where_it_runs(made, -1, len(body))
         assigned = {}
         for n in nodes:
             if not isinstance(n, ast.Name) or n.id != var or n in made.targets:
@@ -158,6 +172,7 @@ def _hi_lex_config():
             if not (isinstance(up, ast.Attribute) and isinstance(at, ast.Assign) and at.targets == [up]):
                 raise ValueError(f"line {n.lineno}: {var} in a form the reader does not read: "
                                  f"{source_lines[n.lineno - 1].strip()}")
+            stands_where_it_runs(at, place[id(made)], first_read)
             if up.attr in assigned:
                 raise ValueError(f"line {n.lineno}: {var}.{up.attr} is set twice")
             assigned[up.attr] = literal(at.value)

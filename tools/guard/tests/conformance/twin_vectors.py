@@ -144,17 +144,23 @@ def _hi_lex_config():
         called = {kw.arg: literal(kw.value) for kw in made.value.keywords}
         assigned = {}
         for n in nodes:
-            targets = n.targets if isinstance(n, ast.Assign) else [n.target] if isinstance(n, ast.AugAssign) else []
+            if isinstance(n, ast.Call) and ast.unparse(n.func) == "setattr" and ast.unparse(n.args[0]) == var:
+                raise ValueError(f"line {n.lineno}: setattr on {var}")
+            targets = n.targets if isinstance(n, ast.Assign) else [n.target] if isinstance(
+                n, (ast.AugAssign, ast.AnnAssign)) else []
             for t in targets:
                 if isinstance(t, ast.Attribute) and ast.unparse(t.value) == var:
-                    if isinstance(n, ast.AugAssign) or len(n.targets) != 1 or t.attr in assigned:
-                        raise ValueError
+                    if not isinstance(n, ast.Assign) or len(n.targets) != 1 or t.attr in assigned:
+                        raise ValueError(f"line {n.lineno}: {var}.{t.attr} set twice, or in a form not a plain =")
                     assigned[t.attr] = literal(n.value)
+                elif any(isinstance(a, ast.Attribute) and ast.unparse(a.value) == var for a in ast.walk(t)):
+                    raise ValueError(f"line {n.lineno}: {var} is set through a tuple or list target")
         if (len(made.value.args) != 1 or None in called or set(called) & set(assigned)
                 or "punctuation_chars" not in called or "whitespace" not in assigned):  # the vectors' arguments
             raise ValueError
-    except ValueError:
-        raise SystemExit("twin_vectors: guard.py's _hi_lex configuration cannot be read") from None
+    except ValueError as exc:
+        why = f": {exc}" if str(exc) else ""
+        raise SystemExit(f"twin_vectors: guard.py's _hi_lex configuration cannot be read{why}") from None
     return called, assigned
 
 
@@ -200,6 +206,7 @@ def text_vectors():
                 c for c in every if len(("a" + chr(c) + "b").splitlines()) == 2]}]
     rows = [("str.split", ""), ("str.split", " \x1c a\x1fb "),("str.split", "a,,b", ","),
             ("str.split", "a, b, c", ", "), ("str.split", "a,b,c", ",", 1), ("str.split", "a,b", ",", 0),
+            ("str.split", "a", ""), ("str.rsplit", "a", "", 1),  # empty separator: ValueError
             ("str.rsplit", "a,b,c", ",", 1), ("str.rsplit", "a,,,b", ",,", 1), ("str.strip", ""),
             ("str.strip", " \x1c a " + chr(0x2028)), ("str.strip", "'a'", "'\""), ("str.lstrip", " a "),
             ("str.lstrip", "--a-", "-"), ("str.rstrip", "a/ /", "/ "), ("str.splitlines", ""),
@@ -253,12 +260,8 @@ def vectors_text():
     return "".join(json.dumps(v, sort_keys=True) + "\n" for v in [header] + body)
 
 
-def _settings_differ(old):
+def _settings_differ(was):
     """A line for each setting of _hi_lex that differs from the one the file's first line was written with."""
-    try:
-        was = json.loads(old.split("\n")[0]).get("hi_lex", {})
-    except (ValueError, AttributeError):  # not a JSON object: the line diff below names it
-        was = {}
     now = hi_lex_settings()
     return [f"_hi_lex's setting {k} is {now.get(k)!r} in guard.py, the vectors were written with {was.get(k)!r}"
             for k in sorted(set(now) | set(was)) if now.get(k) != was.get(k)]
@@ -275,12 +278,17 @@ def main(argv=None) -> int:
             fh.write(text)
         print(f"written {VECTORS.name}: {text.count(chr(10)) - 1} vectors, {len(text)} bytes")
         return 0
-    try:
+    try:  # ValueError: not ASCII, a first line that is not JSON, or no hi_lex object on it
         old = VECTORS.read_text(encoding="ascii")
+        was = json.loads(old.split("\n")[0])
+        was = was.get("hi_lex") if isinstance(was, dict) else None
+        if not isinstance(was, dict):
+            raise ValueError("its first line holds no hi_lex object")
     except (OSError, ValueError) as exc:
-        old = f"cannot be read: {exc}\n"
+        print(f"{VECTORS} cannot be read: {exc}", file=sys.stderr)
+        return 1
     if old != text:
-        for line in _settings_differ(old):
+        for line in _settings_differ(was):
             print(line, file=sys.stderr)
         new_lines, old_lines = text.splitlines(), old.splitlines()
         for i in range(max(len(new_lines), len(old_lines))):

@@ -1,4 +1,4 @@
-{"count": 123, "hi_lex": {"commenters": "", "posix": true, "punctuation_chars": ";&|()`\n", "whitespace": " \t\r", "whitespace_split": true}, "per_fn": {"json.dump_indent2_sorted": 14, "json.dumps": 15, "json.dumps_sorted": 14, "path.abspath": 3, "path.basename": 3, "path.commonpath": 4, "path.dirname": 3, "path.expanduser": 6, "path.isabs": 2, "path.join": 4, "path.normpath": 4, "path.relpath": 4, "shlex.lex": 4, "shlex.quote": 6, "shlex.split": 7, "str.lstrip": 4, "str.rsplit": 3, "str.rstrip": 2, "str.split": 10, "str.splitlines": 6, "str.strip": 5}, "schema": "guard-twins/1"}
+{"count": 125, "hi_lex": {"commenters": "", "posix": true, "punctuation_chars": ";&|()`\n", "whitespace": " \t\r", "whitespace_split": true}, "per_fn": {"json.dump_indent2_sorted": 14, "json.dumps": 15, "json.dumps_sorted": 14, "path.abspath": 3, "path.basename": 3, "path.commonpath": 4, "path.dirname": 3, "path.expanduser": 6, "path.isabs": 2, "path.join": 4, "path.normpath": 4, "path.relpath": 4, "shlex.lex": 4, "shlex.quote": 6, "shlex.split": 7, "str.lstrip": 4, "str.rsplit": 4, "str.rstrip": 2, "str.split": 11, "str.splitlines": 6, "str.strip": 5}, "schema": "guard-twins/1"}
 {"args": [null], "fn": "json.dumps", "out": "null"}
 {"args": [true], "fn": "json.dumps", "out": "true"}
 {"args": [false], "fn": "json.dumps", "out": "false"}
@@ -50,6 +50,8 @@
 {"args": ["a, b, c", ", "], "fn": "str.split", "out": ["a", "b", "c"]}
 {"args": ["a,b,c", ",", 1], "fn": "str.split", "out": ["a", "b,c"]}
 {"args": ["a,b", ",", 0], "fn": "str.split", "out": ["a,b"]}
+{"args": ["a", ""], "fn": "str.split", "raises": "ValueError"}
+{"args": ["a", "", 1], "fn": "str.rsplit", "raises": "ValueError"}
 {"args": ["a,b,c", ",", 1], "fn": "str.rsplit", "out": ["a,b", "c"]}
 {"args": ["a,,,b", ",,", 1], "fn": "str.rsplit", "out": ["a,", "b"]}
 {"args": [""], "fn": "str.strip", "out": ""}

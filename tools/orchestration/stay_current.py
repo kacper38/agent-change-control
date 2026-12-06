@@ -135,8 +135,9 @@ def gh_read(api_path: str, raw: bool) -> bytes:
     return r.stdout
 
 
-def load(path: str, *keys, fields: tuple = ()) -> object:
-    """The value at keys of a JSON file; with fields, an object whose fields are each a string."""
+def load(path: str, *keys, fields: tuple = (), strings: bool = False) -> object:
+    """The value at keys of a JSON file; with fields, an object whose fields are each a string; with strings, a
+    non-empty list of non-empty strings."""
     try:
         with open(path, encoding="utf-8") as fh:
             value = json.load(fh)
@@ -146,6 +147,8 @@ def load(path: str, *keys, fields: tuple = ()) -> object:
         raise Gap(f"`{os.path.relpath(path, ROOT)}` could not be read ({'.'.join(keys)})") from exc
     if fields and not (isinstance(value, dict) and all(isinstance(value.get(f), str) for f in fields)):
         raise Gap(f"`{os.path.relpath(path, ROOT)}` {'.'.join(keys)} is no object with {', '.join(fields)}")
+    if strings and not (isinstance(value, list) and value and all(isinstance(v, str) and v for v in value)):
+        raise Gap(f"`{os.path.relpath(path, ROOT)}` {'.'.join(keys)} is no non-empty list of non-empty strings")
     return value
 
 
@@ -167,7 +170,7 @@ def counts(rows: list, keywords: list) -> str:
 def claude_part() -> dict:
     part = {"title": "Claude Code", "reads": [], "notes": [], "rows": [], "gap": None, "moved": False}
     try:
-        keywords, src = load(WATCH, "keywords"), load(WATCH, "claude_code", fields=("repo", "path"))
+        keywords, src = load(WATCH, "keywords", strings=True), load(WATCH, "claude_code", fields=("repo", "path"))
         baseline = load(VERIFIED, "cli_version")
         got = changelog(read(part, src["repo"], src["path"]).decode("utf-8", "replace"), baseline, keywords)
     except Gap as exc:  # (a), (f): the part says what it could not read; the other parts go on
@@ -183,7 +186,8 @@ def claude_part() -> dict:
 def vscode_part() -> dict:
     part = {"title": "VS Code", "reads": [], "notes": [], "rows": [], "gap": None, "moved": False}
     try:
-        keywords, src = load(WATCH, "keywords"), load(WATCH, "vscode", fields=("repo", "path", "baseline"))
+        keywords = load(WATCH, "keywords", strings=True)
+        src = load(WATCH, "vscode", fields=("repo", "path", "baseline"))
         try:
             listing = json.loads(read(part, src["repo"], src["path"], raw=False))
         except ValueError as exc:  # (b): a listing that is no JSON

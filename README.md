@@ -277,6 +277,13 @@ On the server and in CI:
   `azure-pipelines-label-lint.yml` runs nightly. Branch policies, denies for
   agent identities and the optional process rules are listed in
   [`docs/ADO-ADMIN.md`](docs/ADO-ADMIN.md).
+- GitHub, since item #147: `claude-review.yml` runs from `main` after `ci`
+  and on a manual start with the input `pr`, checks out `main` only and
+  gates nothing. Its job `decide` reads the forge with a read-only token;
+  its job `review` alone names the environment `claude-review`, which
+  accepts `main` only and holds the owner's subscription token
+  `CLAUDE_CODE_OAUTH_TOKEN`; its receipt is an artifact kept 90 days
+  (section Review below).
 
 ## Status and verification
 
@@ -630,6 +637,20 @@ variables (`KZ_TRACKER_REPO`, `KZ_TRACKER_AREA`, `KZ_TRACKER_ADO_MODE`,
   the model. A failed or oversized post (over 65,000 characters) exits 2,
   keeps the local receipt and names the retry. `assert_run.py merge-ready`
   and the guard still read the local receipt.
+- The review in CI (`.github/workflows/claude-review.yml`, item #147) is
+  advisory: no required check and not `merge-ready` reads it. The owner sets
+  the label `claude-review` on a pull request; after `ci` ends on its head,
+  or when he starts the workflow by hand with `pr`, `main`'s copy of the job
+  reviews it. `tools/review/ci_review.py` counts the label only when its last
+  `labeled` event names the repository owner, reads the title, the body, the
+  owner's comments and the diff between two full SHAs through the API as
+  data (no code of the pull request is checked out), screens them with the
+  egress screen at the client boundary, and writes the input; Opus answers
+  with no tool and the receipt's schema (`tools/review/ci_frame.md`,
+  `tools/review/ci_settings.json`); the script then fails the job on a
+  denial, an error, a tool call or a missing model id, and keeps
+  `review-receipt/<head>.json` as an artifact for 90 days. Nothing is
+  posted.
 - The saved workflow `review-panel` (`.claude/workflows/review-panel.js`,
   Claude Code only, item #69) is a wider, advisory review beside it, not in
   place of it, of a change in this working tree. Write the diff to a file

@@ -1,0 +1,8 @@
+[
+  {"name": "README.md", "path": "release-notes/README.md", "type": "file"},
+  {"name": "images", "path": "release-notes/images", "type": "dir"},
+  {"name": "v1_140.md", "path": "release-notes/v1_140.md", "type": "file"},
+  {"name": "v1_141.md", "path": "release-notes/v1_141.md", "type": "file"},
+  {"name": "v1_142.md", "path": "release-notes/v1_142.md", "type": "file"},
+  {"name": "v1_143.md", "path": "release-notes/v1_143.md", "type": "file"}
+]

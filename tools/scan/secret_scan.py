@@ -219,7 +219,8 @@ def cmd_range(spec: str, out, err) -> int:
     if stats["octopus"]:
         names = " ".join(c for c, _ in stats["octopus"])
         err.write(f"secret-scan: {len(stats['octopus'])} octopus merge(s) in {spec} ({names}): their own lines were "
-                  "not read, the rest of the range was; exit 2, the findings above stand\n")
+                  "not read, the rest of the range was; exit 2, "
+                  + ("the findings above stand\n" if findings else "no finding in the lines read\n"))
         return 2
     return 1 if findings else 0
 

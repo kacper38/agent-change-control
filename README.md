@@ -270,7 +270,8 @@ On the server and in CI:
   requires both statuses and `ci`, pinned to GitHub Actions. The owner
   applied it on 2026-12-03 at step 2.7 (item #111); `assert_run.py ruleset`,
   run under his login, compares the live ruleset with it, and `merge-ready`
-  compares its rules before each merge.
+  compares its rules before each merge; the job `stay-current` compares them
+  daily and keeps one issue (item #143).
 - Azure DevOps: `azure-pipelines.yml` runs the same gates on `main` and, through
   a build-validation branch policy, on every PR, and leases every run that is
   not a PR build so the logs of `main` outlive retention;
@@ -687,6 +688,14 @@ or gap, 2 usage):
   workflow token is `read` and cannot approve. The owner applied the file on
   2026-12-03 (step 2.7); run as the App it fails on `bypass_actors` and the
   workflow token, which only an admin reads, so it is his to run.
+- `tools/orchestration/stay_current.py run [--post]` (item #143), the job
+  `stay-current` daily and on a manual start: the entries of Claude Code's
+  changelog above `cli_version` of `verified.json` and of VS Code's release
+  notes above 1.141 that hold a keyword of `watch.json`, read through
+  `gh api` as data and quoted in fenced blocks; and the live ruleset of
+  `main` against its file, rules only, with a `NOT READ` line for what the
+  job's token cannot read. With `--post` it keeps one issue; no model, no
+  stored secret. Exit 1 on a FAIL, a GAP or a failed write.
 - `tools/orchestration/brief_lint.py FILE...`: a brief has every field of
   `brief-template.md` once, none empty, a command as done evidence, a
   number as size limit, and a decision block that names the packet's

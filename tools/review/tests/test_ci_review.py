@@ -40,8 +40,8 @@ def pull(**over) -> dict:
     return pr
 
 
-def labeled(login: str, name: str = "claude-review", event: str = "labeled") -> dict:
-    return {"event": event, "label": {"name": name}, "actor": {"login": login}}
+def labeled(login: str, name: str = "claude-review", event: str = "labeled", at="2026-12-06T09:00:00Z") -> dict:
+    return {"event": event, "label": {"name": name}, "actor": {"login": login}, "created_at": at}
 
 
 def comment(login: str, body: str) -> dict:
@@ -71,6 +71,9 @@ if args[:1] != ["api"] or key not in table:
     sys.stderr.write("gh: Not Found (HTTP 404)\n")
     sys.exit(1)
 got = table[key]
+if got == "<http 500>":
+    sys.stderr.write("gh: Server Error (HTTP 500)\n")
+    sys.exit(1)
 if isinstance(got, str):
     sys.stdout.buffer.write(b"\xff\xfe" if got == "<not utf-8>" else got.encode())
 elif "--paginate" in args:
@@ -96,7 +99,8 @@ class Forge:
     def run(self, verb: str, script=SCRIPT, path=None, **env):
         base = {"PATH": f"{self.bin}:/usr/bin:/bin" if path is None else path, "PR_NUMBER": "7", "EVENT_HEAD": "",
                 "GITHUB_REPOSITORY": REPO, "GITHUB_REPOSITORY_OWNER": OWNER, "GITHUB_OUTPUT": str(self.output),
-                "GITHUB_RUN_ID": "4242", "GITHUB_RUN_ATTEMPT": "1", "GITHUB_WORKFLOW_SHA": BASE}
+                "GITHUB_RUN_ID": "4242", "GITHUB_RUN_ATTEMPT": "1", "GITHUB_WORKFLOW_SHA": BASE,
+                "GITHUB_EVENT_NAME": "workflow_run", "RUN_CONCLUSION": "success", "RUN_EVENT": "pull_request"}
         base.update(env)
         r = subprocess.run([sys.executable, str(script), verb], cwd=self.ws, env=base, capture_output=True,
                            text=True, timeout=60)
@@ -148,6 +152,38 @@ def test_anything_else_says_no_and_why(tmp_path, table, env, why):
     assert why in out, out
 
 
+@pytest.mark.parametrize("conclusion, event, why", [
+    ("failure", "pull_request", "failure"), ("cancelled", "pull_request", "cancelled"),
+    ("skipped", "pull_request", "skipped"), ("success", "push", "push")])
+def test_a_ci_run_that_failed_or_was_no_pull_requests_says_no_before_reading_the_forge(tmp_path, conclusion, event,
+                                                                                      why):
+    f = Forge(tmp_path, answers())
+    rc, out = f.run("decide", RUN_CONCLUSION=conclusion, RUN_EVENT=event)
+    assert rc == 0 and f.out() == "review=no\n" and why in out and f.calls() == [], out
+
+
+@pytest.mark.parametrize("env", [{"GITHUB_EVENT_NAME": "workflow_run", "RUN_CONCLUSION": "success",
+                                  "RUN_EVENT": "pull_request"},
+                                 {"GITHUB_EVENT_NAME": "workflow_dispatch", "RUN_CONCLUSION": "", "RUN_EVENT": ""}])
+def test_a_successful_ci_run_of_a_pull_request_or_a_start_by_hand_says_yes(tmp_path, env):
+    f = Forge(tmp_path, answers())
+    rc, out = f.run("decide", **env)
+    assert rc == 0 and f.out() == "review=yes\n", out
+
+
+def test_the_time_of_the_last_labeled_event_is_in_the_state_and_the_receipt(tmp_path):
+    events = [[labeled(OWNER, at="2026-12-06T08:00:00Z"), labeled(OWNER, event="unlabeled", at="2026-12-06T08:10:00Z"),
+               labeled(OWNER, at="2026-12-06T09:30:00Z")]]
+    f = Forge(tmp_path, answers(events=events))
+    assert f.run("prepare")[0] == 0
+    state = json.loads((f.ws / "review-state" / "state.json").read_text())
+    assert state["label_set_at"] == "2026-12-06T09:30:00Z", state
+    (tmp_path / "execution.json").write_text(json.dumps(execution()))
+    rc, out = f.run("receipt", EXECUTION_FILE=str(tmp_path / "execution.json"))
+    receipt = json.loads((f.ws / "review-receipt" / f"{HEAD}.json").read_text())
+    assert rc == 0 and receipt["label_set_at"] == "2026-12-06T09:30:00Z", out
+
+
 def test_an_empty_number_says_no_without_reading_the_forge(tmp_path):
     f = Forge(tmp_path, answers())
     rc, out = f.run("decide", PR_NUMBER="")
@@ -179,6 +215,33 @@ def test_a_failed_read_is_exit_1_never_an_answer(tmp_path, path, answer, why):
     f = Forge(tmp_path, table)
     rc, out = f.run("decide", **({"path": str(tmp_path)} if why == "gh cannot start" else {}))
     assert rc == 1 and f.out() == "" and why in out, out
+
+
+def without(*paths) -> dict:
+    table = answers()
+    for p in paths:
+        table.pop(p)
+    return table
+
+
+COMPARE = f"repos/{REPO}/compare/{BASE}...{HEAD}"
+
+
+@pytest.mark.parametrize("table, why", [
+    (answers(diff=""), "is empty"),
+    ({**answers(), f"repos/{REPO}/git/ref/heads/main": [{"object": {"sha": "abc"}}]}, "tip of main"),
+    ({**answers(), COMPARE: [{"merge_base_commit": {}}]}, "merge base"),
+    (answers(pr=pull(base={"ref": "a..b", "repo": {"full_name": REPO, "default_branch": "a..b"}})),
+     "not one this script reads"),
+    (without(f"repos/{REPO}/issues/7/comments"), "issues/7/comments exited 1"),
+    (without(COMPARE), f"{COMPARE} exited 1"),
+    (without(COMPARE + "|diff"), f"{COMPARE} exited 1"),
+])
+def test_a_prepare_that_cannot_read_its_input_is_exit_1_and_no_input_file(tmp_path, table, why):
+    f = Forge(tmp_path, table)
+    rc, out = f.run("prepare")
+    assert rc == 1 and why in out and "Traceback" not in out, out
+    assert not (f.ws / "review-input").exists() and not (f.ws / "review-state").exists()
 
 
 def test_prepare_decides_again_and_a_no_is_exit_1(tmp_path):
@@ -345,6 +408,8 @@ def with_call(name: str, args: dict) -> list:
     (execution(subtype="error_max_turns"), "error_max_turns"),
     (execution(permission_denials=[{"tool_name": "Bash", "tool_input": {}}]), "permission_denials"),
     (execution(permission_denials="none"), "permission_denials"),
+    (execution(permission_denials=True), "permission_denials is not an empty list"),
+    (execution(permission_denials=3), "permission_denials is not an empty list"),
     (with_call("Bash", {"command": "sleep 9", "run_in_background": True}), "background"),
     (with_call("Agent", {"prompt": "go", "run_in_background": True}), "background"),
     (with_call("Read", {"file_path": "x"}), "Read"),
@@ -359,7 +424,7 @@ def with_call(name: str, args: dict) -> list:
 ])
 def test_a_bad_run_is_exit_1_and_no_receipt(tmp_path, content, why):
     f, rc, out = after_model(tmp_path, content)
-    assert rc == 1 and why in out, out
+    assert rc == 1 and why in out and "Traceback" not in out, out
     assert not (f.ws / "review-receipt").exists()
     assert "zz-value-never-printed" not in out
 
@@ -370,6 +435,45 @@ def test_a_receipt_without_the_state_of_prepare_is_exit_1(tmp_path):
     ef.write_text(json.dumps(execution()))
     rc, out = f.run("receipt", EXECUTION_FILE=str(ef))
     assert rc == 1 and "state" in out and not (f.ws / "review-receipt").exists(), out
+
+
+# the environment's rule, read back by the owner
+
+ENV = f"repos/{REPO}/environments/claude-review"
+POLICIES = ENV + "/deployment-branch-policies?per_page=100"
+
+
+def environment(policy=None, names=("main",)) -> dict:
+    policy = {"protected_branches": False, "custom_branch_policies": True} if policy is None else policy
+    return {ENV: [{"name": "claude-review", "deployment_branch_policy": policy or None}],
+            POLICIES: [{"total_count": len(names), "branch_policies": [{"name": n, "type": "branch"} for n in names]}]}
+
+
+def test_an_environment_that_accepts_main_alone_is_exit_0_by_get_only(tmp_path):
+    f = Forge(tmp_path, environment())
+    rc, out = f.run("environment")
+    assert rc == 0 and out.count("ok: ") == 3 and "FAIL" not in out, out
+    assert [c[:3] for c in f.calls()] == [["api", "--method", "GET"]] * 2, f.calls()
+
+
+@pytest.mark.parametrize("table, check", [
+    ({}, "exists"),
+    (environment(policy={"protected_branches": True, "custom_branch_policies": False}), "custom policy"),
+    (environment(policy={}), "custom policy"),  # no policy: every branch may deploy
+    (environment(names=("main", "release")), "the one branch main"),
+    (environment(names=("ma*",)), "the one branch main"),
+])
+def test_an_environment_that_accepts_more_is_exit_1_and_names_the_check(tmp_path, table, check):
+    f = Forge(tmp_path, table)
+    rc, out = f.run("environment")
+    assert rc == 1 and any(ln.startswith("FAIL: ") and check in ln for ln in out.splitlines()), out
+
+
+@pytest.mark.parametrize("table", [{ENV: "<http 500>"}, {ENV: "<html>"}, {**environment(), POLICIES: "<http 500>"}])
+def test_a_failed_read_of_the_environment_is_exit_2(tmp_path, table):
+    f = Forge(tmp_path, table)
+    rc, out = f.run("environment")
+    assert rc == 2 and "the read failed" in out and ENV in out and "Traceback" not in out, out
 
 
 def test_an_unknown_verb_is_exit_2(tmp_path):

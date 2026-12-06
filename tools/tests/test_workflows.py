@@ -225,7 +225,7 @@ REVIEW_ACTIONS = {"actions/checkout": re.search(r"actions/checkout@([0-9a-f]{40}
                   "actions/upload-artifact": "cf430e030ddbb5b0abf93d22962f4752f3646cd9"}
 # the keys whose value may be an expression; each reads no title, body, label, comment or head ref
 REVIEW_EXPRESSION_KEYS = ("ref", "review", "GH_TOKEN", "PR_NUMBER", "EVENT_HEAD", "group", "claude_code_oauth_token",
-                          "EXECUTION_FILE", "name")
+                          "EXECUTION_FILE", "name", "RUN_CONCLUSION", "RUN_EVENT")
 _SECRET_OR_ENVIRONMENT = re.compile(r"""\bsecrets\b|(?:^|[\s{,])['"]?environment['"]?\s*:""")
 
 
@@ -252,6 +252,12 @@ def test_the_review_starts_after_ci_or_by_hand_only():
     assert re.findall(r"^  ([a-z_]+):", on, re.M) == ["workflow_run", "workflow_dispatch"]
     assert "workflows: [ci]" in on and "types: [completed]" in on
     assert re.findall(r"^      ([a-z_]+):", on, re.M) == ["pr"]
+
+
+def test_both_jobs_hand_the_script_cis_conclusion_and_event():
+    for name, job in review_jobs().items():
+        assert job.count("          RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}\n") == 1, name
+        assert job.count("          RUN_EVENT: ${{ github.event.workflow_run.event }}\n") == 1, name
 
 
 def test_the_review_grants_read_only_per_job():

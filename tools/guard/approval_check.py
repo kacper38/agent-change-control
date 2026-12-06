@@ -54,12 +54,14 @@ GATE = ("tools/guard/approval_check.py", "tools/guard/decision_line.py", "tools/
         ".github/copilot-instructions.md", ".github/skills/orchestrate/", PAUSE_FILE, ".claude/guard.json",
         ".claude/settings.json", ".claude/settings.local.json", ".claude/agents/", ".claude/skills/orchestrate/")
 GATE_NAMES = ("AGENTS.md", "CLAUDE.md", "conftest.py", "pyproject.toml", "pytest.ini", ".pytest.ini", "tox.ini",
-              "setup.cfg", "ruff.toml", ".ruff.toml", "Cargo.toml", "Cargo.lock")
+              "setup.cfg", "ruff.toml", ".ruff.toml", "Cargo.toml", "Cargo.lock", "rust-toolchain",
+              "rust-toolchain.toml", "clippy.toml", ".clippy.toml")
 GATE_DIRS = (".cargo",)
 # a test or a fixture by a word of its path, any letter case: tests/, test_x, x_test., x_tests., x.test., x.spec.,
-# spec/, fixtures/, testdata/, __tests__/, tests.rs; and FooTest.java, FooTests.cs by the capital
+# spec/, fixtures/, testdata/, __tests__/, tests.rs; and by the capitals of a file name: FooTest.java, APITests.swift,
+# FooSpec.kt, FooIT.java, TestFoo.java
 _TEST_WORD_RE = re.compile(r"(^|[/_.\-])(tests?|specs?|fixtures?|testdata)([/_.\-]|$)")
-_TEST_CAMEL_RE = re.compile(r"[a-z0-9]Tests?\.[^/]*$")
+_TEST_CAMEL_RE = re.compile(r"(^|/)(Test[A-Z0-9_][^/]*|[^/]*[A-Za-z0-9](Tests?|Spec|IT)\.[^/]*)$")
 _DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
 
@@ -94,9 +96,10 @@ def agent_work(pr: dict, commits: list, ident: dict) -> Optional[str]:
 
 def gate_path(path: str) -> bool:
     """True for a path of the merge gate: an entry of GATE, a path under a GATE folder, or a GATE_NAMES file."""
+    path = path.casefold()  # review 4: a checkout on a case-insensitive file system writes .Claude/ into .claude/
     parts = path.split("/")
-    return (any(path == g or (g.endswith("/") and path.startswith(g)) for g in GATE)
-            or parts[-1] in GATE_NAMES or any(p in GATE_DIRS for p in parts[:-1]))
+    return (any(path == g.casefold() or (g.endswith("/") and path.startswith(g.casefold())) for g in GATE)
+            or parts[-1] in {n.casefold() for n in GATE_NAMES} or any(p in GATE_DIRS for p in parts[:-1]))
 
 
 def is_test_file(path: str) -> bool:

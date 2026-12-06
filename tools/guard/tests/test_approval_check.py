@@ -282,7 +282,10 @@ def listed(*names, status="modified", previous=None):
     ".pytest.ini", "tox.ini", "setup.cfg", "ruff.toml", ".ruff.toml", "tools/x/pytest.ini", "tools/x/.pytest.ini",
     "tools/x/tox.ini", "tools/x/setup.cfg", "tools/x/ruff.toml", "tools/x/.ruff.toml", "tools/rs/Cargo.toml",
     "tools/rs/guard/Cargo.toml", "tools/rs/Cargo.lock", "tools/rs/.cargo/config.toml", ".cargo/config.toml",
-    ".claude/settings.local.json", ".github/skills/orchestrate/SKILL.md",
+    ".claude/settings.local.json", ".github/skills/orchestrate/SKILL.md", "tools/rs/rust-toolchain",
+    "tools/rs/rust-toolchain.toml", "tools/rs/clippy.toml", "tools/rs/.clippy.toml", "rust-toolchain.toml",
+    ".Claude/settings.local.json", ".CLAUDE/settings.json", "tools/x/claude.md", "tools/rs/cargo.lock",  # review 4
+    "Tools/Guard/Approval_Check.py", ".Github/Workflows/ci.yml", "tools/rs/.CARGO/config.toml",
 ])
 def test_the_merge_gate(ac, path):
     assert ac.gate_path(path)
@@ -377,6 +380,11 @@ def test_what_the_pause_covers(ac, files, changed):
     (listed("spec/foo_spec.rb", status="removed"), 1, "test file removed"),
     (listed("src/Tests/a.cs", status="removed"), 1, "test file removed"),
     (listed("src/FooTest.java", status="removed"), 1, "test file removed"),
+    (listed("src/APITest.java", status="removed"), 1, "test file removed"),          # review 4: more capitals
+    (listed("src/UITests.swift", status="removed"), 1, "test file removed"),
+    (listed("src/TestFoo.java", status="removed"), 1, "test file removed"),
+    (listed("src/FooSpec.kt", status="removed"), 1, "test file removed"),
+    (listed("src/FooIT.java", status="removed"), 1, "test file removed"),
     (listed("a.md", "b.md"), 3, "2 of 3"),                                     # the forge cut the listing short
     (listed("a.md"), None, "of None"),
     ([{"status": "modified"}], 1, "no name"),
@@ -474,6 +482,12 @@ def test_main_the_posted_reason_fits_the_forges_140_characters(ac, tmp_path):
     """Reviews 1 to 3: the poster cuts a description at 140 characters, so the reason comes first and a long path
     of the gate, or a long removed test file, keeps its name."""
     root = paused_tree(tmp_path)
+    deep = "tools/guard/tests/conformance/patterns/a_fixture_name_long_enough_to_be_cut.jsonl"
+    forge = Forge(pr(opener=APP), [commit()], files=listed(deep, status="removed"))
+    run_on(ac, forge, root, "2026-12-06")
+    call = next(c for c in forge.calls if any("/statuses/" in a for a in c))
+    text = next(a.split("=", 1)[1] for a in call if a.startswith("description="))
+    assert len(text) == 140 and text.startswith(f"pause to {UNTIL} not for test file removed: {deep}"), text  # review 4
     for files in (listed("tools/orchestration/tests/test_assert_run_ruleset.py"),
                   listed("tools/guard/tests/conformance/test_twin_vectors.py", status="removed")):
         forge = Forge(pr(opener=APP), [commit()], files=files)
@@ -481,3 +495,4 @@ def test_main_the_posted_reason_fits_the_forges_140_characters(ac, tmp_path):
         call = next(c for c in forge.calls if any("/statuses/" in a for a in c))
         text = next(a.split("=", 1)[1] for a in call if a.startswith("description="))
         assert status(forge) == "pending" and files[0]["filename"] in text and len(text) <= 140, text
+        assert text.endswith(f"/approve of {HEAD[:12]}"), text

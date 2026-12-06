@@ -16,6 +16,7 @@ Run 5 (the review of run 4) adds each H3 line's path (the cap alone, or the word
 import importlib.util
 import json
 import pathlib
+import resource
 import subprocess
 import sys
 import time
@@ -212,24 +213,32 @@ HEAVY.update({
 
 
 def _hook(guard_path, tmp_path, command):
-    """The hook as test_hook_budget.py starts it: (its exit code, its answer, the seconds it took)."""
+    """The hook as test_hook_budget.py starts it: (its exit code, its answer, the seconds it took, the CPU seconds
+    it used: the change of RUSAGE_CHILDREN's user and system time around its one run, which waiting for a CPU does
+    not add to)."""
     raw = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": str(tmp_path), "session_id": "s1",
            "transcript_path": "/t", "tool_input": {"command": command}}
+    cpu = resource.getrusage(resource.RUSAGE_CHILDREN)
     t0 = time.monotonic()
     r = subprocess.run([sys.executable, guard_path, "hook", "pre", "--wrapper", "claude"], input=json.dumps(raw),
                        capture_output=True, text=True, timeout=30, cwd=str(tmp_path))
     seconds = time.monotonic() - t0
-    assert r.returncode in (0, 2), (r.returncode, r.stdout[:300], r.stderr[:300], seconds)
-    return r.returncode, (json.loads(r.stdout) if r.stdout.strip() else {}), seconds
+    after = resource.getrusage(resource.RUSAGE_CHILDREN)
+    cpu = (after.ru_utime + after.ru_stime) - (cpu.ru_utime + cpu.ru_stime)
+    assert r.returncode in (0, 2), (r.returncode, r.stdout[:300], r.stderr[:300], seconds, cpu)
+    return r.returncode, (json.loads(r.stdout) if r.stdout.strip() else {}), seconds, cpu
 
 
 @pytest.mark.parametrize("rid", list(HEAVY))
 def test_a_line_of_many_braces_through_the_hook(guard_path, tmp_path, rid):
-    code, got, seconds = _hook(guard_path, tmp_path, HEAVY[rid] + "; git push --" + "force origin main")
-    assert code == 2, (got, seconds)
-    assert (got["permissionDecision"], got["permissionDecisionReason"]) == ("deny", FORCE_DENY), seconds
-    # the deny shows the reading finished within the guard's 3.5 s budget (past it the answer is the budget's ask); the
-    # 4.5 s limit, test_hook_budget's for its heavy rows, keeps the hook's run under its 5 s timeout (owner, run 7)
+    code, got, seconds, cpu = _hook(guard_path, tmp_path, HEAVY[rid] + "; git push --" + "force origin main")
+    assert code == 2, (got, seconds, cpu)
+    assert (got["permissionDecision"], got["permissionDecisionReason"]) == ("deny", FORCE_DENY), (seconds, cpu)
+    # the deny shows the reading finished within the guard's 3.5 s budget (past it the answer is the budget's ask) and
+    # took its path; the 2 s CPU bound (run 8, the review of run 7's finding 1) shows the hook did no more work than it
+    # should, whatever the load; the 4.5 s limit, test_hook_budget's for its heavy rows, keeps the hook's run under its
+    # 5 s timeout (owner, run 7)
+    assert cpu < 2.0, f"{cpu:.2f} s of CPU time"
     assert seconds < 4.5, f"{seconds:.2f} s"
 
 
@@ -238,7 +247,8 @@ def test_a_line_of_many_braces_through_the_hook(guard_path, tmp_path, rid):
 # Run 5 (the review of run 4's finding 1): every H3 line whose words pass the cap, alone, so that its answer shows it
 # reached the cap; the cap's ask, not the budget's, shows the reading finished within the guard's 3.5 s budget and
 # took the cap's path, so the 30 groups and the sequence to 10**8 show the cap is checked before building; the 4.5 s
-# limit keeps the hook's run under its 5 s timeout (owner, run 7)
+# limit keeps the hook's run under its 5 s timeout (owner, run 7). Run 8 (the review of run 7's finding 2): the 2 s CPU
+# bound shows the hook did no more work than it should, whatever the load
 ALONE = {
     "H3-nested-closed-alone-kept": "H3-nested-closed-kept",
     "H3-side-by-side-alone-kept": "H3-side-by-side-kept",
@@ -250,11 +260,12 @@ ALONE = {
 
 @pytest.mark.parametrize("rid", list(ALONE))
 def test_a_deep_line_alone_asks_with_the_cap(guard, guard_path, tmp_path, rid):
-    code, got, seconds = _hook(guard_path, tmp_path, HEAVY[ALONE[rid]])
-    assert got.get("permissionDecision") == "ask", (code, got, seconds)
+    code, got, seconds, cpu = _hook(guard_path, tmp_path, HEAVY[ALONE[rid]])
+    assert got.get("permissionDecision") == "ask", (code, got, seconds, cpu)
     reason = got["permissionDecisionReason"]
     assert f"git-guard: {guard._TOO_MANY_BUILT}. " in reason, reason
     assert "budget" not in reason, reason
+    assert cpu < 2.0, f"{cpu:.2f} s of CPU time"
     assert seconds < 4.5, f"{seconds:.2f} s"
 
 

@@ -607,10 +607,13 @@ variables (`KZ_TRACKER_REPO`, `KZ_TRACKER_AREA`, `KZ_TRACKER_ADO_MODE`,
   `scan [PATH...]` walks the tracked tree in CI, exit 1 on findings.
 - `tools/scan/secret_scan.py`: secrets in the lines a range adds, with the
   egress screen's table and the kit's canary (`acc-canary-` and 32 hex digits,
-  built at run time). `range A..B` reads each commit that is no merge (message
+  built at run time). `range A..B` reads each commit, merges included (message
   and added lines) and the range as a whole; `ci` takes the range of the
   pull request or of the push to `main` from the event, and the job `guards`
-  runs it (item #146, once the owner pushes the step). A finding is commit,
+  runs it (item #146, once the owner pushes the step). The scanner and the
+  table run from the pull request's own head, so a pull request that edits
+  them is judged by its edited copy (backstops: the forge's own scanning, the
+  owner's approval of the head, the test guard). A finding is commit,
   path, line, pattern and shape, never the value; exit 1 on a finding, 2 on a
   range it cannot read. `plant PATH` writes a fresh canary; `forge` reads back
   the forge's secret scanning and push protection, GAP when the token cannot

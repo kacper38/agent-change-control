@@ -285,6 +285,15 @@ def test_a_path_with_a_space_and_a_non_ascii_letter_is_readable(ss, repo):
     assert code == 1 and out.splitlines() == [f"{c} dir with space/zażółć.txt:1: github-token: {SECRET_SHAPE}"]
 
 
+def test_a_path_git_quotes_is_decoded_and_its_control_characters_shown_as_a_question_mark(ss, repo):
+    base = commit(repo, {"README": "x\n"})
+    value = canary()
+    c = commit(repo, {'tab\there "quoted".txt': value + "\n"})
+    code, out, err = run(ss, "range", f"{base}..{c}")
+    assert code == 1 and out.splitlines() == [f'{c} tab?here "quoted".txt:1: canary: {shape(value)}']
+    assert value not in out + err
+
+
 def test_a_line_a_merge_commit_adds_is_found(ss, repo):
     base = commit(repo, {"a.txt": "a\n", "b.txt": "b\n"})
     git(repo, "switch", "-q", "-c", "feat")

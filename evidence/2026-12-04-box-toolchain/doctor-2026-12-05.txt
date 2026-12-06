@@ -1,0 +1,32 @@
+Recorded 2026-12-05 10:15:33 UTC on the host by the session's wrapper: the command and what it printed; the checkout's path is shown as CHECKOUT, the owner's
+home folder as ~.
+$ bin/box doctor
+box: doctor on agent-box:ce5ca7dbb3acb176f4042af91c409fab58471001, kit at ~/.agent-box/doctor/ce5ca7dbb3acb176f4042af91c409fab58471001
+firewall: set, 136 allowed networks from 5 names and GitHub's ranges (fetched without a token)
+ok   uid 1000 (not 0)
+ok   node 24.22.3 (pin 24.22.3)
+ok   python3.9 3.9.25 (pin 3.9.25)
+ok   python3.13 3.13.13 (pin 3.13.13)
+ok   pytest on 3.9 8.4.2 (pin 8.4.2)
+ok   pytest on 3.13 9.2.0 (pin 9.2.0)
+ok   ruff 0.17.3 (pin 0.17.3)
+ok   gh 2.92.0 (pin 2.92.0)
+ok   git 2.47.3 (pin 2.47.3)
+ok   claude 2.1.323 (pin 2.1.323)
+ok   rustc 1.100.0 (pin 1.100.0)
+ok   cargo 1.100.0 (pin 1.100.0)
+ok   cargo-clippy and rustfmt in /usr/local/rustup/toolchains/1.100.0-aarch64-unknown-linux-gnu/bin
+ok   curl https://example.com fails (exit 7)
+ok   port 53 off the resolver is closed (1.1.1.1)
+ok   no Docker socket
+ok   no host home inside
+ok   marker owned by uid 0, writable: False
+ok   ruff check tools: exit 0, All checks passed!
+ok   pytest on 3.9: exit 0, 12535 passed, 11 skipped in 465.08s (0:07:45)
+ok   pytest on 3.13: exit 0, 12535 passed, 11 skipped in 313.18s (0:05:13)
+ok   build.sh build: exit 0, build.sh: built tools/rs/bin/guard
+ok   build.sh test: exit 0,      Running tests/cli.rs (target/debug/build/guard/4be9c9470ebeaf61/out/cli-4be9c9470ebeaf61)
+ok   build.sh clippy: exit 0,     Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.40s
+ok   build.sh fmt: exit 0, build.sh: cargo fmt with /usr/local/rustup/toolchains/1.100.0-aarch64-unknown-linux-gnu/bin (rustc 1.100.0 (0ef1bc386 2026-11-09))
+doctor: 25 of 25 checks pass
+# exit 0

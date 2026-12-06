@@ -1,0 +1,5 @@
+Recorded 2026-12-04 20:28:51 UTC on the host by the session's wrapper: the command and what it printed; the checkout's path is shown as CHECKOUT, the owner's
+home folder as ~.
+$ python3 tools/box/box.py run d139 --brief evidence/2026-12-04-box-toolchain/real-start-brief.md
+box: result ~/.agent-box/boxes/d139/results/20261204T202853Z/result.json
+# exit 0

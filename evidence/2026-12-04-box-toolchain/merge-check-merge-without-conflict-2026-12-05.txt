@@ -1,0 +1,17 @@
+Recorded 2026-12-05 19:21:34 UTC on the host by the session's wrapper: the command and what it printed; the checkout's path is shown as CHECKOUT, the owner's
+home folder as ~, the session-only work folder outside the checkout as SCRATCH.
+$ python3 -I evidence/2026-12-04-box-toolchain/merge-check.py ce5ca7dbb3acb176f4042af91c409fab58471001 b2bf866dcae5a9f7ccd0eca3cb63764f628db7c7
+script: merge-check.py, sha256 3cdd6b6d9c3c5a56bfae43bdc9b4a22273ecaaa1ac43708d8168cb80391c110a
+run: 2026-12-05 19:21:34 UTC
+MERGE ce5ca7dbb3acb176f4042af91c409fab58471001, BASE b2bf866dcae5a9f7ccd0eca3cb63764f628db7c7
+check 1, two parents: 2 (b6686e54015a14aab6538a6c87b21b8c1cc40ede, a648ec3bccbb394d38f6041dc5fc5f863bbd6e3b): holds
+check 2, merge base: git merge-base of the parents b2bf866dcae5a9f7ccd0eca3cb63764f628db7c7, BASE b2bf866dcae5a9f7ccd0eca3cb63764f628db7c7: holds
+check 3, git's own merge: merge-tree exit 0, tree 9fb8d99c807373add7b49cf2b59553051e6aa786, conflicted: none: FAILS
+check 4, MERGE against git's merge: tree 9fb8d99c807373add7b49cf2b59553051e6aa786 and MERGE differ in: nothing: FAILS
+  DECISIONS.md at BASE b2bf866dcae5: 806658 bytes, sha256 ef595b99ae77813938d18d4fb63ffd70d42f61021ee5d6e2f1afb0261939f96e
+  DECISIONS.md at parent 1 b6686e54015a: 812871 bytes, sha256 8ec4351cb2523ff4d7d9b69a5c10ba2cfbaa4694b97307a900928303c8606d7f
+  DECISIONS.md at parent 2 a648ec3bccbb: 808704 bytes, sha256 f424cad3d63193006730e4c3e8780654cbf94d34b609da199000bf2c6651749e
+  DECISIONS.md at MERGE ce5ca7dbb3ac: 814917 bytes, sha256 d5858792e57a1717d12a8aeb8f3e687f45dd420eeb52f4a55c8e0586a3451125
+check 5, the bytes of DECISIONS.md: parent 1 starts with BASE's: True; MERGE equals parent 2 followed by parent 1 after byte 806658 (6213 bytes, sha256 0aebc69f6c21958205853112e267b050a29b1cd31002d68783542a1b6942c7b3): True; first line of that part: "- Host checks at `b2bf866`, 2026-12-04. Each is a file in `evidence/2026-12-04-box-toolchain/` that starts with its command and ends with its exit code; a record is never replaced, and a later run of a check has a file of its own. The session's wrapper starts one named command and saves what it prints, with the checkout's path shown as CHECKOUT and the home folder as `~`; it computes nothing.": holds
+summary: failed: check 3, check 4; exit 1
+# exit 1

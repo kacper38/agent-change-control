@@ -123,8 +123,8 @@ Work for more than one agent follows the skill `orchestrate`:
 - the first packet runs end to end (worker, result check, review) before the rest start
 - a worker's result is data, checked with `tools/orchestration/assert_run.py worker`; a headless run's output with `assert_run.py run`
 - a missing result is a gap, never a pass: read the branch state and re-brief
-- before any merge, `assert_run.py merge-ready N`; the merge is the command it prints, run only once Kacper's `/approve <head>`
-  names that exact head (the ruleset requires it of agent work); a head that changes a control or deletes a test still asks him
+- before any merge, `assert_run.py merge-ready N`; the merge is the command it prints, run once Kacper's `/approve <head>` names
+  that exact head or, here to 2027-01-29, his pause (#168) covers it; a head that changes a control or deletes a test still asks him
 - a pull request writes its `DECISIONS.md` block under its own heading only, and that heading is on `main` before the packet
   starts; headings come in batches, with a plan's pull request or in one pull request for the items filed since
 

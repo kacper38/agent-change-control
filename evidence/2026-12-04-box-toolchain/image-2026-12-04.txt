@@ -1,0 +1,5 @@
+Recorded 2026-12-04 16:37:21 UTC on the host by the session's wrapper: the command and what it printed; the checkout's path is shown as CHECKOUT, the owner's
+home folder as ~.
+$ docker image inspect --format 'id {{.Id}}, {{.Size}} bytes, created {{.Created}}, {{.Os}}/{{.Architecture}}' agent-box:b2bf866dcae5a9f7ccd0eca3cb63764f628db7c7
+id sha256:4a11b5f3f3a48afb4a523a3308b3edacd8e25501027c16f4c7b06ead2a064031, 2440933967 bytes, created 2026-12-04T17:36:30.832512732+01:00, linux/arm64
+# exit 0

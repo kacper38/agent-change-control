@@ -1,0 +1,17 @@
+Recorded 2026-12-05 19:10:30 UTC on the host by the session's wrapper: the command and what it printed; the checkout's path is shown as CHECKOUT, the owner's
+home folder as ~, the session-only work folder outside the checkout as SCRATCH.
+$ python3 -I evidence/2026-12-04-box-toolchain/merge-check.py 6c6a9fd0af6ac27576d1215bb2a8d54992ad8975 8f7553c0132d494adeb04efb20e73060a823556e
+script: merge-check.py, sha256 3cdd6b6d9c3c5a56bfae43bdc9b4a22273ecaaa1ac43708d8168cb80391c110a
+run: 2026-12-05 19:10:30 UTC
+MERGE 6c6a9fd0af6ac27576d1215bb2a8d54992ad8975, BASE 8f7553c0132d494adeb04efb20e73060a823556e
+check 1, two parents: 2 (7cb7bc9879b8984eff2e98c36ec20f9b62fe2276, 2a485d36f1b73f1de026be16d72ab26b1ff2f49a): holds
+check 2, merge base: git merge-base of the parents 1f83059d391573f0badfc0e2a99b32727b39d8af, BASE 8f7553c0132d494adeb04efb20e73060a823556e: FAILS
+check 3, git's own merge: merge-tree exit 1, tree c24caf1ffc5e636d767c11c9ac0f7f82a82566d3, conflicted: DECISIONS.md: holds
+check 4, MERGE against git's merge: tree c24caf1ffc5e636d767c11c9ac0f7f82a82566d3 and MERGE differ in: DECISIONS.md: holds
+  DECISIONS.md at BASE 8f7553c0132d: 833550 bytes, sha256 d9876af85f3598e0337bc880b86ff368b476177cc4b20f1000a8fd5a06c052bc
+  DECISIONS.md at parent 1 7cb7bc9879b8: 835914 bytes, sha256 74b0a438e061a3540fd172afa34553ac4af3f55777da3228f8fb42ced6e5fe4a
+  DECISIONS.md at parent 2 2a485d36f1b7: 841277 bytes, sha256 7c5560df1ffb766b26da2c13123875bc1af5d746ee87a21b13b31bfc712f761e
+  DECISIONS.md at MERGE 6c6a9fd0af6a: 880526 bytes, sha256 1b0f489b3e5c2a5cd8dcc2d3668e077662e34a1b87fb4fa314204f22994f37ca
+check 5, the bytes of DECISIONS.md: parent 1 starts with BASE's: False; MERGE equals parent 2 followed by parent 1 after byte 833550 (2364 bytes, sha256 e398296515c720afeb71c338760e70074b3eeb286b7b5f20a2b35cdbdf3059fc): False; first line of that part: None: FAILS
+summary: failed: check 2, check 5; exit 1
+# exit 1

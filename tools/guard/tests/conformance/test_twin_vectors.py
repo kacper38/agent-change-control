@@ -1,6 +1,7 @@
 """The vectors of the Rust twins (tracker item #140): they are what twin_vectors.py writes from this Python's own
 functions, their first line counts them, and every function has a row and, outside the JSON writer, a sweep."""
 import json
+import os
 import pathlib
 import subprocess
 import sys
@@ -11,6 +12,24 @@ VECTORS = HERE / "twins" / "vectors.jsonl"
 WRITE = "python3 tools/guard/tests/conformance/twin_vectors.py write"
 
 
+def _copy(tmp_path, old="", new=""):
+    """The tool beside a copy of the guard (one change) and of the vectors, as it stands in the clone."""
+    text = (HERE.parents[1] / "guard.py").read_text(encoding="utf-8")
+    assert text.count(old) == 1 or not old, f"must stand exactly once: {old!r}"
+    here = tmp_path / "guard" / "tests" / "conformance"
+    (here / "twins").mkdir(parents=True)
+    (tmp_path / "guard" / "guard.py").write_text(text.replace(old, new) if old else text, encoding="utf-8")
+    (here / "twin_vectors.py").write_bytes(TOOL.read_bytes())
+    (here / "twins" / "vectors.jsonl").write_bytes(VECTORS.read_bytes())
+    return here
+
+
+def _run(here, verb, home):
+    env = dict(os.environ, HOME=str(home))
+    return subprocess.run([sys.executable, str(here / "twin_vectors.py"), verb], capture_output=True, text=True,
+                          timeout=120, env=env)
+
+
 def _lines():
     lines = [json.loads(line) for line in VECTORS.read_text(encoding="ascii").splitlines()]
     return lines[0], lines[1:]
@@ -19,6 +38,32 @@ def _lines():
 def test_the_vectors_are_what_this_python_writes():
     r = subprocess.run([sys.executable, str(TOOL), "check"], capture_output=True, text=True, timeout=120)
     assert r.returncode == 0, f"the vectors are stale; run `{WRITE}`\n{r.stderr[-3000:]}"
+
+
+def test_write_on_this_python_gives_the_committed_bytes(tmp_path):
+    here = _copy(tmp_path)
+    (here / "twins" / "vectors.jsonl").unlink()
+    r = _run(here, "write", tmp_path / "writer-home")
+    assert r.returncode == 0, r.stderr[-3000:]
+    assert (here / "twins" / "vectors.jsonl").read_bytes() == VECTORS.read_bytes()
+
+
+def test_a_null_home_is_no_home_and_the_writers_home_is_nowhere(tmp_path):
+    home = tmp_path / "writer-home-planted"
+    here = _copy(tmp_path)
+    r = _run(here, "write", home)
+    assert r.returncode == 0, r.stderr[-3000:]
+    text = (here / "twins" / "vectors.jsonl").read_text(encoding="ascii")
+    nulls = [v for v in map(json.loads, text.splitlines()[1:]) if v["fn"] == "path.expanduser" and None in v.get("args", [])]
+    assert nulls == [{"args": ["~", None], "fn": "path.expanduser", "needs": "pwd"}]  # the Rust twin's answer
+    assert str(home) not in text and "writer-home" not in text
+
+
+def test_a_changed_hi_lex_setting_fails_check_by_name(tmp_path):
+    here = _copy(tmp_path, '    lex.commenters = ""\n', '    lex.commenters = "#"\n')
+    r = _run(here, "check", tmp_path)
+    assert r.returncode == 1
+    assert "_hi_lex's setting commenters is '#'" in r.stderr, r.stderr[-3000:]
 
 
 def test_the_first_line_counts_the_file():

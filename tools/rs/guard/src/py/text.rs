@@ -87,3 +87,19 @@ pub(super) fn set(f: &str) -> Option<fn(char) -> bool> {
         _ => None,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// Python's `"a".split("")` and `"a".rsplit("", 1)` raise `ValueError: empty separator`.
+    #[test]
+    fn an_empty_separator_is_pythons_value_error() {
+        let raises = Some(json!({"raises": "ValueError"}));
+        for args in [json!(["a", ""]), json!(["a", "", 1])] {
+            assert_eq!(answer("str.split", args.as_array().unwrap()), raises);
+        }
+        assert_eq!(answer("str.rsplit", json!(["a", "", 1]).as_array().unwrap()), raises);
+    }
+}

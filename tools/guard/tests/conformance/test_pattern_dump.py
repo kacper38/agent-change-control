@@ -23,12 +23,21 @@ def _records():
     return [json.loads(line) for line in DUMP.read_text(encoding="ascii").splitlines()[1:]]
 
 
-def _check_copy(tmp_path, old, new):
+def _copy(tmp_path, old, new):
     text = GUARD.read_text(encoding="utf-8")
     assert text.count(old) == 1, f"must stand exactly once: {old!r}"
     copy = tmp_path / "guard.py"
     copy.write_text(text.replace(old, new), encoding="utf-8")
-    return _tool("check", "--guard", str(copy))
+    return copy
+
+
+def _check_copy(tmp_path, old, new):
+    return _tool("check", "--guard", str(_copy(tmp_path, old, new)))
+
+
+# the records build() gives for a file, in a process of their own (it loads the file)
+_BUILD = ("import json, pathlib, sys; sys.path.insert(0, sys.argv[1]); import pattern_dump; "
+          "print(json.dumps(pattern_dump.build(pathlib.Path(sys.argv[2]))[1]))")
 
 
 def test_the_committed_dump_is_what_the_tool_writes_now():
@@ -91,6 +100,8 @@ PLANTED = {
                                  "_CASE_RE is reached through a value the tool does not follow"),
     "re.search in a module-level lambda": (None, '\n_PLANTED = lambda s: re.search(r"x", s)\n', 1,
                                            "re.search outside every def is a call the tool does not follow"),
+    "re.compile in a module-level lambda": (None, '\n_PLANTED = lambda: re.compile(r"x")\n', 1,
+                                            "re.compile outside every def is a call the tool does not follow"),
     "two compile calls for one name": (None, '\n_PLANTED_RE = re.compile(r"x") if VERSION else re.compile(r"y")\n',
                                        2, "_PLANTED_RE: the tool cannot tell which compile call in the file made it"),
     "one more protected branch in DEFAULTS": ('"protected_branches": ["main"],', '"protected_branches": ["main", '
@@ -137,3 +148,30 @@ def test_a_leading_lookbehind_searched_from_a_position_fails_way_a(tmp_path):
     assert r.returncode == 1
     assert "DELETE_RE: way A, a condition fails and no finding says so" in r.stderr
     assert "searches from a position and a lookbehind leads" in r.stdout
+
+
+def test_an_endpos_before_an_ending_lookahead_fails_way_a(tmp_path):
+    r = _check_copy(tmp_path, "_APPROVE_START_RE.match(line.strip())", "_APPROVE_START_RE.match(line.strip(), 0, 5)")
+    assert r.returncode == 1
+    assert "_APPROVE_START_RE: way A, a condition fails and no finding says so" in r.stderr
+    assert "has an endpos and a lookahead ends the pattern" in r.stdout
+
+
+def test_a_global_inline_flag_is_a_feature_and_the_implicit_unicode_is_not(tmp_path):
+    tail = GUARD.read_text(encoding="utf-8").splitlines(keepends=True)[-1]
+    planted = '\n_PLANTED_I_RE = re.compile(r"(?i)x")\n_PLANTED_A_RE = re.compile(r"(?a)x")\n'
+    copy = _copy(tmp_path, tail, tail + planted)
+    r = subprocess.run([sys.executable, "-c", _BUILD, str(HERE), str(copy)], capture_output=True, text=True,
+                       timeout=300)
+    assert r.returncode == 0, r.stderr[-2000:]
+    features = {rec["id"]: [f for f in rec["features"] if f.startswith("inline:")] for rec in json.loads(r.stdout)}
+    assert (features["_PLANTED_I_RE"], features["_PLANTED_A_RE"]) == (["inline:IGNORECASE"], ["inline:ASCII"])
+
+
+@pytest.mark.parametrize("text", [None, "def (\n"])
+def test_inventory_of_a_missing_or_unparsable_file_is_one_line_and_exit_2(tmp_path, text):
+    copy = tmp_path / "guard.py"
+    if text is not None:
+        copy.write_text(text, encoding="utf-8")
+    r = _tool("inventory", "--guard", str(copy))
+    assert (r.returncode, len(r.stderr.splitlines()), "Traceback" in r.stderr) == (2, 1, False), r.stderr[-2000:]

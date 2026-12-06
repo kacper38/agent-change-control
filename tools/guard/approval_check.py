@@ -18,6 +18,11 @@ Runs in .github/workflows/agent-approval-check.yml from a checkout of `main`, ne
 posts the commit status `agent-approval-check` (`success` or `pending`) on the pull request's head. Without
 `identity`, or for a pull request into another branch, it posts nothing (decision_line.py says why).
 
+The owner's dated pause (item #168): while .github/approval-pause.json in that checkout names an end date (`until`,
+YYYY-MM-DD) on or after the run's UTC date, agent work without his approval passes when its file listing is whole,
+changes no path of the merge gate (GATE, old names of renames too) and removes or renames no test file. Anything
+else, an unreadable file or a date past, is judged as without the file. An approval of the head is reported first.
+
   python3 tools/guard/approval_check.py --repo OWNER/NAME --pr N [--root DIR] [--post]
 """
 
@@ -25,6 +30,7 @@ import dataclasses
 import datetime as _dt
 import importlib.util
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Callable, Optional
@@ -33,6 +39,14 @@ HERE = Path(__file__).resolve().parent
 CONTEXT = "agent-approval-check"
 COMMITS_MAX = 250  # the forge lists at most 250 commits of a pull request
 SKEW = _dt.timedelta(minutes=5)  # the runner's clock against the forge's
+PAUSE_FILE = ".github/approval-pause.json"
+# The merge gate (item #168): what decides whether a pull request merges. A pull request that changes one of these
+# (a folder by its prefix), or any conftest.py, waits for the owner's approval during a pause too.
+GATE = ("tools/guard/approval_check.py", "tools/guard/decision_line.py", "tools/tracker/tracker.py",
+        "tools/orchestration/assert_run.py", "tools/testguard/", ".github/workflows/", ".github/rulesets/", PAUSE_FILE,
+        ".claude/guard.json", ".claude/settings.json", ".claude/skills/orchestrate/", "AGENTS.md", "CLAUDE.md",
+        "pyproject.toml")
+_DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
 
 def _load(name: str, path: Path):
@@ -64,8 +78,58 @@ def agent_work(pr: dict, commits: list, ident: dict) -> Optional[str]:
     return None
 
 
-def judge(pr: dict, commits: list, ident: dict, approvals: Callable[[], list], can_write, now: str) -> tuple:
-    """(state, description) of the commit status. `approvals` is read only for agent work."""
+def gate_path(path: str) -> bool:
+    """True for a path of the merge gate: an entry of GATE, a path under a GATE folder, or any conftest.py."""
+    return (any(path == g or (g.endswith("/") and path.startswith(g)) for g in GATE)
+            or path.rsplit("/", 1)[-1] == "conftest.py")
+
+
+def is_test_file(path: str) -> bool:
+    name = path.rsplit("/", 1)[-1]
+    return name.endswith(".py") and (name.startswith("test_") or name.endswith("_test.py"))
+
+
+def pause_until(root: str) -> Optional[str]:
+    """The pause's end date in `root`'s PAUSE_FILE, or None: no file, no JSON object, no valid `until` date."""
+    try:
+        cfg = json.loads((Path(root) / PAUSE_FILE).read_text())
+    except (OSError, ValueError):
+        return None
+    until = cfg.get("until") if isinstance(cfg, dict) else None
+    if not isinstance(until, str) or not _DATE_RE.fullmatch(until):
+        return None
+    try:
+        _dt.date.fromisoformat(until)
+    except ValueError:  # 2027-02-30
+        return None
+    return until
+
+
+def paused(until: Optional[str], today: str) -> bool:
+    """The pause stands on `today` (UTC, YYYY-MM-DD) up to and including its end date."""
+    return until is not None and today <= until
+
+
+def pause_refusal(files: list, changed_files) -> Optional[str]:
+    """None when the pause covers this file listing, else why not, in words."""
+    if not isinstance(changed_files, int) or len(files) >= decision_line.LISTING_MAX or len(files) != changed_files:
+        return f"the listing holds {len(files)} of {changed_files} changed files"
+    for e in files:
+        names = [e.get("filename"), e.get("previous_filename")] if isinstance(e, dict) else [None]
+        if not isinstance(names[0], str) or not names[0]:
+            return "a listed file has no name"
+        for p in (n for n in names if isinstance(n, str) and n):
+            if gate_path(p):
+                return f"{p} is part of the merge gate"
+            if e.get("status") in ("removed", "renamed") and is_test_file(p):
+                return f"test file {p} is {e.get('status')}"
+    return None
+
+
+def judge(pr: dict, commits: list, ident: dict, approvals: Callable[[], list], can_write, now: str,
+          pause: Optional[Callable[[], tuple]] = None) -> tuple:
+    """(state, description) of the commit status. `approvals` is read only for agent work; `pause`, called only
+    when no approval counts, gives (end date, pause_refusal) while a pause stands, or None."""
     why = agent_work(pr, commits, ident)
     if why is None:
         return "success", "no agent work: opener, authors and committers are outside identity"
@@ -77,6 +141,13 @@ def judge(pr: dict, commits: list, ident: dict, approvals: Callable[[], list], c
     found = [dataclasses.replace(a, bot=True) if a.login.lower() in logins else a for a in approvals()]
     approval, _ = counted_approval(tpr, found, can_write)
     if approval is None:
+        held = pause() if pause is not None else None
+        if held is not None:
+            until, refusal = held
+            if refusal is None:
+                return "success", (f"no /approve needed until {until} (owner's pause, {PAUSE_FILE}): "
+                                   "merge gate untouched")
+            return "pending", f"waiting for /approve {head}; the pause to {until} does not cover it: {refusal}"
         return "pending", f"waiting for /approve {head} by a writer; agent work: {why}"
     return "success", f"approved by {approval.login} ({approval.form}) for {head[:12]}"
 
@@ -95,8 +166,9 @@ def forge_backend(gh, repo: str):
     return backend
 
 
-def main(argv: Optional[list] = None, gh=None, out=None) -> int:
+def main(argv: Optional[list] = None, gh=None, out=None, today: Optional[str] = None) -> int:
     gh, out = gh or decision_line.gh_run, out or sys.stdout
+    today = today or _dt.datetime.now(_dt.timezone.utc).date().isoformat()
     ns = decision_line.parse(argv, "post the agent-approval-check status of a pull request")
     code = decision_line.checked(ns, CONTEXT, out)
     if code is not None:
@@ -110,8 +182,17 @@ def main(argv: Optional[list] = None, gh=None, out=None) -> int:
     now = (_dt.datetime.now(_dt.timezone.utc) + SKEW).strftime("%Y-%m-%dT%H:%M:%SZ")
     at = tracker.PR(number=int(pr["number"]), url=pr.get("html_url") or "", title="", body="", head="", base="",
                     state="open", merged=False, merged_by="", merge_sha="", files=[])  # the address the reads need
+    until = pause_until(ns.root)
+
+    def pause() -> Optional[tuple]:
+        if not paused(until, today):
+            return None
+        listing = gh(["api", "--paginate", f"repos/{ns.repo}/pulls/{ns.pr}/files?per_page=100", "--jq", ".[] | @json"])
+        return until, pause_refusal([json.loads(ln) for ln in listing.splitlines() if ln.strip()],
+                                    pr.get("changed_files"))
+
     state, description = judge(pr, commits, decision_line.identity(ns.root), lambda: backend.approvals(at),
-                               backend.can_write, now)
+                               backend.can_write, now, pause)
     sha = pr["head"]["sha"]
     if decision_line.head_moved(gh, ns.repo, ns.pr, sha, out):
         return 0

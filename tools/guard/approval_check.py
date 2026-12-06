@@ -41,17 +41,20 @@ COMMITS_MAX = 250  # the forge lists at most 250 commits of a pull request
 SKEW = _dt.timedelta(minutes=5)  # the runner's clock against the forge's
 PAUSE_FILE = ".github/approval-pause.json"
 # The merge gate (item #168): what decides whether a pull request merges, the review receipt that `merge-ready`
-# wants, the hooks of both harnesses, and the tests of these. A pull request that changes one of these (a folder by
-# its prefix), or a file named in GATE_NAMES anywhere, waits for the owner's approval during a pause too.
+# wants, the hooks, instructions and agent definitions of both harnesses, the test and lint settings, and the tests of
+# the gate's code. A pull request that changes one of these (a folder by its prefix), or a file named in GATE_NAMES
+# anywhere, waits for the owner's approval during a pause too.
 GATE = ("tools/guard/approval_check.py", "tools/guard/decision_line.py", "tools/guard/tests/test_approval_check.py",
         "tools/guard/tests/test_decision_line.py", "tools/tracker/tracker.py", "tools/tracker/tests/",
         "tools/orchestration/assert_run.py", "tools/orchestration/tests/test_assert_run.py",
         "tools/orchestration/tests/test_assert_run_ruleset.py", "tools/review/fresh_review.py",
-        "tools/review/prompt.md", "bin/fresh-review", "tools/testguard/", ".github/workflows/", ".github/rulesets/",
-        ".github/hooks/", ".github/instructions/", PAUSE_FILE, ".claude/guard.json", ".claude/settings.json",
-        ".claude/skills/orchestrate/", "pyproject.toml")
-GATE_NAMES = ("AGENTS.md", "CLAUDE.md", "conftest.py")
-TEST_FOLDERS = ("tests", "test")
+        "tools/review/prompt.md", "tools/review/tests/test_fresh_review.py", "bin/fresh-review", "tools/testguard/",
+        ".github/workflows/", ".github/rulesets/", ".github/hooks/", ".github/instructions/", ".github/agents/",
+        ".github/copilot-instructions.md", PAUSE_FILE, ".claude/guard.json", ".claude/settings.json",
+        ".claude/agents/", ".claude/skills/orchestrate/")
+GATE_NAMES = ("AGENTS.md", "CLAUDE.md", "conftest.py", "pyproject.toml", "pytest.ini", ".pytest.ini", "tox.ini",
+              "setup.cfg", "ruff.toml", ".ruff.toml")
+TEST_FOLDERS = ("tests", "test", "__tests__")
 _DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
 
@@ -91,10 +94,12 @@ def gate_path(path: str) -> bool:
 
 
 def is_test_file(path: str) -> bool:
-    """A test of any language or a fixture: under a `tests` or `test` folder, or named test_* or *_test.*."""
+    """A test or a fixture: under a TEST_FOLDERS folder, a file whose stem is `tests` or `test` (Rust's `tests.rs`),
+    or named test_*, *_test.*, *.test.* or *.spec.*."""
     parts = path.split("/")
     name = parts[-1]
-    return any(p in TEST_FOLDERS for p in parts[:-1]) or name.startswith("test_") or "_test." in name
+    return (any(p in TEST_FOLDERS for p in parts[:-1]) or name.split(".", 1)[0] in ("tests", "test")
+            or name.startswith("test_") or any(m in name for m in ("_test.", ".test.", ".spec.")))
 
 
 def pause_until(root: str) -> Optional[str]:
@@ -155,7 +160,7 @@ def judge(pr: dict, commits: list, ident: dict, approvals: Callable[[], list], c
             if refusal is None:
                 return "success", (f"no /approve needed until {until} (owner's pause, {PAUSE_FILE}): "
                                    "merge gate untouched")
-            return "pending", f"waiting for /approve {head}; pause to {until} not for: {refusal}"
+            return "pending", f"waiting for /approve of {head[:12]}; pause to {until} not for: {refusal}"
         return "pending", f"waiting for /approve {head} by a writer; agent work: {why}"
     return "success", f"approved by {approval.login} ({approval.form}) for {head[:12]}"
 

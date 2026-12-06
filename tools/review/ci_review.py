@@ -2,22 +2,13 @@
 """ci_review — the review of a labelled pull request in CI (item #147; plan rev 4, row 5.1). It gates nothing.
 
   python3 kit/tools/review/ci_review.py decide|prepare|receipt
-Run by .github/workflows/claude-review.yml from the default branch's copy, in a workspace where that branch is
-checked out into kit/ and no code of the pull request is. It reads PR_NUMBER, EVENT_HEAD (empty on a manual start),
-GITHUB_REPOSITORY and GITHUB_REPOSITORY_OWNER; the job's GH_TOKEN is read by `gh` alone. It starts no program but
-`gh`, with a list of words, never through a shell.
-- decide: `review=yes` or `review=no` into GITHUB_OUTPUT and one line why. Yes only for an open pull request whose
-  head is in this repository and whose base is the default branch, when the forge shows the label `claude-review` on
-  it now and the last `labeled` event of that label names the repository owner; a given event head must be the
-  forge's. A failed read writes nothing and exits 1.
-- prepare: decides again (a no is exit 1); reads the title, the body, the owner's comments and the diff between two
-  full SHAs through the API; screens them (egress_screen, target claude, boundary client); only then writes
-  review-input/prompt.md and review-state/state.json.
-- receipt: reads the model's run (EXECUTION_FILE) and writes review-receipt/<head>.json for a clean run only: a
-  success result, no error, no permission denial, no tool call but the structured answer and none that asked for the
-  background, an answer that fits SCHEMA, the pinned model among the models used. Exit 0 for every verdict.
-Exit 1: the forge cannot be read, the screen holds, or the run is not clean. Exit 2: a malformed number, verb or
-variable.
+Run by .github/workflows/claude-review.yml from main's copy, with main in kit/ and no code of the pull request. Reads
+PR_NUMBER, EVENT_HEAD (empty on a manual start), GITHUB_REPOSITORY, GITHUB_REPOSITORY_OWNER; only `gh` reads GH_TOKEN.
+It starts no program but `gh`, with a list of words. decide: `review=yes` only for an open pull request of this
+repository against the default branch that carries the label now, whose last `labeled` event names the owner.
+prepare: decides again, reads text and diff through the API, screens them, then writes the input. receipt: checks
+the model's run (EXECUTION_FILE) and writes review-receipt/<head>.json for a clean one; exit 0 for every verdict.
+Exit 1: the forge cannot be read, the screen holds, the run is not clean. Exit 2: a malformed number, verb or variable.
 """
 import datetime as _dt
 import json
@@ -69,15 +60,13 @@ def gh(*args: str) -> bytes:
 def gh_json(path: str, paginate: bool = False):
     """One object, or with paginate the items of every page (gh prints pages one after another)."""
     raw = gh(*(["--paginate"] if paginate else []), path)
-    values, dec = [], json.JSONDecoder()
+    values, dec, i = [], json.JSONDecoder(), 0
     try:
         text = raw.decode("utf-8").strip()
-        i = 0
         while i < len(text):
             value, i = dec.raw_decode(text, i)
             values.append(value)
-            while i < len(text) and text[i].isspace():
-                i += 1
+            i = len(text) - len(text[i:].lstrip())
     except ValueError as exc:  # not UTF-8 or not JSON (an HTML error page): no answer at all
         raise Stop(1, f"the forge's answer to {path} is not JSON: {exc.__class__.__name__}") from exc
     if not paginate:
@@ -145,6 +134,24 @@ def cmd_decide(env) -> int:
     return 0
 
 
+def full_sha(value, what: str) -> str:
+    if not isinstance(value, str) or not SHA.fullmatch(value):
+        raise Stop(1, f"no full SHA for the {what}")
+    return value
+
+
+def read(path: str) -> str:
+    with open(path, encoding="utf-8") as fh:
+        return fh.read()
+
+
+def write_new(path: str, text: str) -> None:
+    """Exclusive creation: a file that is already there is an error, never overwritten."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "x", encoding="utf-8") as fh:
+        fh.write(text)
+
+
 def fence(text: str, info: str) -> str:
     """text in a backtick fence longer than any run of backticks inside it, so the text cannot end it."""
     runs = re.findall(r"`+", text)
@@ -170,13 +177,9 @@ def cmd_prepare(env) -> int:
     comments = gh_json(f"repos/{repo}/issues/{number}/comments", paginate=True)
     mine = [str(dig(c, "body") or "") for c in comments if dig(c, "user", "login") == owner]
     left_out = len(comments) - len(mine)
-    base_sha = dig(gh_json(f"repos/{repo}/git/ref/heads/{default}"), "object", "sha")
-    if not isinstance(base_sha, str) or not SHA.fullmatch(base_sha):
-        raise Stop(1, f"the forge shows no full SHA for the tip of {default}")
+    base_sha = full_sha(dig(gh_json(f"repos/{repo}/git/ref/heads/{default}"), "object", "sha"), f"tip of {default}")
     compare = f"repos/{repo}/compare/{base_sha}...{head}"
-    merge_base = dig(gh_json(compare), "merge_base_commit", "sha")
-    if not isinstance(merge_base, str) or not SHA.fullmatch(merge_base):
-        raise Stop(1, "the forge shows no merge base")
+    merge_base = full_sha(dig(gh_json(compare), "merge_base_commit", "sha"), "merge base")
     try:
         diff = gh("-H", DIFF_ACCEPT, compare).decode("utf-8")
     except UnicodeDecodeError as exc:  # a byte the screen and the hash cannot read as text: nothing is sent
@@ -196,11 +199,7 @@ def cmd_prepare(env) -> int:
     if held:
         raise Stop(1, "held by the egress screen: " + ", ".join(held))
 
-    with open(PROMPT_PATH, encoding="utf-8") as fh:
-        prompt_md = fh.read().rstrip()
-    with open(FRAME_PATH, encoding="utf-8") as fh:
-        frame = fh.read().strip()
-    parts = [prompt_md, "", frame, "",
+    parts = [read(PROMPT_PATH).rstrip(), "", read(FRAME_PATH).strip(), "",
              f"Pull request #{number} of {repo}: head {head}, base {default} at {base_sha}, merge base {merge_base}.",
              "", "## Title", "", fence(title, "text"), title_note, "## Body", "", fence(body, "text"), body_note,
              f"## Comments by the repository owner ({len(mine)}; {left_out} by others left out)", ""]
@@ -214,13 +213,8 @@ def cmd_prepare(env) -> int:
              "comments_left_out": left_out, "prompt_file": "tools/review/prompt.md",
              "frame_file": "tools/review/ci_frame.md",
              "diff_read": f"GET {compare} with {DIFF_ACCEPT}, two full SHAs, no branch name"}
-    os.makedirs(INPUT_DIR)
-    with open(os.path.join(INPUT_DIR, "prompt.md"), "x", encoding="utf-8") as fh:
-        fh.write(prompt)
-    os.makedirs(STATE_DIR)
-    with open(os.path.join(STATE_DIR, "state.json"), "x", encoding="utf-8") as fh:
-        json.dump(state, fh, indent=2, sort_keys=True)
-        fh.write("\n")
+    write_new(os.path.join(INPUT_DIR, "prompt.md"), prompt)
+    write_new(os.path.join(STATE_DIR, "state.json"), json.dumps(state, indent=2, sort_keys=True) + "\n")
     print(f"ci-review: input written for #{number} at {head}: prompt {len(prompt)} characters, diff {len(diff)}, "
           f"{len(mine)} comments of the owner's in, {left_out} by others left out, cut: {', '.join(cuts) or 'none'}")
     return 0
@@ -266,8 +260,7 @@ def check_run(entries) -> tuple:
         raise Stop(1, f"the result's subtype is {str(result.get('subtype'))[:40]!r}, not 'success'")
     denials = result.get("permission_denials")
     if not isinstance(denials, list) or denials:
-        raise Stop(1, f"permission_denials is not an empty list ({len(denials) if isinstance(denials, list) else 0}"
-                      " entries)")
+        raise Stop(1, f"permission_denials is not an empty list (a {type(denials).__name__} of {len(denials or '')})")
     for e in entries:
         content = dig(e, "message", "content") if e.get("type") == "assistant" else None
         for call in content if isinstance(content, list) else []:  # a message that is a string holds no call
@@ -295,14 +288,12 @@ def check_run(entries) -> tuple:
 
 def cmd_receipt(env) -> int:
     try:
-        with open(os.path.join(STATE_DIR, "state.json"), encoding="utf-8") as fh:
-            state = json.load(fh)
+        state = json.loads(read(os.path.join(STATE_DIR, "state.json")))
     except (OSError, ValueError) as exc:  # prepare did not run or did not finish in this job
         raise Stop(1, f"no state of prepare in {STATE_DIR}: {exc.__class__.__name__}") from exc
     path = env.get("EXECUTION_FILE", "")
     try:
-        with open(path, encoding="utf-8") as fh:
-            raw = fh.read()
+        raw = read(path)
     except OSError as exc:  # the model step wrote no file, or named none
         raise Stop(1, f"no execution file at {path!r}: {exc.__class__.__name__}") from exc
     try:
@@ -310,31 +301,20 @@ def cmd_receipt(env) -> int:
     except ValueError as exc:  # a cut or garbled file: no answer
         raise Stop(1, f"the execution file is not JSON: {exc.__class__.__name__}") from exc
     result, init = check_run(entries)
-    answer, head = result["structured_output"], str(state.get("head"))
-    if not SHA.fullmatch(head):
-        raise Stop(1, "the state of prepare names no full head SHA")
-    receipt = {
-        "sha": head, "base": state.get("base"), "base_sha": state.get("base_sha"),
-        "merge_base": state.get("merge_base"), "ts": _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    answer, head = result["structured_output"], full_sha(state.get("head"), "head in the state of prepare")
+    receipt = {k: v for k, v in state.items() if k not in ("head", "comments_in")}  # the input's names and hashes
+    receipt.update({
+        "sha": head, "source": "ci", "ts": _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "model_requested": MODEL, "models": sorted(result["modelUsage"]), "cost_usd": result.get("total_cost_usd"),
         "duration_ms": result.get("duration_ms"), "num_turns": result.get("num_turns"),
-        "prompt_sha256": state.get("prompt_sha256"), "text_sha256": state.get("text_sha256"),
-        "diff_sha256": state.get("diff_sha256"), "diff_read": state.get("diff_read"),
-        "prompt_file": state.get("prompt_file"), "frame_file": state.get("frame_file"),
         "verdict": effective_verdict(answer["verdict"], answer["findings"]), "verdict_as_answered": answer["verdict"],
         "summary": answer["summary"], "findings": answer["findings"],
-        "source": "ci", "pull_request": state.get("pull_request"), "repository": state.get("repository"),
-        "label_set_by": state.get("label_set_by"), "cut": state.get("cut"),
-        "comments_left_out": state.get("comments_left_out"),
         "run_id": env.get("GITHUB_RUN_ID"), "run_attempt": env.get("GITHUB_RUN_ATTEMPT"),
         "workflow_sha": env.get("GITHUB_WORKFLOW_SHA"),
         "claude_code_version": init.get("claude_code_version"), "model_reported": init.get("model"),
-    }
-    os.makedirs(RECEIPT_DIR, exist_ok=True)
+    })
     rpath = os.path.join(RECEIPT_DIR, f"{head}.json")
-    with open(rpath, "x", encoding="utf-8") as fh:
-        json.dump(receipt, fh, indent=2, sort_keys=True)
-        fh.write("\n")
+    write_new(rpath, json.dumps(receipt, indent=2, sort_keys=True) + "\n")
     cost = receipt["cost_usd"]
     print(f"ci-review: {receipt['verdict']} ({len(answer['findings'])} findings) model {', '.join(receipt['models'])}, "
           f"{f'${cost:.2f}' if isinstance(cost, (int, float)) else 'cost n/a'}; reviewed "

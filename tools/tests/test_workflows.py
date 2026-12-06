@@ -242,12 +242,8 @@ def review_jobs() -> dict:
 
 def secret_holders(folder: pathlib.Path) -> list:
     """Lines of a workflow other than claude-review.yml that name a secret or an environment, comments included."""
-    found = []
-    for wf in sorted(folder.glob("*.yml")) + sorted(folder.glob("*.yaml")):
-        if wf.name != REVIEW:
-            found += [f"{wf.name}:{n}" for n, ln in enumerate(wf.read_text().splitlines(), 1)
-                      if _SECRET_OR_ENVIRONMENT.search(ln)]
-    return found
+    return [f"{wf.name}:{n}" for wf in sorted(folder.glob("*.yml")) + sorted(folder.glob("*.yaml")) if wf.name != REVIEW
+            for n, ln in enumerate(wf.read_text().splitlines(), 1) if _SECRET_OR_ENVIRONMENT.search(ln)]
 
 
 def test_the_review_starts_after_ci_or_by_hand_only():
@@ -302,15 +298,11 @@ def test_no_other_workflow_names_a_secret_or_an_environment():
 
 
 @pytest.mark.parametrize("name, body, hit", [
-    ("a.yml", "jobs:\n  x:\n    env:\n      T: ${{ secrets.T }}\n", True),
-    ("a.yml", "jobs:\n  x:\n    env:\n      T: ${{ secrets['T'] }}\n", True),
-    ("a.yml", "jobs:\n  x:\n    env:\n      T: ${{ toJSON(secrets) }}\n", True),
-    ("a.yml", "jobs:\n  x:\n    environment: prod\n", True),
-    ("a.yml", "jobs:\n  x: {environment: prod}\n", True),
-    ("a.yaml", "jobs:\n  x:\n    \"environment\":\n      name: prod\n", True),
-    ("a.yml", "jobs:\n  x:\n    secrets: inherit\n", True),
-    ("a.yml", "permissions: {}\njobs:\n  x:\n    runs-on: ubuntu-24.04\n", False),
-    (REVIEW, "jobs:\n  x:\n    environment: claude-review\n    env:\n      T: ${{ secrets.T }}\n", False),
+    ("a.yml", "    env:\n      T: ${{ secrets.T }}\n", True), ("a.yml", "      T: ${{ secrets['T'] }}\n", True),
+    ("a.yml", "      T: ${{ toJSON(secrets) }}\n", True), ("a.yml", "    secrets: inherit\n", True),
+    ("a.yml", "    environment: prod\n", True), ("a.yml", "  x: {environment: prod}\n", True),
+    ("a.yaml", "    \"environment\":\n      name: prod\n", True), ("a.yml", "    runs-on: ubuntu-24.04\n", False),
+    (REVIEW, "    environment: claude-review\n    env:\n      T: ${{ secrets.T }}\n", False),
 ])
 def test_the_secret_rule_catches_its_break(tmp_path, name, body, hit):
     (tmp_path / name).write_text(body)

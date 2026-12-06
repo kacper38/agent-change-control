@@ -1,9 +1,5 @@
-"""ci_review.py against a fake `gh` (item #147): who set the label, the input as data, the screen, the model's run.
-
-The forge is a fake `gh` in tmp_path that answers from canned pages and logs its words; the script runs as the job
-runs it, a program in a working folder with the job's variables. No model is called: the model's run is an
-execution file written here in the shape item #39's probes recorded and `fresh_review.call_claude` reads.
-"""
+"""ci_review.py as the job runs it, against a fake `gh` that answers from canned pages and logs its words (item #147).
+No model is called: its run is an execution file in the shape item #39's probes and `call_claude` read."""
 import ast
 import hashlib
 import json
@@ -52,8 +48,7 @@ def comment(login: str, body: str) -> dict:
     return {"user": {"login": login}, "body": body, "created_at": "2026-12-06T10:00:00Z"}
 
 
-def answers(pr=None, events=None, comments=None, diff=DIFF) -> dict:
-    """The fake forge's pages by API path; a path with `|diff` is the diff media type."""
+def answers(pr=None, events=None, comments=None, diff=DIFF) -> dict:  # pages by path; `|diff`: the diff media type
     return {
         f"repos/{REPO}/pulls/7": [pr or pull()],
         f"repos/{REPO}/issues/7/events": events if events is not None else [[labeled(OWNER)]],
@@ -69,18 +64,9 @@ import json, pathlib, sys
 here = pathlib.Path(__file__).resolve().parent
 with open(here / "log", "a") as fh:
     fh.write(json.dumps(sys.argv[1:]) + "\n")
-args, path, diff = sys.argv[1:], None, False
-i = 1
-while i < len(args):
-    if args[i] in ("-H", "--header", "--method"):
-        diff = diff or "diff" in args[i + 1]
-        i += 2
-        continue
-    if not args[i].startswith("-"):
-        path = args[i]
-    i += 1
+args = sys.argv[1:]
+key = args[-1] + ("|diff" if any("vnd.github.diff" in a for a in args) else "")
 table = json.loads((here / "answers.json").read_text())
-key = path + ("|diff" if diff else "")
 if args[:1] != ["api"] or key not in table:
     sys.stderr.write("gh: Not Found (HTTP 404)\n")
     sys.exit(1)
@@ -96,15 +82,12 @@ else:
 
 class Forge:
     def __init__(self, tmp_path: pathlib.Path, table: dict):
-        self.bin = tmp_path / "bin"
+        self.bin, self.ws, self.output = tmp_path / "bin", tmp_path / "ws", tmp_path / "github_output"
         self.bin.mkdir(exist_ok=True)
-        gh = self.bin / "gh"
-        gh.write_text(f"#!{sys.executable}\n{FAKE_GH}")
-        gh.chmod(0o755)
-        (self.bin / "answers.json").write_text(json.dumps(table))
-        self.ws = tmp_path / "ws"
         self.ws.mkdir(exist_ok=True)
-        self.output = tmp_path / "github_output"
+        (self.bin / "gh").write_text(f"#!{sys.executable}\n{FAKE_GH}")
+        (self.bin / "gh").chmod(0o755)
+        (self.bin / "answers.json").write_text(json.dumps(table))
 
     def calls(self) -> list:
         log = self.bin / "log"
@@ -141,9 +124,8 @@ def fenced(prompt: str, heading: str) -> str:
 
 def test_the_owners_label_says_yes(tmp_path):
     f = Forge(tmp_path, answers())
-    rc, out = f.run("decide")
-    assert rc == 0 and f.out() == "review=yes\n", out
-    assert OWNER in out
+    rc, out = f.run("decide", EVENT_HEAD=HEAD)  # on workflow_run the event's head is the forge's
+    assert rc == 0 and f.out() == "review=yes\n" and OWNER in out, out
 
 
 @pytest.mark.parametrize("table, env, why", [
@@ -172,11 +154,6 @@ def test_an_empty_number_says_no_without_reading_the_forge(tmp_path):
     assert rc == 0 and f.out() == "review=no\n" and f.calls() == [], out
 
 
-def test_the_event_head_that_is_the_forges_says_yes(tmp_path):
-    f = Forge(tmp_path, answers())
-    assert f.run("decide", EVENT_HEAD=HEAD)[0] == 0 and f.out() == "review=yes\n"
-
-
 def test_the_labeled_event_on_a_second_page_is_found(tmp_path):
     first = [labeled("someone", name=f"l{i}") for i in range(30)]
     f = Forge(tmp_path, answers(events=[first, [labeled(OWNER)]]))
@@ -192,29 +169,16 @@ def test_a_number_that_is_not_digits_is_exit_2_before_gh(tmp_path, number):
     assert rc == 2 and f.calls() == [] and f.out() == "", out
 
 
-@pytest.mark.parametrize("drop", [f"repos/{REPO}/pulls/7", f"repos/{REPO}/issues/7/events"])
-def test_a_failed_read_is_exit_1_never_an_answer(tmp_path, drop):
+@pytest.mark.parametrize("path, answer, why", [
+    (f"repos/{REPO}/pulls/7", None, "exited 1"), (f"repos/{REPO}/issues/7/events", None, "exited 1"),
+    (f"repos/{REPO}/pulls/7", "<html>", "not JSON"), ("", "", "gh cannot start"),
+])
+def test_a_failed_read_is_exit_1_never_an_answer(tmp_path, path, answer, why):
     table = answers()
-    del table[drop]
+    table.pop(path, None) if answer is None else table.update({path: answer})
     f = Forge(tmp_path, table)
-    rc, out = f.run("decide")
-    assert rc == 1 and f.out() == "", out
-
-
-def test_an_answer_that_is_not_json_is_exit_1(tmp_path):
-    table = answers()
-    table[f"repos/{REPO}/pulls/7"] = "<html>"
-    f = Forge(tmp_path, table)
-    rc, out = f.run("decide")
-    assert rc == 1 and f.out() == "" and "not JSON" in out, out
-
-
-def test_no_gh_is_exit_1(tmp_path):
-    f = Forge(tmp_path, answers())
-    empty = tmp_path / "empty"
-    empty.mkdir()
-    rc, out = f.run("decide", path=str(empty))
-    assert rc == 1 and f.out() == "", out
+    rc, out = f.run("decide", **({"path": str(tmp_path)} if why == "gh cannot start" else {}))
+    assert rc == 1 and f.out() == "" and why in out, out
 
 
 def test_prepare_decides_again_and_a_no_is_exit_1(tmp_path):
@@ -271,8 +235,11 @@ def test_the_diff_is_asked_for_by_two_full_names(tmp_path):
     assert rc == 0, out
     diff_calls = [c for c in f.calls() if any("diff" in w for w in c)]
     assert diff_calls and all(c[-1] == f"repos/{REPO}/compare/{BASE}...{HEAD}" for c in diff_calls), diff_calls
-    assert fenced(f.prompt(), f"## Diff ({BASE}...{HEAD})") == DIFF.rstrip("\n")
+    prompt = f.prompt()
+    assert fenced(prompt, f"## Diff ({BASE}...{HEAD})") == DIFF.rstrip("\n")
     assert not any("feat/x" in w for c in f.calls() for w in c)
+    assert prompt.startswith((ROOT / "tools/review/prompt.md").read_text().rstrip())
+    assert (ROOT / "tools/review/ci_frame.md").read_text().strip() in prompt
 
 
 def test_a_diff_that_is_not_utf8_is_exit_1(tmp_path):
@@ -307,26 +274,12 @@ def own_kit(tmp_path: pathlib.Path, guard: dict) -> pathlib.Path:
     return kit / "tools/review/ci_review.py"
 
 
-def test_an_allow_list_without_claude_holds_everything(tmp_path):
+@pytest.mark.parametrize("guard, held", [({"boundary": "own", "egress_allowed_targets": ["copilot"]}, True),
+                                         ({"boundary": "own"}, False)])  # the default allow list
+def test_the_allow_list_alone_lets_the_input_through(tmp_path, guard, held):
     f = Forge(tmp_path, answers())
-    rc, out = f.run("prepare", script=own_kit(tmp_path, {"boundary": "own", "egress_allowed_targets": ["copilot"]}))
-    assert rc == 1 and "boundary:client->claude" in out, out
-    assert not (f.ws / "review-input").exists()
-
-
-def test_the_default_allow_list_sends(tmp_path):
-    f = Forge(tmp_path, answers())
-    rc, out = f.run("prepare", script=own_kit(tmp_path, {"boundary": "own"}))
-    assert rc == 0 and (f.ws / "review-input" / "prompt.md").exists(), out
-
-
-def test_the_kits_own_config_sends_and_the_prompt_starts_with_the_reviewers_prompt(tmp_path):
-    f = Forge(tmp_path, answers())
-    rc, out = f.run("prepare", KZ_BOUNDARY="")
-    assert rc == 0, out
-    prompt = f.prompt()
-    assert prompt.startswith((ROOT / "tools/review/prompt.md").read_text().rstrip())
-    assert (ROOT / "tools/review/ci_frame.md").read_text().strip() in prompt
+    rc, out = f.run("prepare", script=own_kit(tmp_path, guard))
+    assert (rc, "boundary:client->claude" in out, (f.ws / "review-input").exists()) == (int(held), held, not held), out
 
 
 # d. after the model
@@ -336,9 +289,7 @@ def execution(verdict="APPROVE", findings=None, tools=("StructuredOutput",), dro
     result = {"type": "result", "subtype": "success", "is_error": False, "num_turns": 2, "duration_ms": 1200,
               "total_cost_usd": 0.42, "permission_denials": [], "structured_output": so,
               "modelUsage": {MODEL: {"inputTokens": 10, "outputTokens": 5}}}
-    result.update(result_over)
-    for key in drop:
-        del result[key]
+    result = {k: v for k, v in {**result, **result_over}.items() if k not in drop}
     calls = [{"type": "tool_use", "id": f"t{i}", "name": name, "input": so if name == "StructuredOutput" else {}}
              for i, name in enumerate(tools)]
     return [{"type": "system", "subtype": "init", "model": MODEL, "claude_code_version": "2.1.319", "tools": []},
@@ -358,28 +309,24 @@ def after_model(tmp_path, content):
     return f, rc, out
 
 
-def test_a_good_run_writes_the_receipt_and_exits_0(tmp_path):
-    f, rc, out = after_model(tmp_path, execution())
-    assert rc == 0, out
+BLOCKER = {"severity": "BLOCKER", "file": "x.py", "line": 1, "summary": "wrong"}
+
+
+@pytest.mark.parametrize("answered, findings, verdict", [("APPROVE", [], "APPROVE"), ("COMMENT", [BLOCKER], "BLOCKER")])
+def test_a_good_run_writes_the_receipt_and_exits_0_for_any_verdict(tmp_path, answered, findings, verdict):
+    f, rc, out = after_model(tmp_path, execution(verdict=answered, findings=findings))
+    assert rc == 0 and f"ci-review: {verdict}" in out and HEAD[:12] in out, out
     receipt = json.loads((f.ws / "review-receipt" / f"{HEAD}.json").read_text())
     prompt = (f.ws / "review-input" / "prompt.md").read_text()
     assert receipt["sha"] == HEAD and receipt["base_sha"] == BASE and receipt["merge_base"] == MERGE_BASE
     assert receipt["source"] == "ci" and receipt["pull_request"] == 7 and receipt["label_set_by"] == OWNER
     assert receipt["run_id"] == "4242" and receipt["run_attempt"] == "1" and receipt["workflow_sha"] == BASE
     assert receipt["model_requested"] == MODEL and receipt["models"] == [MODEL]
-    assert receipt["claude_code_version"] == "2.1.319" and receipt["verdict"] == "APPROVE"
+    assert receipt["claude_code_version"] == "2.1.319" and receipt["verdict"] == verdict
+    assert receipt["verdict_as_answered"] == answered and receipt["findings"] == findings
     assert receipt["prompt_sha256"] == hashlib.sha256(prompt.encode()).hexdigest()
     assert receipt["diff_sha256"] == hashlib.sha256(DIFF.encode()).hexdigest()
     assert BASE in receipt["diff_read"] and HEAD in receipt["diff_read"]
-    assert "ci-review: APPROVE" in out and HEAD[:12] in out
-
-
-def test_a_blocker_writes_the_receipt_and_exits_0(tmp_path):
-    finding = {"severity": "BLOCKER", "file": "x.py", "line": 1, "summary": "wrong"}
-    f, rc, out = after_model(tmp_path, execution(verdict="COMMENT", findings=[finding]))
-    assert rc == 0 and "BLOCKER" in out, out
-    receipt = json.loads((f.ws / "review-receipt" / f"{HEAD}.json").read_text())
-    assert receipt["verdict"] == "BLOCKER" and receipt["verdict_as_answered"] == "COMMENT"
 
 
 def with_call(name: str, args: dict) -> list:
@@ -392,6 +339,7 @@ def with_call(name: str, args: dict) -> list:
     (None, "no execution file"),
     ("not json {", "not JSON"),
     ({"zz_key": "zz-value-never-printed"}, "zz_key"),
+    ([execution()[0], ["a list", "zz-value-never-printed"], *execution()[1:]], "entry 1 is a list"),
     ([{"type": "system", "subtype": "init"}], "no result message"),
     (execution(is_error=True), "is_error"),
     (execution(subtype="error_max_turns"), "error_max_turns"),
@@ -416,13 +364,6 @@ def test_a_bad_run_is_exit_1_and_no_receipt(tmp_path, content, why):
     assert "zz-value-never-printed" not in out
 
 
-def test_an_unknown_entry_shape_names_keys_only(tmp_path):
-    run = execution()
-    run.insert(1, ["a list where an object belongs", "zz-value-never-printed"])
-    f, rc, out = after_model(tmp_path, run)
-    assert rc == 1 and "list" in out and "zz-value-never-printed" not in out, out
-
-
 def test_a_receipt_without_the_state_of_prepare_is_exit_1(tmp_path):
     f = Forge(tmp_path, answers())
     ef = tmp_path / "execution.json"
@@ -440,19 +381,15 @@ def test_an_unknown_verb_is_exit_2(tmp_path):
 
 def test_the_script_starts_gh_only_and_never_a_shell():
     tree = ast.parse(SCRIPT.read_text())
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Call):
-            fn = node.func
-            name = fn.id if isinstance(fn, ast.Name) else fn.attr if isinstance(fn, ast.Attribute) else ""
-            owner = fn.value.id if isinstance(fn, ast.Attribute) and isinstance(fn.value, ast.Name) else ""
-            assert name not in ("eval", "exec", "system", "popen", "Popen", "call", "check_call", "check_output"), \
-                ast.dump(node)
-            assert not any(k.arg == "shell" for k in node.keywords), ast.dump(node)
-            assert not (owner == "os" and (name.startswith("exec") or name.startswith("spawn"))), ast.dump(node)
-            if owner == "subprocess":
-                assert name == "run", ast.dump(node)
-                first = node.args[0]
-                assert isinstance(first, ast.List) and isinstance(first.elts[0], ast.Constant) \
-                    and first.elts[0].value == "gh", ast.dump(node)
+    for node in (n for n in ast.walk(tree) if isinstance(n, ast.Call)):
+        fn, where = node.func, ast.dump(node)
+        name = fn.id if isinstance(fn, ast.Name) else fn.attr if isinstance(fn, ast.Attribute) else ""
+        owner = fn.value.id if isinstance(fn, ast.Attribute) and isinstance(fn.value, ast.Name) else ""
+        assert name not in ("eval", "exec", "system", "popen", "Popen", "call", "check_call", "check_output"), where
+        assert not any(k.arg == "shell" for k in node.keywords), where
+        assert not (owner == "os" and name.startswith(("exec", "spawn"))), where
+        if owner == "subprocess":
+            first = node.args[0]
+            assert name == "run" and isinstance(first, ast.List) and getattr(first.elts[0], "value", "") == "gh", where
     imported = {a.name for n in ast.walk(tree) if isinstance(n, (ast.Import, ast.ImportFrom)) for a in n.names}
     assert not imported & {"pty", "pexpect", "shlex"}, imported

@@ -2,8 +2,9 @@
 # It gates nothing; its receipt is an artifact, nothing is posted. Both events run the default branch's copy of this
 # file and each job checks out that branch only, into kit/; kit/tools/review/ci_review.py reads the pull request and
 # its diff through the API as data, and the review job decides again. The model token lies in the deployment target
-# claude-review, which accepts the default branch only and which only the review job names. Text from the event
-# (a title, a body, a label) is read in no expression and in no shell line.
+# claude-review, which only the review job names; its branch rule, the default branch alone, is the owner's setting,
+# read back with tools/review/ci_review.py environment under the owner's login. Text from the event (a title, a body,
+# a label) is read in no expression and in no shell line.
 name: claude-review
 
 on:

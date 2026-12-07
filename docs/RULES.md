@@ -1,6 +1,6 @@
 # Rules and what enforces them
 
-Updated 2026-12-05 for plan rev 4, row 4.0, first part (tracker item #143).
+Updated 2026-12-06 for plan rev 4, row 5.1 (tracker item #147): row NN-6.2; before it 2026-12-05 for row 4.0, first part (tracker item #143).
 
 One row per rule of `AGENTS.md`: what enforces it, or `judgment` when nothing runs and a person or a session has to
 remember it. An auditor reads here which rules a check carries and which rest on someone's care. Below the rules:

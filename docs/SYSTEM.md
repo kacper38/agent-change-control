@@ -19,6 +19,7 @@ Updated 2026-12-04 for the Rust toolchain in the box (Phase 3 step 3.2c, tracker
 Updated 2026-12-05 for the changelog watch and the daily ruleset comparison (plan rev 4, row 4.0, first part, tracker item #143): the row for `stay_current.py` and its workflow, the outbound reads of upstream under Interfaces, the issue's upstream text under Data classification.
 Updated 2026-12-05 for the pattern dump and probe (e) (Phase 3 step 3.3, run 1, tracker item #140): the rows for `tools/guard/tests/conformance/` and `tools/rs/`.
 Updated 2026-12-05 for the review's answers and the standard-library twins (Phase 3 step 3.3, run 2, tracker item #140): the rows for `tools/guard/tests/conformance/` and `tools/rs/`.
+Updated 2026-12-06 for the review in CI (plan rev 4, row 5.1, tracker item #147): the row for `.github/workflows/claude-review.yml` and `tools/review/ci_review.py`, Claude Code in GitHub Actions under Interfaces, and what the review sends to Anthropic and keeps as its receipt under Data classification.
 Components marked *planned* do not exist yet; the plan step that creates them is named.
 
 ## Purpose

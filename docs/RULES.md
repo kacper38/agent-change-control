@@ -1,6 +1,6 @@
 # Rules and what enforces them
 
-Updated 2026-12-04 for plan rev 4, row P1 (tracker item #142).
+Updated 2026-12-05 for plan rev 4, row 4.0, first part (tracker item #143).
 
 One row per rule of `AGENTS.md`: what enforces it, or `judgment` when nothing runs and a person or a session has to
 remember it. An auditor reads here which rules a check carries and which rest on someone's care. Below the rules:
@@ -72,7 +72,7 @@ which file and holds no rule.
 | OR-2 | the first packet runs end to end | judgment | |
 | OR-3 | a worker's result is data | judgment | Helped by `assert_run.py worker` and `assert_run.py run`, when run. |
 | OR-4 | a missing result is a gap, never a pass | judgment | |
-| OR-5 | before any merge, `assert_run.py merge-ready N` | `guard:tracker-guard`, `check:ci`, `check:decision-line`, `check:agent-approval-check`, judgment | On the host `--admin` is denied and `gh pr merge` asks the owner, except the exact-head form `gh pr merge N --match-head-commit SHA` once `.claude/guard.json` on `main` holds `approval: required` (step 2.7, 2026-12-03): it runs with no ask unless the head changes a control or deletes a test, and the forge's ruleset then requires `ci`, `decision-line` and `agent-approval-check` (the owner's `/approve` of agent work). In a box a merge runs only as `gh pr merge N --match-head-commit SHA` with a fresh-review receipt for that head. Running `merge-ready` first is judgment. |
+| OR-5 | before any merge, `assert_run.py merge-ready N` | `guard:tracker-guard`, `check:ci`, `check:decision-line`, `check:agent-approval-check`, judgment | On the host `--admin` is denied and `gh pr merge` asks the owner, except the exact-head form `gh pr merge N --match-head-commit SHA` once `.claude/guard.json` on `main` holds `approval: required` (step 2.7, 2026-12-03): it runs with no ask unless the head changes a control or deletes a test, and the forge's ruleset then requires `ci`, `decision-line` and `agent-approval-check` (the owner's `/approve` of agent work; in this repository until 2027-01-29 also the owner's pause in `.github/approval-pause.json` on `main`, item #168, for a head that changes no path of the merge gate and removes or renames no test file). In a box a merge runs only as `gh pr merge N --match-head-commit SHA` with a fresh-review receipt for that head. The job `stay-current` compares the live ruleset's rules with its file daily and keeps one issue, but `bypass_actors` and the default workflow token only when its token can read them, else it names them in a `NOT READ` line; `tools/tests/test_workflows.py::test_stay_current_stands_at_its_place_and_runs_daily` is evidence that the job stands and runs daily, and makes no one run `merge-ready`. Running `merge-ready` first is judgment. |
 | OR-6 | a pull request writes its `DECISIONS.md` block under its own heading only | judgment | `brief_lint.py` refuses a brief that names no heading and does not say `No block:`, when it is run. A block under another heading is the reviewer's to catch; two blocks at one place conflict in git (`tools/tests/test_decisions_headings.py`). |
 
 ## Judgment controls of plan rev 3, D12

@@ -1,0 +1,7 @@
+Recorded 2026-12-04 16:38:05 UTC on the host by the session's wrapper: the command and what it printed; the checkout's path is shown as CHECKOUT, the owner's
+home folder as ~.
+$ python3 tools/box/box.py doctor
+box: doctor on agent-box:b2bf866dcae5a9f7ccd0eca3cb63764f628db7c7, kit at ~/.agent-box/doctor/b2bf866dcae5a9f7ccd0eca3cb63764f628db7c7
+firewall: GitHub refused the fetch of its ranges: HTTP 403 from https://api.github.com/meta, without a token; rate limit used up: 0 of 60 calls left; it resets at 2026-12-04T16:49:56Z (in 12 min)
+box: the firewall could not be set; no session starts
+# exit 70

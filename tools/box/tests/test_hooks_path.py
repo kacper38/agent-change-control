@@ -28,7 +28,9 @@ def fake_prepare(box, monkeypatch, tmp_path, code=0):
                         ("app_token", lambda: None), ("bot_identity", lambda mod: ("a[bot]", "1+a[bot]@x")),
                         ("app_minter", lambda mod: None), ("app_revoker", lambda mod: None),
                         ("TokenFeed", _Feed),
-                        ("take_judge", lambda root: ("d" * 40, str(judge))), ("managed_settings", lambda j: {}),
+                        ("take_judge", lambda root: ("d" * 40, str(judge))),
+                        ("judge_program", lambda image, root, sha, j: str(tmp_path / "judge-bin" / sha)),
+                        ("managed_settings", lambda j: {}),
                         ("check_mounts", lambda m: None), ("clone_facts", lambda i, c: {"boundary": "own"})):
         monkeypatch.setattr(box, name, value)
     seen = []
@@ -75,3 +77,34 @@ def test_the_step_sets_hooks_path_only_when_the_clone_has_the_hook(box, monkeypa
     got = subprocess.run(["git", "-C", str(clone), "config", "--local", "--get", "core.hooksPath"], capture_output=True,
                          text=True)
     assert got.stdout == expected
+
+
+def test_prepare_builds_the_judges_program_before_any_token_and_mounts_it(box, monkeypatch, tmp_path):
+    """Item #139: after the image and the judge, before the feed mints a token; a failed build starts nothing."""
+    fake_prepare(box, monkeypatch, tmp_path)
+    judge = tmp_path / "judge" / ("d" * 40)  # where take_judge puts it: <root>/judge/<SHA>
+    monkeypatch.setattr(box, "take_judge", lambda root: ("d" * 40, str(judge)))
+    calls = []
+    monkeypatch.setattr(box, "judge_program", lambda image, root, sha, judge: calls.append((image, root, sha, judge))
+                        or str(tmp_path / "judge-bin" / sha))
+    mounts = box.prepare("b1", "b1")[2]
+    assert calls == [("agent-box:abc", str(tmp_path), "d" * 40, str(judge))]
+    assert mounts[-1] == (str(tmp_path / "judge-bin" / ("d" * 40)), "/judge-bin", True)
+
+    def fail(*args):
+        raise box.BoxError("the judge's program")
+
+    monkeypatch.setattr(box, "judge_program", fail)
+    monkeypatch.setattr(box, "TokenFeed", lambda *a, **k: pytest.fail("a token was minted"))
+    with pytest.raises(box.BoxError, match="the judge's program"):
+        box.prepare("b1", "b1")
+
+
+def test_prepare_mounts_the_folder_judge_program_returned(box, monkeypatch, tmp_path):
+    """Review 1 of #152: the sixth mount is the folder judge_program returned and checked, not one worked out again."""
+    fake_prepare(box, monkeypatch, tmp_path)
+    elsewhere = str(tmp_path / "elsewhere" / "program")
+    monkeypatch.setattr(box, "judge_program", lambda image, root, sha, judge: elsewhere)
+    mounts = box.prepare("b1", "b1")[2]
+    assert len(mounts) == 6 and mounts[-1] == (elsewhere, "/judge-bin", True)
+    assert not [src for src, _, _ in mounts if "judge-bin" in src]

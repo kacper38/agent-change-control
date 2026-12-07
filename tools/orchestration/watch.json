@@ -1,0 +1,6 @@
+{
+  "schema": "stay-current-watch/1",
+  "keywords": ["subagent", "workflow", "hook", "bare", "permission", "sandbox"],
+  "claude_code": {"repo": "anthropics/claude-code", "path": "CHANGELOG.md"},
+  "vscode": {"repo": "microsoft/vscode-docs", "path": "release-notes", "baseline": "1.141"}
+}

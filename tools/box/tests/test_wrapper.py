@@ -93,11 +93,11 @@ def test_managed_settings_fail_closed_on_a_hook_outside_the_judge(box, tmp_path)
 
 
 def test_mounts_are_the_five_and_the_judge_and_the_token_are_read_only(box, tmp_path):
-    m = box.mounts(str(tmp_path), "b1", "/j", "/m.json")
-    assert [(dst, ro) for _, dst, ro in m] == [("/work", False), ("/box-home", False), ("/judge", True),
-                                               ("/etc/claude-code/managed-settings.json", True),
-                                               ("/run/agent-box/github", True)]
-    assert m[-1][0] == str(tmp_path / "boxes" / "b1" / "github")  # the folder, so a rename on the host shows inside
+    m = box.mounts(str(tmp_path), "b1", "/j", "/m.json", "/jb")
+    assert [(dst, ro) for _, dst, ro in m[:5]] == [("/work", False), ("/box-home", False), ("/judge", True),
+                                                   ("/etc/claude-code/managed-settings.json", True),
+                                                   ("/run/agent-box/github", True)]  # the sixth: test_rust.py
+    assert m[4][0] == str(tmp_path / "boxes" / "b1" / "github")  # the folder, so a rename on the host shows inside
     box.check_mounts(m)
 
 
@@ -112,7 +112,7 @@ BOT = ("app-x[bot]", "7+app-x[bot]@users.noreply.github.com")
 
 
 def test_docker_argv_passes_the_claude_token_by_name_no_github_token_and_pins_the_model(box, tmp_path):
-    m = box.mounts(str(tmp_path), "b1", "/j", "/m.json")
+    m = box.mounts(str(tmp_path), "b1", "/j", "/m.json", "/jb")
     argv = box.docker_argv("agent-box:abc", "b1", "s1", "def", m, ["claude"], BOT)
     joined = " ".join(argv)
     i = argv.index("CLAUDE_CODE_OAUTH_TOKEN")
@@ -244,7 +244,8 @@ def test_write_new_never_replaces_or_follows(box, tmp_path):
 def test_no_mount_source_holds_the_results_folder(box, tmp_path):
     root = str(tmp_path)
     results = os.path.join(root, "boxes", "b1", "results", "20261120T100000Z")
-    m = box.mounts(root, "b1", os.path.join(root, "judge", "x"), os.path.join(root, "boxes", "b1", "m.json"))
+    m = box.mounts(root, "b1", os.path.join(root, "judge", "x"), os.path.join(root, "boxes", "b1", "m.json"),
+                  os.path.join(root, "judge-bin", "x"))
     for src, dst, _ in m:
         src = os.path.realpath(src)
         assert not (results == src or results.startswith(src.rstrip(os.sep) + os.sep)), (src, dst)
@@ -268,7 +269,7 @@ def fake_box_run(box, monkeypatch, tmp_path, stdout_text, after_fails=False):
     """run() with the containers faked: what it records from the container's stdout and the clone reads."""
     root = tmp_path / "root"
     monkeypatch.setattr(box, "box_root", lambda: str(root))
-    mounts_ = box.mounts(str(root), "b1", "/j", "/m.json")
+    mounts_ = box.mounts(str(root), "b1", "/j", "/m.json", "/jb")
     feed = FakeFeed()
     monkeypatch.setattr(box, "prepare", lambda name, seat: ("agent-box:abc", "def", mounts_, {}, BOT, feed))
     heads = iter(["1" * 40, "2" * 40])
@@ -613,6 +614,7 @@ def fake_prepare(box, monkeypatch, tmp_path, clone_exit):
     judge = tmp_path / "judge"
     judge.mkdir()
     monkeypatch.setattr(box, "take_judge", lambda root: ("b" * 40, str(judge)))
+    monkeypatch.setattr(box, "judge_program", lambda image, root, sha, j: box.judge_bin_folder(root, sha))
     monkeypatch.setattr(box, "managed_settings", lambda j: {})
     monkeypatch.setattr(box, "TokenFeed", Feed)
     seen = []

@@ -4,11 +4,15 @@
   python3 /usr/local/share/agent-box/doctor.py [--kit DIR]
 
 Checks, each one line: the session's uid is not 0; every tool's version equals its pin (pins.env baked into the
-image); https://example.com is unreachable; no Docker socket; no host home inside (no /Users, no mount whose
-source is the host home, no SSH or gh credentials); the marker is root's. With --kit, `ruff check tools` and
-`pytest` on Python 3.9 and 3.13 in that checkout, as CI runs them. Exit codes: 0 every check passes, 1 otherwise.
+image), rustc and cargo found as tools/rs/build.sh finds them (under ${RUSTUP_HOME}/toolchains/*/bin, never a
+rustup proxy), with cargo-clippy and rustfmt beside them; https://example.com is unreachable; no Docker socket; no
+host home inside (no /Users, no mount whose source is the host home, no SSH or gh credentials); the marker is root's.
+With --kit, `ruff check tools` and `pytest` on Python 3.9 and 3.13 in that checkout, as CI runs them, then
+tools/rs/build.sh build, test, clippy and fmt (fmt only checks), each with the firewall up and no token.
+Exit codes: 0 every check passes, 1 otherwise.
 """
 import argparse
+import glob
 import os
 import re
 import socket
@@ -47,19 +51,64 @@ VERSION_ARGV = {
     "python3.13": ["python3.13", "--version"], "pytest on 3.9": ["python3.9", "-m", "pytest", "--version"],
     "pytest on 3.13": ["python3.13", "-m", "pytest", "--version"], "ruff": ["ruff", "--version"],
     "gh": ["gh", "--version"], "git": ["git", "--version"], "claude": ["claude", "--version"],
+    "rustc": ["rustc", "--version"], "cargo": ["cargo", "--version"],
 }
+RUST_TOOLS = ("rustc", "cargo")  # called by their full paths in rust_bin(), as build.sh calls them
+RUST_COMPONENTS = ("cargo-clippy", "rustfmt")
+RS_VERBS = ("build", "test", "clippy", "fmt")
+
+
+def rust_bin() -> str:
+    """The first ${RUSTUP_HOME:-~/.rustup}/toolchains/*/bin that holds cargo and rustc and is no folder of rustup
+    proxies, as tools/rs/build.sh looks there; "" when there is none."""
+    home = os.environ.get("RUSTUP_HOME") or os.path.expanduser("~/.rustup")
+    for folder in sorted(glob.glob(os.path.join(home, "toolchains", "*", "bin"))):
+        if all(os.access(os.path.join(folder, n), os.X_OK) for n in RUST_TOOLS) and \
+                not os.path.exists(os.path.join(folder, "rustup")):
+            return folder
+    return ""
 
 
 def wanted_versions(pins: dict) -> dict:
     apt = dict(item.split("=", 1) for item in pins["APT_PINS"].split())
     return {"node": pins["NODE_VERSION"], "python3.9": pins["PYTHON_39"], "python3.13": pins["PYTHON_313"],
             "pytest on 3.9": pins["PYTEST_39"], "pytest on 3.13": pins["PYTEST_313"], "ruff": pins["RUFF"],
-            "gh": pins["GH"], "git": first_version(apt["git"].split(":", 1)[-1]), "claude": pins["CLAUDE_CODE"]}
+            "gh": pins["GH"], "git": first_version(apt["git"].split(":", 1)[-1]), "claude": pins["CLAUDE_CODE"],
+            "rustc": pins["RUST_TOOLCHAIN"], "cargo": pins["RUST_TOOLCHAIN"]}
 
 
 def version_checks(pins: dict) -> list:
     """[(name, wanted, found)] for every pinned tool."""
-    return [(name, wanted, first_version(output(VERSION_ARGV[name]))) for name, wanted in wanted_versions(pins).items()]
+    tc = rust_bin()
+    res = []
+    for name, wanted in wanted_versions(pins).items():
+        argv = VERSION_ARGV[name]
+        if name in RUST_TOOLS:
+            argv = [os.path.join(tc, name) if tc else f"<no toolchain for {name}>", *argv[1:]]
+        res.append((name, wanted, first_version(output(argv))))
+    return res
+
+
+def rust_checks() -> list:
+    """[(ok, line)]: clippy and rustfmt beside the compiler, so every verb of build.sh can run."""
+    tc = rust_bin()
+    missing = [n for n in RUST_COMPONENTS if not (tc and os.access(os.path.join(tc, n), os.X_OK))]
+    return [(not missing, f"{' and '.join(RUST_COMPONENTS)} in {tc or 'no toolchain'}" if not missing
+             else f"missing in {tc or 'no toolchain'}: {', '.join(missing)}")]
+
+
+def kit_checks(kit: str) -> list:
+    """[(ok, line)]: CI's Python checks, then the four verbs of tools/rs/build.sh, in the checkout kit."""
+    res = []
+    pytest = ["-m", "pytest", "-p", "no:cacheprovider", "-o", "addopts=", "-q"]  # one -q: keep the summary line
+    runs = [("ruff check tools", ["ruff", "check", "tools"]),
+            ("pytest on 3.9", ["python3.9", *pytest]), ("pytest on 3.13", ["python3.13", *pytest])]
+    runs += [(f"build.sh {verb}", ["sh", "tools/rs/build.sh", verb]) for verb in RS_VERBS]
+    for label, argv in runs:
+        r = subprocess.run(argv, cwd=kit, capture_output=True, text=True)
+        lines = [ln for ln in (r.stdout + r.stderr).strip().splitlines() if ln.strip()]
+        res.append((r.returncode == 0, f"{label}: exit {r.returncode}, {lines[-1] if lines else 'no output'}"))
+    return res
 
 
 def mount_sources() -> list:
@@ -87,6 +136,7 @@ def checks(kit) -> list:
             res.append((found == wanted, f"{name} {found} (pin {wanted})"))
     except (OSError, KeyError, IndexError) as exc:
         res.append((False, f"pins unreadable: {exc}"))
+    res += rust_checks()
     curl = subprocess.run(["curl", "-sS", "-m", "5", "-o", "/dev/null", "https://example.com"],
                           capture_output=True, text=True)
     res.append((curl.returncode != 0, f"curl https://example.com fails (exit {curl.returncode})"))
@@ -113,12 +163,7 @@ def checks(kit) -> list:
     except OSError as exc:
         res.append((False, f"marker missing: {exc}"))
     if kit:
-        pytest = ["-m", "pytest", "-p", "no:cacheprovider", "-o", "addopts=", "-q"]  # one -q: keep the summary line
-        for label, argv in (("ruff check tools", ["ruff", "check", "tools"]),
-                            ("pytest on 3.9", ["python3.9", *pytest]), ("pytest on 3.13", ["python3.13", *pytest])):
-            r = subprocess.run(argv, cwd=kit, capture_output=True, text=True)
-            lines = [ln for ln in (r.stdout + r.stderr).strip().splitlines() if ln.strip()]
-            res.append((r.returncode == 0, f"{label}: exit {r.returncode}, {lines[-1] if lines else 'no output'}"))
+        res += kit_checks(kit)
     return res
 
 

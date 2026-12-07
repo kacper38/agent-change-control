@@ -1,0 +1,13 @@
+Recorded 2026-12-05 19:33:00 UTC on the host by the session's wrapper: the command and what it printed; the checkout's path is shown as CHECKOUT, the owner's
+home folder as ~, the session-only work folder outside the checkout as SCRATCH.
+$ python3 -I evidence/2026-12-04-box-toolchain/merge-check.py 2074524f36cf774f1b51ad9b375d1c8044d3720d 1f83059d391573f0badfc0e2a99b32727b39d8af
+script: merge-check.py, sha256 3cdd6b6d9c3c5a56bfae43bdc9b4a22273ecaaa1ac43708d8168cb80391c110a
+run: 2026-12-05 19:33:00 UTC
+MERGE 2074524f36cf774f1b51ad9b375d1c8044d3720d, BASE 1f83059d391573f0badfc0e2a99b32727b39d8af
+check 1, two parents: 1 (032dd035ceae474f096608877c028aa93dc08121): FAILS
+check 2: not run, MERGE has not exactly two parents: FAILS
+check 3: not run, MERGE has not exactly two parents: FAILS
+check 4: not run, MERGE has not exactly two parents: FAILS
+check 5: not run, MERGE has not exactly two parents: FAILS
+summary: failed: check 1, check 2, check 3, check 4, check 5; exit 1
+# exit 1

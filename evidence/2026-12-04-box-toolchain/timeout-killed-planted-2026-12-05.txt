@@ -1,0 +1,5 @@
+Recorded 2026-12-05 10:15:00 UTC on the host by the session's wrapper: the command and what it printed; the checkout's path is shown as CHECKOUT, the owner's
+home folder as ~.
+$ docker run --rm --network none --user 1000:1000 --entrypoint timeout --security-opt no-new-privileges --cap-drop ALL --pids-limit 512 agent-box:ce5ca7dbb3acb176f4042af91c409fab58471001 -k 1 2 sh -c 'trap "" TERM; echo started; sleep 30; echo "not reached"'
+started
+# exit 137

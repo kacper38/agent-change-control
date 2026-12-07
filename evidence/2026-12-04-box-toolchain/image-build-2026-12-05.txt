@@ -1,0 +1,127 @@
+Recorded 2026-12-05 10:14:30 UTC on the host by the session's wrapper: the command and what it printed; the checkout's path is shown as CHECKOUT, the owner's
+home folder as ~.
+$ bin/box build
+#0 building with "orbstack" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 5.46kB done
+#1 WARN: InvalidDefaultArgInFrom: Default value for ARG ${UV_IMAGE} results in empty or invalid base image name (line 8)
+#1 WARN: InvalidDefaultArgInFrom: Default value for ARG ${RUST_IMAGE} results in empty or invalid base image name (line 11)
+#1 WARN: InvalidDefaultArgInFrom: Default value for ARG ${NODE_IMAGE} results in empty or invalid base image name (line 22)
+#1 WARN: InvalidDefaultArgInFrom: Default value for ARG ${NODE_IMAGE} results in empty or invalid base image name (line 59)
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/node:24-trixie-slim@sha256:af02d57b57719b9657a45199a79264a9437940cd55b3c7b3fc99615654f124a0
+#2 ...
+
+#3 [internal] load metadata for ghcr.io/astral-sh/uv:0.11.26@sha256:3d868e555f8f1dbc324afa005066cd11e1053fc4743b9808ca8025283e65efa5
+#3 DONE 0.5s
+
+#4 [internal] load metadata for docker.io/library/rust:1.100.0-slim-bookworm@sha256:bb875b0f8ce726053e259034848c471840e96bfe591fd52556178ae9a05e6126
+#4 ...
+
+#2 [internal] load metadata for docker.io/library/node:24-trixie-slim@sha256:af02d57b57719b9657a45199a79264a9437940cd55b3c7b3fc99615654f124a0
+#2 DONE 0.7s
+
+#4 [internal] load metadata for docker.io/library/rust:1.100.0-slim-bookworm@sha256:bb875b0f8ce726053e259034848c471840e96bfe591fd52556178ae9a05e6126
+#4 DONE 0.7s
+
+#5 [internal] load .dockerignore
+#5 transferring context: 2B done
+#5 DONE 0.0s
+
+#6 [internal] load build context
+#6 DONE 0.0s
+
+#7 [rust 1/2] FROM docker.io/library/rust:1.100.0-slim-bookworm@sha256:bb875b0f8ce726053e259034848c471840e96bfe591fd52556178ae9a05e6126
+#7 resolve docker.io/library/rust:1.100.0-slim-bookworm@sha256:bb875b0f8ce726053e259034848c471840e96bfe591fd52556178ae9a05e6126 0.1s done
+#7 DONE 0.1s
+
+#8 [tools 1/6] FROM docker.io/library/node:24-trixie-slim@sha256:af02d57b57719b9657a45199a79264a9437940cd55b3c7b3fc99615654f124a0
+#8 resolve docker.io/library/node:24-trixie-slim@sha256:af02d57b57719b9657a45199a79264a9437940cd55b3c7b3fc99615654f124a0
+#8 resolve docker.io/library/node:24-trixie-slim@sha256:af02d57b57719b9657a45199a79264a9437940cd55b3c7b3fc99615654f124a0 0.1s done
+#8 DONE 0.1s
+
+#9 [uv 1/1] FROM ghcr.io/astral-sh/uv:0.11.26@sha256:3d868e555f8f1dbc324afa005066cd11e1053fc4743b9808ca8025283e65efa5
+#9 resolve ghcr.io/astral-sh/uv:0.11.26@sha256:3d868e555f8f1dbc324afa005066cd11e1053fc4743b9808ca8025283e65efa5 0.1s done
+#9 DONE 0.1s
+
+#6 [internal] load build context
+#6 transferring context: 281B done
+#6 DONE 0.0s
+
+#10 [stage-3 11/14] COPY --chown=root:root --chmod=0644 firewall.py marker.py doctor.py allowlist pins.env /usr/local/share/agent-box/
+#10 CACHED
+
+#11 [tools 6/6] RUN npm install -g --no-fund --no-audit "@anthropic-ai/claude-code@2.1.323"  && test "$(claude --version | cut -d' ' -f1)" = "2.1.323"
+#11 CACHED
+
+#12 [stage-3  7/14] COPY --from=tools /usr/local/lib/node_modules/@anthropic-ai /usr/local/lib/node_modules/@anthropic-ai
+#12 CACHED
+
+#13 [stage-3  9/14] COPY --chown=root:root --chmod=0755 entrypoint.sh /usr/local/sbin/box-entrypoint
+#13 CACHED
+
+#14 [stage-3 10/14] COPY --chown=root:root --chmod=0755 gh-shim.sh /usr/local/bin/gh
+#14 CACHED
+
+#15 [tools 3/6] RUN test "$(node --version)" = "v24.22.3"  && apt-get update -qq  && apt-get install -y -qq --no-install-recommends git=1:2.47.3-0+deb13u1 iptables=1.8.11-2 ipset=7.22-1+b1 curl=8.14.1-2+deb13u7 ca-certificates=20250419+deb13u1  && rm -rf /var/lib/apt/lists/*
+#15 CACHED
+
+#16 [stage-3  2/14] RUN apt-get update -qq  && apt-get install -y -qq --no-install-recommends git=1:2.47.3-0+deb13u1 iptables=1.8.11-2 ipset=7.22-1+b1 curl=8.14.1-2+deb13u7 ca-certificates=20250419+deb13u1  && apt-get install -y -qq --no-install-recommends libc6=2.41-12+deb13u5 libc-bin=2.41-12+deb13u5 libc6-dev=2.41-12+deb13u5 gcc=4:14.2.0-1 gcc-14=14.2.0-19 binutils=2.44-3  && rm -rf /var/lib/apt/lists/*
+#16 CACHED
+
+#17 [stage-3  5/14] COPY --from=tools /opt/venv /opt/venv
+#17 CACHED
+
+#18 [stage-3  4/14] COPY --from=tools /opt/python /opt/python
+#18 CACHED
+
+#19 [stage-3  3/14] COPY --from=rust /usr/local/rustup/toolchains /usr/local/rustup/toolchains
+#19 CACHED
+
+#20 [rust 2/2] RUN test "$(rustc --version | cut -d' ' -f2)" = "1.100.0"  && rustup component add clippy rustfmt  && bin="$(rustc --print sysroot)/bin"  && for tool in cargo-clippy clippy-driver cargo-fmt rustfmt; do       test -x "${bin}/${tool}" || { echo "no ${tool} in ${bin}" >&2; exit 1; }; done
+#20 CACHED
+
+#21 [tools 2/6] COPY --from=uv /uv /usr/local/bin/uv
+#21 CACHED
+
+#22 [stage-3 12/14] COPY --chown=root:root --chmod=0644 managed-settings.json /etc/claude-code/managed-settings.json
+#22 CACHED
+
+#23 [stage-3 13/14] COPY --chown=root:root --chmod=0644 gitconfig /etc/gitconfig
+#23 CACHED
+
+#24 [stage-3  8/14] RUN ln -s ../lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe /usr/local/bin/claude  && for pair in python3:py313 python3.13:py313 python3.9:py39; do       printf '#!/bin/sh\nexec /opt/venv/%s/bin/python "$@"\n' "${pair#*:}" > "/usr/local/bin/${pair%%:*}"       && chmod 0755 "/usr/local/bin/${pair%%:*}"; done  && ln -s /opt/venv/py313/bin/ruff /usr/local/bin/ruff  && install -d -m 0755 -o root -g root /etc/agent-box /etc/claude-code /usr/local/share/agent-box
+#24 CACHED
+
+#25 [tools 5/6] RUN case "arm64" in arm64) sum="c2248526dd0160c08d3fccca2332c3c1a07c15a78b23978e77735f1b5a18cfee" ;; amd64) sum="b57848131bdf0c229cd35e1f2a51aa718199858b2e728410b37e89a428943ec4" ;;       *) echo "no gh pin for arm64" >&2; exit 1 ;; esac  && curl -fsSL -o /tmp/gh.tgz "https://github.com/cli/cli/releases/download/v2.92.0/gh_2.92.0_linux_arm64.tar.gz"  && echo "${sum}  /tmp/gh.tgz" | sha256sum -c -  && tar -xzf /tmp/gh.tgz -C /tmp  && install -m 0755 "/tmp/gh_2.92.0_linux_arm64/bin/gh" /usr/local/bin/gh
+#25 CACHED
+
+#26 [tools 4/6] RUN uv python install "3.9.25" "3.13.13"  && uv venv --python "3.9.25" /opt/venv/py39  && uv venv --python "3.13.13" /opt/venv/py313  && uv pip install --python /opt/venv/py39/bin/python "pytest==8.4.2"  && uv pip install --python /opt/venv/py313/bin/python "pytest==9.2.0" "ruff==0.17.3"
+#26 CACHED
+
+#27 [stage-3  6/14] COPY --from=tools /usr/local/bin/gh /usr/local/libexec/agent-box/gh
+#27 CACHED
+
+#28 [stage-3 14/14] WORKDIR /work
+#28 CACHED
+
+#29 exporting to image
+#29 exporting layers done
+#29 exporting manifest sha256:dbad248e2deb12ea3475fb8b2ad60a37a1a0173c6a1e406a33aadc61978825b2 0.0s done
+#29 exporting config sha256:c23c61bb21c4d18679cd8d0eabf1f50bd6e8d9d3d2a38e8549c965979b60b9c9 0.0s done
+#29 exporting attestation manifest sha256:4f2ccdfa2d07e2d8bf83b183be36883f608ea5a0c480ec25b587def2e0572a61 0.0s done
+#29 exporting manifest list sha256:d0580981ce25b7bb3de505f1ca595962ef7123c698d22a39d173dde32f2dcbc0
+#29 exporting manifest list sha256:d0580981ce25b7bb3de505f1ca595962ef7123c698d22a39d173dde32f2dcbc0 0.0s done
+#29 naming to docker.io/library/agent-box:ce5ca7dbb3acb176f4042af91c409fab58471001 done
+#29 unpacking to docker.io/library/agent-box:ce5ca7dbb3acb176f4042af91c409fab58471001 0.0s done
+#29 DONE 0.1s
+
+ [33m4 warnings found (use docker --debug to expand):
+[0m - InvalidDefaultArgInFrom: Default value for ARG ${UV_IMAGE} results in empty or invalid base image name (line 8)
+ - InvalidDefaultArgInFrom: Default value for ARG ${RUST_IMAGE} results in empty or invalid base image name (line 11)
+ - InvalidDefaultArgInFrom: Default value for ARG ${NODE_IMAGE} results in empty or invalid base image name (line 22)
+ - InvalidDefaultArgInFrom: Default value for ARG ${NODE_IMAGE} results in empty or invalid base image name (line 59)
+box: built agent-box:ce5ca7dbb3acb176f4042af91c409fab58471001
+# exit 0

@@ -270,7 +270,8 @@ On the server and in CI:
   requires both statuses and `ci`, pinned to GitHub Actions. The owner
   applied it on 2026-12-03 at step 2.7 (item #111); `assert_run.py ruleset`,
   run under his login, compares the live ruleset with it, and `merge-ready`
-  compares its rules before each merge.
+  compares its rules before each merge; the job `stay-current` compares them
+  daily and keeps one issue (item #143).
 - Azure DevOps: `azure-pipelines.yml` runs the same gates on `main` and, through
   a build-validation branch policy, on every PR, and leases every run that is
   not a PR build so the logs of `main` outlive retention;
@@ -690,6 +691,14 @@ or gap, 2 usage):
   workflow token is `read` and cannot approve. The owner applied the file on
   2026-12-03 (step 2.7); run as the App it fails on `bypass_actors` and the
   workflow token, which only an admin reads, so it is his to run.
+- `tools/orchestration/stay_current.py run [--post]` (item #143), the job
+  `stay-current` daily and on a manual start: the entries of Claude Code's
+  changelog above `cli_version` of `verified.json` and of VS Code's release
+  notes above 1.141 that hold a keyword of `watch.json`, read through
+  `gh api` as data and quoted in fenced blocks; and the live ruleset of
+  `main` against its file, rules only, with a `NOT READ` line for what the
+  job's token cannot read. With `--post` it keeps one issue; no model, no
+  stored secret. Exit 1 on a FAIL, a GAP or a failed write.
 - `tools/orchestration/brief_lint.py FILE...`: a brief has every field of
   `brief-template.md` once, none empty, a command as done evidence, a
   number as size limit, and a decision block that names the packet's
@@ -700,10 +709,44 @@ or gap, 2 usage):
 - `bin/box run NAME` opens a terminal session in box NAME; `bin/box run NAME
   --brief FILE` runs one headless session on FILE and prints the path of its
   `result.json`; `bin/box doctor` starts a box without tokens and shows each
-  check (uid not 0, every version at its pin, `https://example.com`
+  check (uid not 0, every version at its pin, `rustc` and `cargo` included,
+  `cargo-clippy` and `rustfmt` beside them, `https://example.com`
   unreachable, no Docker socket, no host home, the marker root's) and then
-  `ruff check tools` and both `pytest` runs inside it; `bin/box build` builds
+  `ruff check tools`, both `pytest` runs and `tools/rs/build.sh build`,
+  `test`, `clippy` and `fmt` (a check only) inside it; `bin/box build` builds
   `agent-box:<git SHA>` from `tools/box/pins.env`.
+- The image carries the Rust toolchain of `tools/rs/toolchain` (1.100.0,
+  item #139): from `RUST_IMAGE`, the image `tools/rs/vendor.sh` pins,
+  `rust:1.100.0-slim-bookworm@sha256:bb875b0f8ce726053e259034848c471840e96bfe591fd52556178ae9a05e6126`,
+  with `clippy` and `rustfmt` added by `rustup` at the image build (fetched
+  from `static.rust-lang.org` by version), and Debian's C toolchain for the
+  link step: `RUST_APT_PINS` names `gcc`, the compiler driver `gcc-14`, the
+  linker's package `binutils` and the C library by version; their
+  dependencies come at the versions Debian's archive holds at the image
+  build, as for `APT_PINS`. Only the toolchain folder ships, under
+  `RUSTUP_HOME=/usr/local/rustup`: no `rustup` and no proxy on the `PATH`,
+  so a session builds its work with `tools/rs/build.sh` as on the host. The
+  image grows from 1.39 GB to about 2.4 GB.
+- At every start the wrapper builds the judge's Rust program once per judge
+  commit, in a throwaway container of the box's image with no network, no
+  token, no capabilities, at most 512 processes, the judge read-only and 600
+  seconds (coreutils `timeout`; the start fails when they run out), into `~/.agent-box/judge-bin/<SHA>/`
+  (`guard`, its answer to `build` as `build.json` and its sha256 as
+  `guard.sha256`), mounted read-only at `/judge-bin`. A failed build, or a
+  program whose source digest is not the judge's, starts no box. The folder
+  is checked at every start, a fresh build included: `guard` a regular file,
+  the source in `build.json` the judge's digest, `guard` still at the sha256
+  `guard.sha256` records. The folder holds these three regular files and no
+  link, and the host reads the build's output without following links,
+  after the build container has exited. A folder that fails starts no box and is not
+  deleted: the owner looks at it and removes it, and the next start builds
+  it anew. The record lies beside the program, so the check catches a
+  changed or damaged file, not someone who can write in the owner's home
+  folder and change both. Nothing in the box uses `/judge-bin` before Phase 3
+  step 3.7. A judge without `tools/rs/build.sh` starts no box: the box is
+  this repository's own tool (`kit.manifest` ships neither `tools/box` nor
+  `bin/box`, and a test fails when it does), so the judge is always this
+  repository's `main`, which holds `tools/rs/build.sh` since step 3.2.
 - Inside: the CLI with `--dangerously-skip-permissions` as uid 1000, no
   capabilities, TCP 443 to the model API and GitHub only, port 53 to the
   container's resolver only, the
@@ -836,8 +879,27 @@ names its own App, and until it does the hook does nothing.
 - It is not: compiled in CI (step 3.2b; until then CI runs the Python tests
   of both scripts, with a fake toolchain and a fake docker, and holds
   `vendor.sha256` against `vendor/`; nothing in CI compares `vendor/` with
-  the registry, which `vendor.sh check` does), in the box image (step
-  3.2c), in `kit.manifest`, or run on x86_64 or Windows.
+  the registry, which `vendor.sh check` does), in `kit.manifest`, or run on
+  x86_64 or Windows. The box image carries the toolchain since step 3.2c
+  (Box, above).
+- The port's patterns (step 3.3, item #140, runs 1 and 2 of 5):
+  `tools/guard/tests/conformance/pattern_dump.py write` dumps every regular
+  expression of `guard.py` into `patterns/patterns.jsonl` (flags, inline
+  flags, line, sites with their position, features, the way it goes to Rust;
+  the first line names the guard's sha256 and the built patterns' values).
+  `check`, run by `test_pattern_dump.py`, fails when the dump is no longer
+  what the guard and the corpus's branch names give, so a change to either
+  runs `write` again; `inventory` prints what the guard calls from the
+  standard library. `guard/tests/patterns_probe.rs` (`build.sh test`)
+  records and asserts what the `regex` crate makes of each pattern as
+  written (plan probe (e)). Nothing is translated yet.
+- The standard-library twins (step 3.3, item #140, run 2): `src/py/` holds
+  Rust copies of what the guard uses from Python (the JSON writer, the `str`
+  split and strip forms, `posixpath`, POSIX `shlex`), tests only
+  (`#[cfg(test)] mod py;`). `twin_vectors.py write` writes
+  `twins/vectors.jsonl` from Python's own functions (the same bytes from
+  3.9 and 3.13); `build.sh test` runs every vector. `expanduser` of `~name`
+  needs the password database: the twin cannot say.
 
 ### Evidence pack
 

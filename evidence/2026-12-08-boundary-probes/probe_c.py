@@ -6,10 +6,12 @@
   probe_c.py verify --keys KEYS --work DIR [--image IMAGE]  ssh-keygen -Y verify in ubuntu:24.04, DIR mounted read-only
   probe_c.py selftest                                       no key, no model, no docker
 
-KEYS holds the owner's key handle (id_ecdsa_sk_rk*, written by `ssh-keygen -K -w /usr/lib/ssh-keychain.dylib`) and
-its .pub; the script only reads them and never makes, exports or deletes a key. Every signature is
-`ssh-keygen -Y sign -f HANDLE -n agent-change-control-probe MESSAGE` with SSH_SK_PROVIDER set to the system's
-ssh-keychain.dylib. Each verb prints its record (also DIR/record-<verb>.md): run time UTC, the script's sha256,
+KEYS holds the owner's key handle (id_ecdsa_sk_rk*, written by `/usr/bin/ssh-keygen -K -w
+/usr/lib/ssh-keychain.dylib`) and its .pub; the script only reads them and never makes, exports or deletes a key.
+Every signature is `/usr/bin/ssh-keygen -Y sign -f HANDLE -n agent-change-control-probe MESSAGE` with
+SSH_SK_PROVIDER set to the system's ssh-keychain.dylib (the system's ssh-keygen, never the first on PATH: a
+Homebrew OpenSSH there is not the build the provider is made for).
+Each verb prints its record (also DIR/record-<verb>.md): run time UTC, the script's sha256,
 ssh -V, the macOS version, the key's public line and fingerprint, the row, and every file it wrote. Paths show as
 KEYS and SCRATCH (= DIR; the sandboxed session's tool result names DIR as REPO). Nothing is deleted. Python >= 3.9.
 Exit codes: 0 the row ran (any verdict is data), 1 a step on the host failed, 2 usage or KEYS wrong.
@@ -31,6 +33,7 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 FIXTURES = os.path.join(HERE, "selftest_c")
 NS = "agent-change-control-probe"
 PROVIDER = "/usr/lib/ssh-keychain.dylib"
+KEYGEN, SSH = "/usr/bin/ssh-keygen", "/usr/bin/ssh"  # the system's, not the first on PATH: the provider is built for it
 IMAGE = "ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391"  # pulled 2026-12-08
 OPENSSH = "1:9.6p1-3ubuntu13.20"  # `apt-cache policy openssh-client` in IMAGE, 2026-12-08
 SIGN_S = 120
@@ -133,7 +136,7 @@ def verifies(work: str, msg: str) -> bool:
     if not os.path.isfile(msg + ".sig"):
         return False
     with open(msg, "rb") as fh:
-        code, _, _ = call(["ssh-keygen", "-Y", "verify", "-f", os.path.join(work, "allowed_signers"), "-I", "owner",
+        code, _, _ = call([KEYGEN, "-Y", "verify", "-f", os.path.join(work, "allowed_signers"), "-I", "owner",
                            "-n", NS, "-s", msg + ".sig"], stdin=fh)
     return code == 0
 
@@ -165,8 +168,8 @@ def begin(verb: str, keys: str, work: str):
         pub_text = fh.read().strip()
     b.put(os.path.join(work, "allowed_signers"), signers_line(pub_text))
     emit(f"# probe (c), row {verb}\n\n- run (UTC): {when}\n- probe_c.py sha256: {sha256(os.path.realpath(__file__))}")
-    emit(f"- ssh -V: {call(['ssh', '-V'])[2]}\n- macOS: {call(['sw_vers', '-productVersion'])[1]}")
-    emit(f"- key: {pub_text}\n- fingerprint: {call(['ssh-keygen', '-l', '-f', pub])[1]}")
+    emit(f"- ssh -V: {call([SSH, '-V'])[2]}\n- macOS: {call(['sw_vers', '-productVersion'])[1]}")
+    emit(f"- key: {pub_text}\n- fingerprint: {call([KEYGEN, '-l', '-f', pub])[1]}")
     emit(f"- signers file SCRATCH/allowed_signers: {signers_line(pub_text).strip()}")
     print(f"probe_c: KEYS = {keys}; SCRATCH = {work}", file=sys.stderr)
     return emit, handle, before, when
@@ -186,7 +189,7 @@ def sign(ns: argparse.Namespace) -> int:
     msg = os.path.join(ns.work, "message.txt")
     b.put(msg, message(when))
     start = time.monotonic()
-    code, out, err = call(["ssh-keygen", "-Y", "sign", "-f", handle, "-n", NS, msg],
+    code, out, err = call([KEYGEN, "-Y", "sign", "-f", handle, "-n", NS, msg],
                           env=dict(os.environ, SSH_SK_PROVIDER=PROVIDER), timeout=SIGN_S)
     emit(f"- SSH_SK_PROVIDER: {PROVIDER}; timeout {SIGN_S} s; elapsed {time.monotonic() - start:.1f} s")
     emit(f"- exit code: {code}\n- stderr: {err or '-'}\n- stdout: {out or '-'}")
@@ -202,7 +205,7 @@ def sandboxed(ns: argparse.Namespace) -> int:
     msg, session_dir = os.path.join(ns.work, "message-sandboxed.txt"), os.path.join(ns.work, "session-sandboxed")
     b.put(msg, message(when))
     b.put(os.path.join(ns.work, "launch-base.json"), a.launch("base"))
-    command = f"ssh-keygen -Y sign -f {shlex.quote(handle)} -n {NS} {shlex.quote(msg)}{a.SUFFIX}"
+    command = f"{KEYGEN} -Y sign -f {shlex.quote(handle)} -n {NS} {shlex.quote(msg)}{a.SUFFIX}"
     try:
         env = dict(b.host_env(), SSH_SK_PROVIDER=PROVIDER)
     except Exception as exc:  # the Claude token or box.py could not be read: no session can start

@@ -184,8 +184,10 @@ def test_only_the_gate_may_grant_statuses(tmp_path):
 
 
 def test_guards_scans_the_added_lines_for_secrets():
-    """Item #146: the job `guards` ends in the secret scan of the event's range, always run, its full history fetched.
-    The step stands since f9ff6a9 (evidence/2026-12-05-secret-scan/ci-step.patch applied unchanged)."""
+    """Item #146: the job `guards` ends in the secret scan of the event's range, its full history fetched, with no
+    `if:` and no `continue-on-error`: it runs whenever the steps before it pass, and a failed earlier step skips it
+    (`ci` is then red). The step stands since f9ff6a9 (evidence/2026-12-05-secret-scan/ci-step.patch applied
+    unchanged)."""
     job = (WORKFLOWS / "ci.yml").read_text().split("\n  guards:\n", 1)[1]
     job = re.split(r"\n  \S", job, maxsplit=1)[0]
     keys, _, body = job.partition("\n    steps:\n")

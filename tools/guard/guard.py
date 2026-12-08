@@ -24,6 +24,7 @@ import datetime as _dt
 import fnmatch
 import functools
 import hashlib
+import itertools
 import json
 import os
 import re
@@ -1462,13 +1463,25 @@ def _names_secret(word: str) -> bool:
     return any(r.split("/", 1)[0].lower().split(".", 1)[0] in ("secret", "secrets") for r in word.split(","))
 
 
+_GH_AUTH_STATUS_LONG_VALUED = frozenset({"--hostname", "--jq", "--json", "--template"})  # gh 2.92.0
+
+
+def _gh_shows_token(args: list[str]) -> bool:
+    """`gh auth status` prints the token: `-t` or `--show-token` as written (with any `=` value), then, item #130,
+    as pflag reads them (`-at`, not `-ht`, whose `t` is the host), the last of a repeated flag deciding."""
+    if _has("--show-token", "-t")(args):
+        return True
+    shown = [v for n, v in _gh_flags(args, "hqT", _GH_AUTH_STATUS_LONG_VALUED) if n in ("-t", "--show-token")]
+    return bool(shown) and shown[-1] not in _FALSE_WORDS
+
+
 _SECRET_STORES: dict = {
     "vault": [(("kv", "get"), None), (("read",), None)],
     # F06: every `op item get` of an item asks (the table of docs/HANDOVER-2026-11-17.md)
     "op": [(("read",), None), (("inject",), None), (("item", "get"), None)],
     "kubectl": [(("get", _names_secret), _kubectl_output), (("get",), _kubectl_raw_secrets),
                 (("config", "view"), _has("--raw", "--flatten"))],
-    "gh": [(("auth", "token"), None), (("auth", "status"), _has("--show-token", "-t"))],
+    "gh": [(("auth", "token"), None), (("auth", "status"), _gh_shows_token)],
     "aws": [(("secretsmanager", "get-secret-value"), None), (("secretsmanager", "batch-get-secret-value"), None),
             (("ssm", "get-parameter"), _has("--with-decryption")),
             (("ssm", "get-parameters"), _has("--with-decryption")),
@@ -1580,7 +1593,7 @@ def github_login_what(seg: list[str]) -> Optional[str]:
     if head == "gh" and "--help" not in args:
         if _leading(args, ("auth", "token")):
             return "`gh auth token`"
-        if _leading(args, ("auth", "status")) and _has("--show-token", "-t")(args):
+        if _leading(args, ("auth", "status")) and _gh_shows_token(args):
             return "`gh auth status --show-token`"
     if head == "git":
         sub, rest = _git_subcommand(seg)
@@ -1889,7 +1902,9 @@ def _quiet_reports(command: str) -> tuple:
         if any(handed_on.get(o, True) for o in enclosing[k]):  # F11: `{ ls .env; } | xargs cat`
             continue
         masked_words = _report_words(toks)
-        words = tuple(_quiet_unmask(w) for w in masked_words)
+        # item #130: in the reader's second mode the words its unquoted braces build (a quoted one is masked)
+        built = [b for w in masked_words for b in _brace_words(w)] if _BRACE_READING else masked_words
+        words = tuple(_quiet_unmask(w) for w in built)
         if not words:
             continue
         head = tool_name(words[0])
@@ -1904,6 +1919,9 @@ def _quiet_reports(command: str) -> tuple:
             continue
         if head in _REPORT_HEADS:
             out.append(words)
+            written = tuple(_quiet_unmask(w) for w in masked_words)
+            if written != words:  # and as written, for the first pass over segments() (item #130)
+                out.append(written)
             if _words_alone(toks):
                 beside.add(k)
         elif head == "git":
@@ -2503,14 +2521,23 @@ GIT_ELSEWHERE_MSG = (
 )
 
 
+_BUILT_KEY_SAYS = "git takes a setting whose name the shell builds"  # item #130: a reader ask (READER_MSG)
+
+
 def _git_guard_seg(seg: list[str], cwd: str, protected: set, elsewhere: bool = False) -> Optional[Decision]:
-    """_git_guard_call; round 4: `-c` of a remote's url or fetch refspec or of url.*insteadOf asks, a deny wins."""
+    """_git_guard_call; round 4: `-c` of a remote's url or fetch refspec or of url.*insteadOf asks, a deny wins;
+    item #130: with no other answer, a key of `-c` or `--config-env` the shell builds asks."""
     d = _git_guard_call(seg, cwd, protected, elsewhere)
     sub, rest = _git_subcommand(seg)
     if sub is None or (d and d[0] == "deny"):
         return d
-    key = next((k for k in _git_config_keys(seg[1 : len(seg) - len(rest) - 1]) if _REMOTE_KEY_RE.match(k)), None)
-    return ("ask", REF_SOURCE_MSG.format(what=f"`git -c {key}`")) if key else d
+    keys = _git_config_keys(seg[1 : len(seg) - len(rest) - 1])
+    key = next((k for k in keys if _REMOTE_KEY_RE.match(k)), None)
+    if key:
+        return "ask", REF_SOURCE_MSG.format(what=f"`git -c {key}`")
+    if d is None and any(_built(k) for k in keys):  # item #130: the last test, so no deny of 0.13.0 becomes this ask
+        return "ask", READER_MSG.format(rule="git-guard", what=_BUILT_KEY_SAYS)
+    return d
 
 
 def _git_guard_call(seg: list[str], cwd: str, protected: set, elsewhere: bool = False) -> Optional[Decision]:
@@ -3751,6 +3778,7 @@ _GH_ISSUE_REPLACEMENT = {
 _GH_API_MUTATING_FLAGS = {"-f", "-F", "--field", "--raw-field", "--input"}
 _GH_API_VALUE_FLAGS = _GH_API_MUTATING_FLAGS | {"-X", "--method", "-H", "--header", "-q", "--jq", "-t", "--template",
                                                 "--hostname", "-p", "--preview", "--cache"}
+_GH_API_LONG_VALUED = frozenset(t for t in _GH_API_VALUE_FLAGS if t.startswith("--"))  # item #130, for _gh_flags
 _CURL_MUTATING_FLAGS = {"-d", "--data", "--data-raw", "--data-binary", "--data-urlencode", "--json", "-T",
                         "--upload-file", "--post-data", "--post-file"}
 _ISSUE_API_RE = re.compile(r"(^|/)repos/[^/\s]+/[^/\s]+/(issues|labels)(/|$|\?)")
@@ -3865,6 +3893,31 @@ def _short_opts(word: str, nxt: Optional[str], valued: str) -> list:
         if letter in valued:
             return out + [(letter, rest or nxt)]
         out.append((letter, "true"))
+    return out
+
+
+def _gh_flags(words: list[str], valued_short: str, valued_long: frozenset = frozenset()) -> list:
+    """Item #130: the flags of a gh call in order as (name, value), as pflag reads them: grouped letters, `-a=v`, a
+    letter of `valued_short` takes the rest of its word or else the next word, `--name=value`, a name of
+    `valued_long` takes the next word; a word that is no flag is passed over and `--` ends them. A bool's value is
+    "true" (None: a value the line does not hold); a caller takes the last value of a repeated flag."""
+    out: list = []
+    k = 0
+    while k < len(words):
+        t, nxt = words[k], (words[k + 1] if k + 1 < len(words) else None)
+        k += 1
+        if t == "--":
+            break
+        if t.startswith("--"):
+            name, eq, value = t.partition("=")
+            if not eq and name in valued_long:
+                value, k = nxt, k + 1
+            out.append((name, value if eq or name in valued_long else "true"))
+            continue
+        opts = _short_opts(t, nxt, valued_short)
+        out += [("-" + letter, v) for letter, v in opts]
+        if opts and opts[-1][0] in valued_short and len(opts) == len(t) - 1:
+            k += 1  # the valued letter ends its word: the next word is its value
     return out
 
 
@@ -4473,6 +4526,18 @@ def _http_graphql_query(seg: list[str], head: str) -> tuple:
     return httpie, None  # httpie sends its standard input or a file (`@q.json`); curl and wget send nothing
 
 
+def _gh_api_write(path: str, method: str, mutating: bool) -> Optional[Decision]:
+    """The verdict of a `gh api` call by its path and method: a merge by PUT asks, a write of issues or labels."""
+    # second fix round: `repos/o/r/pulls//3/merge` is the same path, as curl's merge path reads it (the issue
+    # write below keeps its own reading)
+    if method == "PUT" and _MERGE_API_RE.search(re.sub(r"/+", "/", path)):
+        return "ask", MERGE_ASK_MSG.format(what=f"`gh api PUT {path}`")
+    if _ISSUE_API_RE.search(path) and mutating:
+        return "deny", TRACKER_MSG.format(what=f"`gh api {method} {path}` writes issues or labels",
+                                          use="the tracker verbs")
+    return None
+
+
 def _tracker_seg(seg: list[str], line: str = "") -> Optional[Decision]:
     """The tracker-guard verdict on one simple command: a write to issues, labels or work items past the tracker."""
     head = os.path.basename(seg[0])
@@ -4534,17 +4599,19 @@ def _tracker_seg(seg: list[str], line: str = "") -> Optional[Decision]:
             d = _graphql_verdict(doc, "gh api graphql", values, line) if found else None
             if d:
                 return d
-        # second fix round: `repos/o/r/pulls//3/merge` is the same path, as curl's merge path reads it (the issue
-        # write below keeps its own reading)
-        if method == "PUT" and _MERGE_API_RE.search(re.sub(r"/+", "/", path)):
-            return "ask", MERGE_ASK_MSG.format(what=f"`gh api PUT {path}`")
-        mutating = method != "GET" or any(_gh_api_mutating(t) for t in seg)
-        if _ISSUE_API_RE.search(path) and mutating:
-            return "deny", TRACKER_MSG.format(what=f"`gh api {method} {path}` writes issues or labels",
-                                              use="the tracker verbs")
+        d = _gh_api_write(path, method, method != "GET" or any(_gh_api_mutating(t) for t in seg))
+        if d:
+            return d
         approves = _gh_api_approves(seg, path, line)
         if approves:
             return approves
+        # item #130: where the reading above is silent, the method and the write flags as pflag reads them
+        flags = _gh_flags(seg[at[0] + 1 :], _GH_API_SHORT_VALUED, _GH_API_LONG_VALUED)
+        methods = [v for n, v in flags if n in ("-X", "--method") and v is not None]
+        method = (methods[-1] if methods else "GET").upper()
+        d = _gh_api_write(path, method, method != "GET" or any(n in _GH_API_MUTATING_FLAGS for n, _v in flags))
+        if d:
+            return d
     if head in ("curl", "wget", "http", "https", "xh"):
         # the host in any case, scheme included (0.9.0): `https://API.GITHUB.COM/repos/…` is the same host
         url = next((t for t in seg[1:] if ("api.github.com/repos/" in t.lower() and _ISSUE_API_RE.search(t))
@@ -4762,21 +4829,25 @@ def _hi_glued(out: list[str]) -> bool:
     return False
 
 
-def _hi_prepare(text: str, mark: bool = False) -> tuple[str, list[str]]:
+def _hi_prepare(text: str, mark: bool = False, braces: bool = False) -> tuple[str, list[str]]:
     """One quote-aware pass before the lexer. Drops backslash-newline and comments, takes the `&` out of a
     redirection (2>&1, >&2, &>) so it does not split the command, and collects the body of every $( … ) and
     backtick substitution written inside double quotes: the host shell runs it. 0.8.0: an unquoted `<` or `>`
     glued to the word in front of it is split off (`cat<.env`, `bash<<EOF`); with `mark` (the reader) an unquoted
-    input redirection `<` gets the mark \x01, so a quoted word that starts with `<` is no redirection."""
+    input redirection `<` gets the mark \x01, so a quoted word that starts with `<` is no redirection. Item #130:
+    with `braces` a `{`, `}` or `,` the shell takes as text (quoted, behind a backslash, inside `${…}`, in the copy
+    of a substitution kept in double quotes) is written as its stand-in (_BRACE_STANDINS)."""
     out: list[str] = []
     subs: list[str] = []
     quote = ""
+    param = 0  # with `braces`: the depth of `${…}` outside quotes
     i, n = 0, len(text)
     while i < n:
         c = text[i]
         if c == "\\" and quote != "'":
             if text[i + 1 : i + 2] != "\n":  # backslash-newline is removed, as the shell does
-                out.append(text[i : i + 2])
+                out.append(c + _BRACE_STANDINS.get(text[i + 1 : i + 2], text[i + 1 : i + 2]) if braces
+                           else text[i : i + 2])
             i += 2
             continue
         if quote == "'":
@@ -4787,11 +4858,21 @@ def _hi_prepare(text: str, mark: bool = False) -> tuple[str, list[str]]:
             elif c == "`" or (c == "$" and text[i + 1 : i + 2] == "(" and text[i + 2 : i + 3] != "("):
                 end = _hi_sub_end(text, i)
                 subs.append(text[i + (1 if c == "`" else 2) : end])
-                out.append(text[i : end + 1])
+                out.append(text[i : end + 1].translate(_BRACE_TO_STANDIN) if braces else text[i : end + 1])
                 i = end + 1
                 continue
         elif c in "'\"":
             quote = c
+        elif braces and c == "$" and text[i + 1 : i + 2] == "{":
+            param += 1
+            out.append("$" + _BRACE_STANDINS["{"])
+            i += 2
+            continue
+        elif braces and param and c in "{},":
+            param += {"{": 1, "}": -1}.get(c, 0)
+            out.append(_BRACE_STANDINS[c])
+            i += 1
+            continue
         elif c == "#" and (not out or (len(out[-1]) == 1 and out[-1] in _HI_WORD_START)):  # not after `\ `
             j = text.find("\n", i)  # a comment runs to, not including, the end of its line
             i = n if j < 0 else j
@@ -4813,9 +4894,134 @@ def _hi_prepare(text: str, mark: bool = False) -> tuple[str, list[str]]:
                 out.append("<\x01")  # an input redirection: `<f`, `< f`, `<>f`
                 i += 1
                 continue
-        out.append(c)
+        out.append(_BRACE_STANDINS.get(c, c) if braces and quote else c)
         i += 1
     return "".join(out), subs
+
+
+# item #130: the stand-ins the reader's second mode writes for a `{`, `}` or `,` the shell takes as text, so that
+# _brace_words passes them over; the real characters are put back once the words are built
+_BRACE_STANDINS = {"{": "\x02", "}": "\x03", ",": "\x04"}
+_BRACE_TO_STANDIN = str.maketrans(_BRACE_STANDINS)
+_BRACE_BACK = str.maketrans({v: k for k, v in _BRACE_STANDINS.items()})
+_MAX_BUILT_WORDS = 1024  # words the braces of one simple command may build; past it the reader stops
+_TOO_MANY_BUILT = f"one simple command builds more than {_MAX_BUILT_WORDS} words from its braces and was not read"
+_BRACE_SEQ_RE = re.compile(r"(-?\d+)\.\.(-?\d+)(?:\.\.(-?\d+))?|([A-Za-z])\.\.([A-Za-z])(?:\.\.(-?\d+))?")
+_BRACE_READING = False  # item #130: the reader's second mode is on (judged_twice's second reading sets it)
+
+
+def _brace_words(word: str) -> list[str]:
+    """Item #130: the words bash and zsh build from one word whose every brace is unquoted (the reader's second
+    mode writes a quoted one as a stand-in): a group `{…}` with a comma at its own depth, or a sequence `{x..y}` or
+    `{x..y..step}` of two integers (zero padding kept when one has a leading zero) or two single letters. Groups
+    nest; several in one word multiply, the left one slowest. Any other brace, and `${…}`, is text. A word that
+    comes out empty is dropped. More than _MAX_BUILT_WORDS words raise CommandNotRead."""
+    out = _brace_expand(word)
+    return out if out == [word] else [w for w in out if w]
+
+
+def _brace_expand(word: str) -> list[str]:
+    """Run 3 (the review of 9e535ae): two passes, each over the word once. _brace_pairs finds every `{` a `}` closes;
+    the second builds a group's words when its `}` is reached, the innermost group first. A `{` no `}` closes is
+    text, and so is a closed one that is no group (a later `{` inside it may open one, `{{a,b}}`) and `${…}` whole.
+    The words of a part (the word, or one alternative of a group) are the product of its pieces (_brace_product)."""
+    pairs = _brace_pairs(word)
+    if not pairs:
+        return [word]
+    groups: list = []  # the open groups: (index of its `}`, its commas, its words so far, the pieces around it)
+    pieces: list = []  # the part being read: one list of words per text run or group
+    text = i = 0  # text: where the text not yet in pieces starts
+    while i < len(word):
+        c = word[i]
+        if c == "{" and i in pairs:
+            end, commas = pairs[i]
+            if i and word[i - 1] == "$":  # `${…}` is a parameter, never a group
+                i = end + 1
+                continue
+            seq = None if commas else _brace_seq(word, i + 1, end)
+            if seq is not None:  # a sequence holds no brace
+                pieces += [[word[text:i]], seq]
+                i = text = end + 1
+                continue
+            if commas:
+                pieces.append([word[text:i]])
+                groups.append((end, set(commas), [], pieces))
+                pieces, text = [], i + 1
+        elif groups and (i == groups[-1][0] or (c == "," and i in groups[-1][1])):
+            end, _commas, words, around = groups[-1]
+            pieces.append([word[text:i]])
+            words += _brace_product(pieces)
+            if len(words) > _MAX_BUILT_WORDS:
+                raise CommandNotRead(_TOO_MANY_BUILT)
+            pieces, text = [], i + 1
+            if i == end:
+                groups.pop()
+                pieces = around
+                pieces.append(words)
+        i += 1
+    pieces.append([word[text:]])
+    return _brace_product(pieces)
+
+
+def _brace_pairs(word: str) -> dict:
+    """{the index of each `{` that a `}` closes: (the index of that `}`, the indexes of the commas at its own depth)},
+    from one pass with a stack; a `}` with no open `{` and a `{` no `}` closes are text."""
+    pairs: dict = {}
+    open_: list = []
+    for m in re.finditer(r"[{},]", word):
+        c, j = m.group(), m.start()
+        if c == "{":
+            open_.append((j, []))
+        elif c == "}" and open_:
+            k, commas = open_.pop()
+            pairs[k] = (j, commas)
+        elif c == "," and open_:
+            open_[-1][1].append(j)
+    return pairs
+
+
+def _brace_product(pieces: list) -> list:
+    """Every word one part builds, one word from each piece, the left piece slowest; more than _MAX_BUILT_WORDS raise
+    CommandNotRead before any is built."""
+    count = 1
+    for piece in pieces:
+        count *= len(piece)
+        if count > _MAX_BUILT_WORDS:
+            raise CommandNotRead(_TOO_MANY_BUILT)
+    return ["".join(w) for w in itertools.product(*pieces)]
+
+
+def _brace_seq(word: str, lo: int, hi: int) -> Optional[list]:
+    """The words of the sequence whose body is word[lo:hi], in order, or None when the body is no sequence."""
+    m = _BRACE_SEQ_RE.fullmatch(word, lo, hi)
+    if not m:
+        return None
+    step = abs(int(m.group(3) or m.group(6) or 1)) or 1
+    if m.group(1) is not None:
+        a, b = int(m.group(1)), int(m.group(2))
+        ends = (m.group(1), m.group(2))
+        width = max(map(len, ends)) if any(len(e.lstrip("-")) > 1 and e.lstrip("-")[0] == "0" for e in ends) else 0
+    else:
+        a, b, width = ord(m.group(4)), ord(m.group(5)), -1
+    if abs(b - a) // step + 1 > _MAX_BUILT_WORDS:
+        raise CommandNotRead(_TOO_MANY_BUILT)
+    span = range(a, b + 1, step) if a <= b else range(a, b - 1, -step)
+    return [chr(n) for n in span] if width < 0 else [f"{n:0{width}d}" for n in span]
+
+
+def _brace_parts(parts: list, back: bool) -> list:
+    """The words of each simple command as the shell builds them from its braces; `back`: put the real characters
+    back for the stand-ins. More than _MAX_BUILT_WORDS words that braces add to one simple command (its words after
+    less its words before; run 3: not its own words) raise CommandNotRead."""
+    out = []
+    for raw in parts:
+        words: list[str] = []
+        for read, w in enumerate(raw, 1):
+            words += _brace_words(w)
+            if len(words) - read > _MAX_BUILT_WORDS:
+                raise CommandNotRead(_TOO_MANY_BUILT)
+        out.append([w.translate(_BRACE_BACK) for w in words] if back else words)
+    return out
 
 
 def _hi_lex(text: str) -> Optional[list[tuple[str, list[str]]]]:
@@ -5626,7 +5832,7 @@ def nested_commands(command: str, local: bool = False) -> tuple[tuple[str, ...],
     `local` is the local reading (host-install, protected-branch: what this machine runs): a simple command ends
     at the first command word that names a container or remote tool (_HI_REMOTE), and nothing after it is read,
     neither as a command nor as a script. `$( … )` in double quotes still counts: the local shell runs it."""
-    got = _nc_cached(command, local)
+    got = _nc_cached(command, local, _BRACE_READING)
     if isinstance(got, CommandNotRead):
         raise CommandNotRead(str(got))
     return got[0]
@@ -5635,22 +5841,23 @@ def nested_commands(command: str, local: bool = False) -> tuple[tuple[str, ...],
 def nested_inputs(command: str, local: bool = False) -> tuple[str, ...]:
     """The files the simple commands of nested_commands read through an input redirection (`<f`, `0<f`,
     `< f`), from the same memoised read; the token tuples carry no redirection. Raises as nested_commands."""
-    got = _nc_cached(command, local)
+    got = _nc_cached(command, local, _BRACE_READING)
     if isinstance(got, CommandNotRead):
         raise CommandNotRead(str(got))
     return got[1]
 
 
 @functools.lru_cache(maxsize=16)
-def _nc_cached(command: str, local: bool = False):
+def _nc_cached(command: str, local: bool = False, braces: bool = False):
     """nested_commands' memo: the token tuples, the input files, the environments and whether a shell reads its
-    script from a pipe the guard cannot read, or the CommandNotRead that stopped the read."""
+    script from a pipe the guard cannot read, or the CommandNotRead that stopped the read. Item #130: `braces`
+    (the second mode) is part of the key, so no mode's reading is handed to the other."""
     out: list[tuple[str, ...]] = []
     inputs: list[str] = []
     envs: list[tuple[str, ...]] = []
     unread: list[bool] = []
     try:
-        _nc_read(command, 0, out, set(), local, inputs, [], envs, unread=unread)
+        _nc_read(command, 0, out, set(), local, inputs, [], envs, unread=unread, braces=braces)
     except CommandNotRead as exc:  # kept as a value so the second rule does not read the line again
         return exc
     return tuple(out), tuple(inputs), tuple(envs), bool(unread)
@@ -5660,7 +5867,7 @@ def nested_unread_pipe(command: str, local: bool = False) -> bool:
     """Addendum to the second fix round: a shell of the line or of what it nests reads its script from a pipe
     whose content the guard cannot read (decision ad). The reader reads on past it; the rules ask for it. From
     the same memoised read; raises as nested_commands."""
-    got = _nc_cached(command, local)
+    got = _nc_cached(command, local, _BRACE_READING)
     if isinstance(got, CommandNotRead):
         raise CommandNotRead(str(got))
     return got[3]
@@ -5684,7 +5891,7 @@ def nested_envs(command: str) -> tuple[tuple[str, ...], ...]:
     """For each token tuple of nested_commands (the full reading), the hook-gate assignments it inherits from the
     simple commands that run its script (`HUSKY=0 bash -c '…'`), from the same memoised read. Raises as
     nested_commands."""
-    got = _nc_cached(command, False)
+    got = _nc_cached(command, False, _BRACE_READING)
     if isinstance(got, CommandNotRead):
         raise CommandNotRead(str(got))
     return got[2]
@@ -5705,26 +5912,33 @@ def _nc_inputs(raw: list[str]) -> list[str]:
 
 def _nc_read(text: str, depth: int, out: list, seen: set, local: bool = False,
              inputs: Optional[list] = None, bodies: Optional[list] = None, envs: Optional[list] = None,
-             env: tuple = (), *, unread: list) -> None:
+             env: tuple = (), *, unread: list, braces: bool = False) -> None:
     """Append the simple commands of one line to out, then read what each nests one level deeper. `bodies`
     holds the here-document bodies of the whole read, so a mark in a nested script still finds its body; `envs`
     gets, for each tuple of out, `env`: the hook-gate assignments the script inherits (0.8.0). `unread` gets a
     mark for each pipe a shell reads its script from that the guard cannot read; the read goes on past it. It is
-    required and keyword-only: a call without it would read such a pipe as if nothing were unread."""
+    required and keyword-only: a call without it would read such a pipe as if nothing were unread. Item #130: with
+    `braces` the words of each simple command are the words its unquoted braces build (_brace_words); where the
+    quote reading is not sure (the fallback path, a text with `$'` or with a stand-in), every group counts."""
     if depth > _HI_MAX_DEPTH:
         if text.strip():
             raise CommandNotRead(_HI_NOT_READ)
         return
     if bodies is None:
         bodies = []
-    prepared, subs = _hi_prepare(_nc_take_heredocs(text, bodies), mark=True)
+    standins = braces and "$'" not in text and not any(c in text for c in _BRACE_STANDINS.values())
+    prepared, subs = _hi_prepare(_nc_take_heredocs(text, bodies), mark=True, braces=standins)
     cmds = _hi_lex(prepared)
+    if cmds is None and standins:  # item #130: not sure of the quotes, so every group counts as unquoted
+        prepared, standins = prepared.translate(_BRACE_BACK), False
     if cmds is None:  # an unbalanced quote: raw words between separators, brackets and backticks, ends unquoted
         parts = [[w for w in (t.strip("'\"\\") for t in tokens(p)) if w] for p in _NC_FALLBACK_SPLIT_RE.split(prepared)]
         seps = [""] * len(parts)  # separators unknown: no pipe is read
     else:
         parts = [toks for _sep, toks in cmds]
         seps = [sep for sep, _toks in cmds]
+    if braces:
+        parts = _brace_parts(parts, standins)
     rows = []
     for raw in parts:
         kept = _nc_kept(raw)
@@ -5764,7 +5978,8 @@ def _nc_read(text: str, depth: int, out: list, seen: set, local: bool = False,
     for script, script_env in nested:
         if (script, script_env) not in seen:  # one read per distinct script: a repeated nest costs nothing twice
             seen.add((script, script_env))
-            _nc_read(script, depth + 1, out, seen, local, inputs, bodies, envs, script_env, unread=unread)
+            _nc_read(script, depth + 1, out, seen, local, inputs, bodies, envs, script_env, unread=unread,
+                     braces=braces)
 
 
 def _nc_remote_word(toks: list[str]) -> Optional[int]:
@@ -6555,8 +6770,7 @@ def judged_twice(name: str, rule: "Rule") -> "Rule":
     expressions over the raw text, some matches are case-sensitive on purpose (the SQL keyword TRUNCATE), and with
     the reading as written kept nothing can get weaker."""
 
-    @functools.wraps(rule)
-    def judge(ev: Event, cfg: dict) -> Optional[Decision]:
+    def as_written(ev: Event, cfg: dict) -> Optional[Decision]:
         first = rule(ev, cfg)
         if ev.kind != "shell" or not ev.command:
             return first
@@ -6575,7 +6789,35 @@ def judged_twice(name: str, rule: "Rule") -> "Rule":
                 return d
         return combine([d for d in (first, second) if d])
 
+    @functools.wraps(rule)
+    def judge(ev: Event, cfg: dict) -> Optional[Decision]:
+        # item #130: the reading as written answers first and unchanged; only where it is silent, and the reader
+        # builds other words from the line's braces, the same reading runs again with the second mode on
+        first = as_written(ev, cfg)
+        if first is not None or ev.event != "PreToolUse" or ev.kind != "shell" or "{" not in (ev.command or ""):
+            return first
+        global _BRACE_READING
+        try:
+            if not _brace_reading_differs(ev.command):
+                return first
+            _BRACE_READING = True
+            try:
+                return as_written(ev, cfg)
+            finally:
+                _BRACE_READING = False
+        except Exception as exc:  # a crash would exit 1, which both harnesses let run silently: ask
+            return "ask", READER_MSG.format(rule=name, what=f"the command could not be read ({type(exc).__name__})")
+
     return judge
+
+
+def _brace_reading_differs(command: str) -> bool:
+    """Item #130: the reader's second mode builds other words from the line than the first, or stops on it."""
+    plain, built = _nc_cached(command, False, False), _nc_cached(command, False, True)
+    if isinstance(built, CommandNotRead) or isinstance(plain, CommandNotRead):
+        return not (isinstance(built, CommandNotRead) and isinstance(plain, CommandNotRead)
+                    and str(built) == str(plain))
+    return plain != built
 
 
 # ----------------------------------------------------------------------------
@@ -6959,7 +7201,7 @@ PROFILES = {
 # what the asks a rule gives when it could not read the call are built from (READER_MSG, the pipe, the reader's
 # stops, a crash): such an ask is no act the box table can log
 _READER_MARKS = (READER_MSG.split("{what}", 1)[1], _PIPE_NOT_READ, _TOO_MANY_TOOLS, _TOO_MANY_WORDS, _HI_NOT_READ,
-                 "could not be read (")
+                 _TOO_MANY_BUILT, "could not be read (")
 
 
 def _is_reader_reason(reason: str) -> bool:

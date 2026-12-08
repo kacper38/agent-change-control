@@ -279,6 +279,16 @@ On the server and in CI:
   `azure-pipelines-label-lint.yml` runs nightly. Branch policies, denies for
   agent identities and the optional process rules are listed in
   [`docs/ADO-ADMIN.md`](docs/ADO-ADMIN.md).
+- GitHub, since item #147: `claude-review.yml` runs from `main` after `ci` or
+  by hand, gates nothing, and alone names a secret, the owner's
+  `CLAUDE_CODE_OAUTH_TOKEN` in the environment `claude-review`. The owner
+  creates the environment with its rule (`main` alone), sets the token in it
+  only (never as a repository or Dependabot secret), runs
+  `python3 tools/review/ci_review.py environment` from a checkout of this
+  repository under his login, with no `GH_REPO` set (the verb refuses to
+  run while it is set), and keeps its output: the line
+  `repository: <owner/name>`, which shows the repository read, then six
+  `ok:` lines; then come the host's `git mv` commit and the first label.
 
 ## Status and verification
 
@@ -396,9 +406,12 @@ variables (`KZ_TRACKER_REPO`, `KZ_TRACKER_AREA`, `KZ_TRACKER_ADO_MODE`,
   clone does not hold. Not seen: a body in a file or built at run time
   without `/approve` on the line, a script that calls `git config` or
   `security` itself, local refs or files a host session forges, and, for
-  every rule but the approval reading, a command word or option the shell
-  builds (`{git,} push --force origin main`, backlog #130) (`DECISIONS.md`,
-  2026-11-30).
+  every rule but the approval reading, a word the shell builds from `$`, a
+  backtick, a glob, `~` or `=cmd` (`DECISIONS.md`, 2026-11-30). Since item
+  #130 a rule silent on a line reads it again with the words its braces
+  build (`{git,} push --force origin main` denies as its plain spelling),
+  and gh's grouped, `=` and repeated options are read as gh reads them
+  (`DECISIONS.md`, 2026-12-05).
 - Since guard 0.12.3 (item #119) `host-install` also asks before a host call
   whose command is `cargo`, `rustup`, `rustc`, a `cargo-<tool>` or another
   `rustup` proxy (`rustdoc`, `rustfmt`, `clippy-driver`, `rust-analyzer`,
@@ -646,6 +659,16 @@ variables (`KZ_TRACKER_REPO`, `KZ_TRACKER_AREA`, `KZ_TRACKER_ADO_MODE`,
   the model. A failed or oversized post (over 65,000 characters) exits 2,
   keeps the local receipt and names the retry. `assert_run.py merge-ready`
   and the guard still read the local receipt.
+- The review in CI (`.github/workflows/claude-review.yml`, item #147) is
+  advisory: no required check and not `merge-ready` reads it. The owner sets
+  the label `claude-review` on a pull request; after `ci` passes on its head,
+  or when he starts the workflow by hand with `pr`, `main`'s copy of the job
+  reviews it. `tools/review/ci_review.py` counts the label only when its last
+  `labeled` event names the owner, reads the text and the diff between two
+  full SHAs through the API as data (no code of the pull request is checked
+  out), screens them; Opus answers with no tool; the script fails the job on
+  a denial, an error or a tool call, and keeps `review-receipt/<head>.json`
+  as an artifact for 90 days. Nothing is posted.
 - The saved workflow `review-panel` (`.claude/workflows/review-panel.js`,
   Claude Code only, item #69) is a wider, advisory review beside it, not in
   place of it, of a change in this working tree. Write the diff to a file
@@ -894,6 +917,24 @@ names its own App, and until it does the hook does nothing.
   the registry, which `vendor.sh check` does), in `kit.manifest`, or run on
   x86_64 or Windows. The box image carries the toolchain since step 3.2c
   (Box, above).
+- The port's patterns (step 3.3, item #140, runs 1 and 2 of 5):
+  `tools/guard/tests/conformance/pattern_dump.py write` dumps every regular
+  expression of `guard.py` into `patterns/patterns.jsonl` (flags, inline
+  flags, line, sites with their position, features, the way it goes to Rust;
+  the first line names the guard's sha256 and the built patterns' values).
+  `check`, run by `test_pattern_dump.py`, fails when the dump is no longer
+  what the guard and the corpus's branch names give, so a change to either
+  runs `write` again; `inventory` prints what the guard calls from the
+  standard library. `guard/tests/patterns_probe.rs` (`build.sh test`)
+  records and asserts what the `regex` crate makes of each pattern as
+  written (plan probe (e)). Nothing is translated yet.
+- The standard-library twins (step 3.3, item #140, run 2): `src/py/` holds
+  Rust copies of what the guard uses from Python (the JSON writer, the `str`
+  split and strip forms, `posixpath`, POSIX `shlex`), tests only
+  (`#[cfg(test)] mod py;`). `twin_vectors.py write` writes
+  `twins/vectors.jsonl` from Python's own functions (the same bytes from
+  3.9 and 3.13); `build.sh test` runs every vector. `expanduser` of `~name`
+  needs the password database: the twin cannot say.
 
 ### Evidence pack
 

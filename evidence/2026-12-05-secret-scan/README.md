@@ -71,7 +71,8 @@ Exit code 1, as plan rev 4, section 1 expects: the App's token does not see the 
 
    The log names the canary by its shape only. Its value stands in the planted commit `4e12b54`, on the branch
    `test/secret-scan-canary`, which the owner deletes, and in `refs/pull/171/head`, which stays on the forge after the
-   pull request was closed and after the branch is deleted. Read after the close, on 2026-12-08 at 14:13 UTC, exit 0:
+   pull request was closed (the read below, taken while the branch still stood) and, by GitHub's page below, after the
+   branch is deleted; that last part is not observed here. Read after the close, on 2026-12-08 at 14:13 UTC, exit 0:
 
    ```
    $ git ls-remote origin refs/pull/171/head refs/heads/test/secret-scan-canary

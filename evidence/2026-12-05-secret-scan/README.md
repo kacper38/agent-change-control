@@ -71,10 +71,20 @@ Exit code 1, as plan rev 4, section 1 expects: the App's token does not see the 
 
    The log names the canary by its shape only. Its value stands in the planted commit `4e12b54`, on the branch
    `test/secret-scan-canary`, which the owner deletes, and in `refs/pull/171/head`, which stays on the forge after the
-   pull request was closed (read on 2026-12-08) and after the branch is deleted: GitHub marks `refs/pull/` refs
-   read-only, and a commit stays reachable through any pull request that references it (GitHub's page "Removing
-   sensitive data from a repository"). It is the kit's synthetic canary, no credential; a later scan that reads the
-   forge's pull request refs finds it, and this record says what it is.
+   pull request was closed and after the branch is deleted. Read after the close, on 2026-12-08 at 14:13 UTC, exit 0:
+
+   ```
+   $ git ls-remote origin refs/pull/171/head refs/heads/test/secret-scan-canary
+   4e12b544c12b1f344be7e0047890deaa4fb886b0	refs/heads/test/secret-scan-canary
+   4e12b544c12b1f344be7e0047890deaa4fb886b0	refs/pull/171/head
+   ```
+
+   GitHub's page on removing sensitive data,
+   https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository,
+   read on 2026-12-08, says that a push to refs starting with `refs/pull/` fails, "since GitHub marks those as
+   read-only", and that commits may stay accessible "Through any pull requests that reference them". It is the kit's
+   synthetic canary, no credential; a later scan that reads the forge's pull request refs finds it, and this record
+   says what it is.
 3. Done: secret scanning and push protection are on. The owner read them back with
    `python3 tools/scan/secret_scan.py forge` under the owner's login on 2026-12-08 at about 12:00 UTC, exit 0:
 

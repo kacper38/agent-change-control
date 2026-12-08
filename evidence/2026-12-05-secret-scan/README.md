@@ -37,6 +37,11 @@ Class (ii), a token-shaped literal in a test, left as it is (count: 2, under the
 
 Class (iii), a key's shape anywhere else: none.
 
+Rerun on 2026-12-08, the same range, with the scan at `61936c3`: its code changed after the calibration, in `4f14fd1`,
+`7d3bcf5`, `1336918` and `50cb8a7` (it reads merges since `4f14fd1`); the table it imports did not. Read: 943 commits,
+merges included, 1,430,960 added lines and 12,822 message lines; 30 binary files skipped. 20 seconds, exit 1, with
+the same two findings of class (ii) and no other.
+
 ## The forge's settings, read as the App
 
 `python3 tools/scan/secret_scan.py forge` on 2026-12-05 at 21:00 UTC, under the App's installation token:

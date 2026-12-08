@@ -69,8 +69,12 @@ Exit code 1, as plan rev 4, section 1 expects: the App's token does not see the 
    secret-scan: a value pushed to the forge is exposed: revoke it first, then remove it
    ```
 
-   The log names the canary by its shape only. Its value stands in the planted commit on `test/secret-scan-canary`,
-   a branch the owner deletes with the pull request; it is the kit's synthetic canary, no credential.
+   The log names the canary by its shape only. Its value stands in the planted commit `4e12b54`, on the branch
+   `test/secret-scan-canary`, which the owner deletes, and in `refs/pull/171/head`, which stays on the forge after the
+   pull request was closed (read on 2026-12-08) and after the branch is deleted: GitHub marks `refs/pull/` refs
+   read-only, and a commit stays reachable through any pull request that references it (GitHub's page "Removing
+   sensitive data from a repository"). It is the kit's synthetic canary, no credential; a later scan that reads the
+   forge's pull request refs finds it, and this record says what it is.
 3. Done: secret scanning and push protection are on. The owner read them back with
    `python3 tools/scan/secret_scan.py forge` under the owner's login on 2026-12-08 at about 12:00 UTC, exit 0:
 

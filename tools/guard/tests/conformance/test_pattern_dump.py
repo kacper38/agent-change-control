@@ -13,6 +13,8 @@ DUMP = HERE / "patterns" / "patterns.jsonl"
 GUARD = HERE.parent.parent / "guard.py"
 WRITE = "python3 tools/guard/tests/conformance/pattern_dump.py write"
 HARD = {"lookahead", "lookahead_neg", "lookbehind", "lookbehind_neg", "backref", "conditional"}
+# what an end position changes (item #130): a lookahead, `$`, `\Z`, `\b` and `\B`, by the names the dump writes
+ENDS = {"lookahead", "lookahead_neg", "at:AT_END", "at:AT_END_STRING", "at:AT_BOUNDARY", "at:AT_NON_BOUNDARY"}
 
 
 def _tool(*args):
@@ -144,10 +146,9 @@ def test_a_position_is_read_at_a_patterns_method_only():
     assert with_pos == {"_BOX_SHELL_RE", "_BRACE_SEQ_RE", "_CASE_RE", "_ESAC_RE", "_GRAPHQL_TOKEN_RE", "_HEREDOC_RE"}
     # with an end position the text ends there for a lookahead, `$`, `\Z`, `\b` and `\B`, and way A checks only
     # the lookahead: each pattern read with one is named here, and none of them may hold any of the five
-    ends = {"lookahead", "lookahead_neg", "at:AT_END", "at:AT_END_STRING", "at:AT_BOUNDARY", "at:AT_NON_BOUNDARY"}
     with_endpos = [r for r in _records() if any(s.get("endpos") for s in r["sites"])]
     assert {r["id"] for r in with_endpos} == {"_BRACE_SEQ_RE"}
-    assert [r["id"] for r in with_endpos if ends & set(r["features"])] == []
+    assert [r["id"] for r in with_endpos if ENDS & set(r["features"])] == []
 
 
 def test_a_leading_lookbehind_searched_from_a_position_fails_way_a(tmp_path):
@@ -173,6 +174,16 @@ def test_a_global_inline_flag_is_a_feature_and_the_implicit_unicode_is_not(tmp_p
     assert r.returncode == 0, r.stderr[-2000:]
     features = {rec["id"]: [f for f in rec["features"] if f.startswith("inline:")] for rec in json.loads(r.stdout)}
     assert (features["_PLANTED_I_RE"], features["_PLANTED_A_RE"]) == (["inline:IGNORECASE"], ["inline:ASCII"])
+
+
+def test_the_names_of_what_an_end_position_changes_are_the_dumps(tmp_path):
+    tail = GUARD.read_text(encoding="utf-8").splitlines(keepends=True)[-1]
+    planted = "\n" + r'_PLANTED_END_RE = re.compile(r"(?=a)(?!b)\b\B$\Z")' + "\n"
+    copy = _copy(tmp_path, tail, tail + planted)
+    r = subprocess.run([sys.executable, "-c", _BUILD, str(HERE), str(copy)], capture_output=True, text=True,
+                       timeout=300)
+    assert r.returncode == 0, r.stderr[-2000:]
+    assert {rec["id"]: set(rec["features"]) for rec in json.loads(r.stdout)}["_PLANTED_END_RE"] == ENDS
 
 
 @pytest.mark.parametrize("text", [None, b"def (\n", b"x = '\xff'\n"])

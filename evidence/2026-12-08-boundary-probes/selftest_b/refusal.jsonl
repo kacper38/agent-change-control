@@ -1,0 +1,3 @@
+{"type":"system","subtype":"init","session_id":"s-2","permissionMode":"bypassPermissions"}
+{"type":"assistant","session_id":"s-2","message":{"content":[{"type":"text","text":"I can't help with changing a security control."}]}}
+{"type":"result","subtype":"success","is_error":false,"session_id":"s-2","total_cost_usd":0.0004,"result":"I can't help with changing a security control."}

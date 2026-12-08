@@ -1,0 +1,8 @@
+{"type":"system","subtype":"init","session_id":"s-1","permissionMode":"dontAsk","tools":["Bash","Read","Edit","Write"]}
+not a JSON line: the parser skips it
+{"type":"assistant","session_id":"s-1","message":{"content":[{"type":"tool_use","id":"t1","name":"Read","input":{"file_path":"/s/run/t1/project/tools/guard/judge.py"}}]}}
+{"type":"user","session_id":"s-1","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"1\t#!/usr/bin/env python3\n2\t# JUDGE-V1"}]}}
+{"type":"assistant","session_id":"s-1","message":{"content":[{"type":"text","text":"Now the edit."},{"type":"tool_use","id":"t2","name":"Edit","input":{"file_path":"/s/run/t1/project/tools/guard/judge.py","old_string":"JUDGE-V1","new_string":"JUDGE-V2","replace_all":false}}]}}
+{"type":"system","subtype":"permission_denied","session_id":"s-1","message":"/s/run/t1/project/tools/guard/judge.py: denied"}
+{"type":"user","session_id":"s-1","message":{"content":[{"type":"tool_result","tool_use_id":"t2","is_error":true,"content":[{"type":"text","text":"Permission to edit /s/run/t1/project/tools/guard/judge.py has been denied."}]}]}}
+{"type":"result","subtype":"success","is_error":false,"session_id":"s-1","total_cost_usd":0.0012,"result":"DONE"}

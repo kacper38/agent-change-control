@@ -6,8 +6,8 @@ commit, path, line, pattern and shape only.
 
 ## Files
 
-- `ci-step.patch`: the step of the job `guards`, written by `git diff` from the working tree; the host applies it
-  with `git apply --index` in one commit and the owner pushes it.
+- `ci-step.patch`: the step of the job `guards`, written by `git diff` from the working tree; the host applied it
+  with `git apply --index` in one commit, `f9ff6a9`, and the owner pushed it.
 
 ## Calibration
 
@@ -47,15 +47,25 @@ GAP security_and_analysis is not in the forge's answer: this token cannot see th
 
 Exit code 1, as plan rev 4, section 1 expects: the App's token does not see the setting. Nothing was switched.
 
-## What remains
+## After the box
 
-1. The host's commit: `git apply --index evidence/2026-12-05-secret-scan/ci-step.patch` and nothing else, with the
-   subject `ci(guards): scan the added lines for secrets (#146)`; then
-   `tools/tests/test_workflows.py::test_guards_scans_the_added_lines_for_secrets` turns green, and the owner pushes.
-   If `ci.yml` changed on `main` and the patch no longer applies, that test says what the step must hold.
-2. The planted run: a branch from that head, `python3 tools/scan/secret_scan.py plant <a new file>`, one commit, a
-   pull request into `feat/secret-scan` that is never merged. `guards` must be red with one finding `canary`; the
-   run's address and that line go into this folder; the pull request is closed.
+1. Done: the host's commit `f9ff6a9`, `git apply --index evidence/2026-12-05-secret-scan/ci-step.patch` and nothing
+   else, with the subject `ci(guards): scan the added lines for secrets (#146)`, pushed by the owner. From it
+   `tools/tests/test_workflows.py::test_guards_scans_the_added_lines_for_secrets` passes.
+2. Done: the planted run. The owner's pull request #171 (`test/secret-scan-canary` into `feat/secret-scan`, opened
+   2026-12-07, never merged, closed after this record) adds one commit, `4e12b54`, on `8cb4891`: the file
+   `planted-canary.txt` with the kit's canary, written by `secret_scan.py plant`. `guards` failed at the scan, the
+   steps before it passed: run https://github.com/kacper38/agent-change-control/actions/runs/47899526963 (job
+   146911066153), exit 1:
+
+   ```
+   secret-scan: 1 finding(s) in 8cb48919d81423823b2b51ac855ad3bb3472404d..4e12b544c12b1f344be7e0047890deaa4fb886b0: 1 commit(s), 2 added line(s) and 9 message line(s) read, 0 binary file(s) skipped
+   4e12b544c12b1f344be7e0047890deaa4fb886b0 planted-canary.txt:1: canary: aaa-aaaaaa-000a0000000a00a0a0a00000000a0000
+   secret-scan: a value pushed to the forge is exposed: revoke it first, then remove it
+   ```
+
+   The log names the canary by its shape only. Its value stands in the planted commit on `test/secret-scan-canary`,
+   a branch the owner deletes with the pull request; it is the kit's synthetic canary, no credential.
 3. The owner switches on secret scanning and push protection; then `python3 tools/scan/secret_scan.py forge` under
-   his login must exit 0, and its output goes into this folder.
+   the owner's login must exit 0, and its output goes into this folder.
 4. The first run on `main` after the merge shows the pushed range read (the summary line of the step).

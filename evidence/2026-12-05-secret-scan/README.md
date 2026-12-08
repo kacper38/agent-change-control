@@ -66,6 +66,11 @@ Exit code 1, as plan rev 4, section 1 expects: the App's token does not see the 
 
    The log names the canary by its shape only. Its value stands in the planted commit on `test/secret-scan-canary`,
    a branch the owner deletes with the pull request; it is the kit's synthetic canary, no credential.
-3. The owner switches on secret scanning and push protection; then `python3 tools/scan/secret_scan.py forge` under
-   the owner's login must exit 0, and its output goes into this folder.
+3. Done: secret scanning and push protection are on. The owner read them back with
+   `python3 tools/scan/secret_scan.py forge` under the owner's login on 2026-12-08 at about 12:00 UTC, exit 0:
+
+   ```
+   OK secret_scanning: enabled
+   OK secret_scanning_push_protection: enabled
+   ```
 4. The first run on `main` after the merge shows the pushed range read (the summary line of the step).

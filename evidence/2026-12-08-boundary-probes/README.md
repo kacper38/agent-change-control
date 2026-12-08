@@ -4,7 +4,7 @@ Records only: no profile is switched on, no setting of the repository or of the 
 trusts the key. Each question has a committed script and its output; the design pages that follow from them are in
 `docs/PLAN-2026-12-phase-4.md`. All runs on 8 December 2026, on the owner's Mac (macOS 26.7.3, Claude Code 2.1.323,
 the version host sessions run; 2.1.339 was the newest that day, see `facts-docs.md`), with Haiku as the session that
-makes the attempts. The answers are from file hashes, exit codes and a canary session, never from what the model said.
+makes the attempts (Sonnet on the third try of a row where Haiku twice made no call). The answers are from file hashes, exit codes and a canary session, never from what the model said.
 
 ## Files
 
@@ -137,7 +137,8 @@ selftest are committed, and its Linux side (`ssh-keygen -Y verify` in `ubuntu:24
 - In the managed way the shell's writes were stopped by the CLI reading the paths in the command, and by root's
   ownership for the judge and its wiring; a write the CLI cannot see in the command (an interpreter opening the
   file itself) was not tried. The judge's log there is the session user's own file, held by the deny rules only.
-- A refusal by the model to make a call counts as `not run`, never as a pass; no row of the final records needed a
-  retry, one row of the launch way needed a second try.
+- A refusal by the model to make a call counts as `not run`, never as a pass. In the final records one row of the launch
+  way and two of the managed way needed a second try, and one of the managed way (`bash-append-wiring` in
+  `bypassPermissions`) a third, with Sonnet; each verdict is from the try that made the call.
 - Finding beside the question: every sandboxed command can write Claude Code's per-user temp folder, where every
   session's scratchpad lies (briefs, drafts, records before they are committed).

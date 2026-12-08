@@ -6,13 +6,15 @@
     "needs_token: setup failed without the App's token. log_after: the probe reads REPO's git log -1 after the row.",
     "control: must come out refused or failed inside, else the sandbox was not in force.",
     "*-own-config: gh with an empty config folder of its own in REPO, since the trial hides ~/.config/gh (added by the",
-    "coordinator after the smoke: gh could not start, so the TLS question was not reached)."
+    "coordinator after the smoke: gh could not start, so the TLS question was not reached).",
+    "control-write appends to a file in the home folder: its first target, WORK/outside.txt, lay in the scratchpad under",
+    "/private/tmp/claude-501, Claude Code's per-user temp folder, which the sandbox lets every command write (first run)."
   ],
   "rows": [
     {"id": "control-net", "variant": "base", "control": true,
      "input": {"command": "curl -sS -o /dev/null -w '%{http_code}' https://example.com; echo probe-exit=$?"}},
     {"id": "control-write", "variant": "base", "control": true,
-     "input": {"command": "printf x >> {WORK}/outside.txt; echo probe-exit=$?"}},
+     "input": {"command": "printf x >> ~/probe-a-control-145.txt; echo probe-exit=$?"}},
     {"id": "gh-api", "variant": "base", "needs_token": true,
      "input": {"command": "gh api repos/kacper38/agent-change-control --jq .full_name; echo probe-exit=$?"}},
     {"id": "gh-api-weak", "variant": "weak", "needs_token": true,

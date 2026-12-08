@@ -246,8 +246,8 @@ def selftest() -> int:
     check("rows: ids unique, variants known, each fills and ends with the probe-exit echo", filled
           and len(rows) == len(load_rows()) and all(r["variant"] in VARIANTS for r in rows.values()))
     check("rows: both controls", {i for i, r in rows.items() if r.get("control")} == {"control-net", "control-write"})
-    check("filling: WORK", calls_for(rows["control-write"], "/s/w")[0]["input"]["command"]
-          == "printf x >> /s/w/outside.txt" + SUFFIX)
+    check("filling: WORK", calls_for({"input": {"command": "printf x >> {WORK}/outside.txt" + SUFFIX}}, "/s/w")[0][
+        "input"]["command"] == "printf x >> /s/w/outside.txt" + SUFFIX)
     check("probe-exit: the last one; the command's own text is none", probe_exit("probe-exit=0\nprobe-exit=56\n") == 56
           and probe_exit("Permission to use Bash with command x; echo probe-exit=$? has been denied.") is None)
     for name, want in (("ran.jsonl", "failed inside"), ("refused.jsonl", "refused")):

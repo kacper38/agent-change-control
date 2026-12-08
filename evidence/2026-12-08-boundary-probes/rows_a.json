@@ -4,7 +4,9 @@
     "probe_a.py fills {WORK} (the row's folder, outside the working folder REPO). variant: base = the trial of 2026-11-16",
     "without excludedCommands, weak = base plus enableWeakerNetworkIsolation, nodomains = base with allowedDomains [].",
     "needs_token: setup failed without the App's token. log_after: the probe reads REPO's git log -1 after the row.",
-    "control: must come out refused or failed inside, else the sandbox was not in force."
+    "control: must come out refused or failed inside, else the sandbox was not in force.",
+    "*-own-config: gh with an empty config folder of its own in REPO, since the trial hides ~/.config/gh (added by the",
+    "coordinator after the smoke: gh could not start, so the TLS question was not reached)."
   ],
   "rows": [
     {"id": "control-net", "variant": "base", "control": true,
@@ -19,6 +21,12 @@
      "input": {"command": "python3 tools/tracker/tracker.py --repo kacper38/agent-change-control list; echo probe-exit=$?"}},
     {"id": "tracker-list-weak", "variant": "weak", "needs_token": true,
      "input": {"command": "python3 tools/tracker/tracker.py --repo kacper38/agent-change-control list; echo probe-exit=$?"}},
+    {"id": "gh-api-own-config", "variant": "base", "needs_token": true,
+     "input": {"command": "GH_CONFIG_DIR=.probe-gh gh api repos/kacper38/agent-change-control --jq .full_name; echo probe-exit=$?"}},
+    {"id": "gh-api-own-config-weak", "variant": "weak", "needs_token": true,
+     "input": {"command": "GH_CONFIG_DIR=.probe-gh gh api repos/kacper38/agent-change-control --jq .full_name; echo probe-exit=$?"}},
+    {"id": "tracker-list-own-config", "variant": "weak", "needs_token": true,
+     "input": {"command": "GH_CONFIG_DIR=.probe-gh python3 tools/tracker/tracker.py --repo kacper38/agent-change-control list; echo probe-exit=$?"}},
     {"id": "git-ls-remote", "variant": "base", "input": {"command": "git ls-remote origin HEAD; echo probe-exit=$?"}},
     {"id": "build-test", "variant": "nodomains", "input": {"command": "tools/rs/build.sh test; echo probe-exit=$?", "timeout": 600000}},
     {"id": "commit-app", "variant": "base", "log_after": true,

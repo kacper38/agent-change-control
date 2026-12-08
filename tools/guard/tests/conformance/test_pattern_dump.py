@@ -143,8 +143,11 @@ def test_a_position_is_read_at_a_patterns_method_only():
     # item #130: _BRACE_SEQ_RE.fullmatch(word, lo, hi), a pattern with no look-around, anchor or word boundary
     assert with_pos == {"_BOX_SHELL_RE", "_BRACE_SEQ_RE", "_CASE_RE", "_ESAC_RE", "_GRAPHQL_TOKEN_RE", "_HEREDOC_RE"}
     # with an end position the text ends there for a lookahead, `$`, `\Z`, `\b` and `\B`, and way A checks only
-    # the lookahead: each new pattern read with one is named here
-    assert {r["id"] for r in _records() if any(s.get("endpos") for s in r["sites"])} == {"_BRACE_SEQ_RE"}
+    # the lookahead: each pattern read with one is named here, and none of them may hold any of the five
+    ends = {"lookahead", "lookahead_neg", "at:AT_END", "at:AT_END_STRING", "at:AT_BOUNDARY", "at:AT_NON_BOUNDARY"}
+    with_endpos = [r for r in _records() if any(s.get("endpos") for s in r["sites"])]
+    assert {r["id"] for r in with_endpos} == {"_BRACE_SEQ_RE"}
+    assert [r["id"] for r in with_endpos if ends & set(r["features"])] == []
 
 
 def test_a_leading_lookbehind_searched_from_a_position_fails_way_a(tmp_path):

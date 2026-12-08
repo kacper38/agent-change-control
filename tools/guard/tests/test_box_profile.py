@@ -615,7 +615,7 @@ def test_every_message_of_an_unread_command_is_a_named_constant(guard):
     one of them (or passes one on)."""
     src = (HERE.parent / "guard.py").read_text(encoding="utf-8")
     args = set(re.findall(r"raise CommandNotRead\(([^)]*\)?)\)", src))
-    assert args <= {"_TOO_MANY_TOOLS", "_TOO_MANY_WORDS", "_HI_NOT_READ", "str(got)"}, args
+    assert args <= {"_TOO_MANY_TOOLS", "_TOO_MANY_WORDS", "_HI_NOT_READ", "_TOO_MANY_BUILT", "str(got)"}, args
 
 
 # ----------------------------------------------------------------------------

@@ -1,0 +1,6 @@
+Recorded 2026-12-08 on the host by session agent-change-control-c7, at f36a419, about 12:20 UTC; stopped before any check: GitHub's tokenless limit was used up (item #157): the command and what it printed; the checkout's path is shown as CHECKOUT, the owner's home folder as ~, the system's temporary folder as TMPDIR.
+$ bin/box doctor
+box: doctor on agent-box:f36a419dee072567df486a1b4ec3a68366904efa, kit at ~/.agent-box/doctor/f36a419dee072567df486a1b4ec3a68366904efa
+firewall: GitHub refused the fetch of its ranges: HTTP 403 from https://api.github.com/meta, without a token; rate limit used up: 0 of 60 calls left; it resets at 2026-12-08T13:00:18Z (in 40 min)
+box: the firewall could not be set; no session starts
+# exit 70

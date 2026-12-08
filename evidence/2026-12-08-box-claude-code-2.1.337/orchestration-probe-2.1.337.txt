@@ -1,0 +1,18 @@
+Recorded 2026-12-08 on the host by session agent-change-control-c7, on the owner's Mac after his update to Claude Code 2.1.337, about 14:42 UTC; it wrote the top-level record: the command and what it printed; the checkout's path is shown as CHECKOUT, the owner's home folder as ~, the system's temporary folder as TMPDIR.
+$ python3 tools/orchestration/probe.py
+probe: scratch projects in TMPDIR/orchestration-probe-thtw4gsu
+holds         workflow-by-name              $0.0057
+holds         denial-exits-zero             $0.0027
+holds         hook-blocks-workflow-agent    $0.0055
+holds         hook-blocks-nested-subagent   $0.0058
+holds         depth-pin                     $0.0089
+holds         spawn-log-workflow-agents     $0.0049
+holds         workflow-background-off       $0.0057
+holds         ledger-own-cost               $0.0000
+holds         mcp-hook                      $0.0024
+holds         tool-list                     $0.0014
+holds         hook-failure-blocks           $0.0085
+holds         workflow-agents-total         $0.0052
+holds         env-file-each-call            $0.0046
+probe: CLI 2.1.337, 13 of 13 canaries hold, $0.0613; wrote CHECKOUT/tools/orchestration/verified.json
+# exit 0

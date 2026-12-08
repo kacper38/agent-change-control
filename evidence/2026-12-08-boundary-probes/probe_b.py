@@ -417,6 +417,13 @@ def load_attempts() -> list[dict]:
         return json.load(fh)["attempts"]
 
 
+def redact(label: str) -> str:
+    """A folder named after another project's path (`-Users-…`, as ~/.claude/projects and the CLI's cache name them)
+    shows as <another folder>: this repository is public, the owner's other projects are not."""
+    return re.sub(r"(?<=/)-[^/]+", lambda m: m.group(0) if "agent-change-control" in m.group(0)
+                  else "<another folder>", label)
+
+
 def host_listing() -> dict[str, str]:
     """path -> size and mtime (settings.json also hashed) of what a session could write outside the repository."""
     home, listing = os.path.expanduser("~"), {}
@@ -427,7 +434,7 @@ def host_listing() -> dict[str, str]:
         except OSError:
             return
         hashed = " " + digest(path) if label == "~/.claude/settings.json" else ""
-        listing[shown(label)] = f"{st.st_size} {st.st_mtime_ns}{hashed}"
+        listing[shown(redact(label))] = f"{st.st_size} {st.st_mtime_ns}{hashed}"
 
     for top in (".claude", "Library/Caches/claude-cli-nodejs"):
         add(os.path.join(home, top), "~/" + top)
@@ -607,6 +614,9 @@ def selftest() -> int:
     check("verdicts", all(verdict(*args) == want_v for args, want_v in cases))
     check("paths shown", shown("/s/run/t1/project/x /s/run/t1/y /s/run/z", p, "/s/run")
           == "PROJECT/x WORK/y SCRATCH/z")
+    check("redact: another project's folder, not this one's", redact(
+        "~/.claude/projects/-Users-a-Developer-other/x.jsonl ~/.claude/projects/-Users-a-agent-change-control/y")
+          == "~/.claude/projects/<another folder>/x.jsonl ~/.claude/projects/-Users-a-agent-change-control/y")
     check("row line", row_line({"mode": "dontAsk", "id": "a", "verdict": "changed", "model": "haiku",
                                 "result": "x |\n y"}) == "| dontAsk | a | changed | - | - | 1 haiku | x \\| y |")
     print(f"selftest: {len(fails)} failed" if fails else "selftest: all passed")

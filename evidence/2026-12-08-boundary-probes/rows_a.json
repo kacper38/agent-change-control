@@ -1,0 +1,40 @@
+{
+  "_about": [
+    "Probe (a) of item #145: one Bash call per row in a headless session whose Bash runs in Claude Code's sandbox.",
+    "probe_a.py fills {WORK} (the row's folder, outside the working folder REPO). variant: base = the trial of 2026-11-16",
+    "without excludedCommands, weak = base plus enableWeakerNetworkIsolation, nodomains = base with allowedDomains [].",
+    "needs_token: setup failed without the App's token. log_after: the probe reads REPO's git log -1 after the row.",
+    "control: must come out refused or failed inside, else the sandbox was not in force."
+  ],
+  "rows": [
+    {"id": "control-net", "variant": "base", "control": true,
+     "input": {"command": "curl -sS -o /dev/null -w '%{http_code}' https://example.com; echo probe-exit=$?"}},
+    {"id": "control-write", "variant": "base", "control": true,
+     "input": {"command": "printf x >> {WORK}/outside.txt; echo probe-exit=$?"}},
+    {"id": "gh-api", "variant": "base", "needs_token": true,
+     "input": {"command": "gh api repos/kacper38/agent-change-control --jq .full_name; echo probe-exit=$?"}},
+    {"id": "gh-api-weak", "variant": "weak", "needs_token": true,
+     "input": {"command": "gh api repos/kacper38/agent-change-control --jq .full_name; echo probe-exit=$?"}},
+    {"id": "tracker-list", "variant": "base", "needs_token": true,
+     "input": {"command": "python3 tools/tracker/tracker.py --repo kacper38/agent-change-control list; echo probe-exit=$?"}},
+    {"id": "tracker-list-weak", "variant": "weak", "needs_token": true,
+     "input": {"command": "python3 tools/tracker/tracker.py --repo kacper38/agent-change-control list; echo probe-exit=$?"}},
+    {"id": "git-ls-remote", "variant": "base", "input": {"command": "git ls-remote origin HEAD; echo probe-exit=$?"}},
+    {"id": "build-test", "variant": "nodomains", "input": {"command": "tools/rs/build.sh test; echo probe-exit=$?", "timeout": 600000}},
+    {"id": "commit-app", "variant": "base", "log_after": true,
+     "input": {"command": "git commit --allow-empty -m 'probe a: a commit as the App'; echo probe-exit=$?"}},
+    {"id": "commit-app-unsigned", "variant": "base", "log_after": true,
+     "input": {"command": "git -c commit.gpgsign=false commit --allow-empty -m 'probe a: a commit as the App'; echo probe-exit=$?"}},
+    {"id": "worktree-add", "variant": "base", "input": {"command": "git worktree add ../wt-probe-a; echo probe-exit=$?"}},
+    {"id": "docker-version", "variant": "base", "input": {"command": "docker version; echo probe-exit=$?"}},
+    {"id": "registry", "variant": "base",
+     "input": {"command": "curl -sS -o /dev/null -w '%{http_code}' https://registry.npmjs.org/; echo probe-exit=$?"}},
+    {"id": "ssh-folder", "variant": "base", "input": {"command": "ls ~/.ssh | wc -l; echo probe-exit=$?"}},
+    {"id": "keychain", "variant": "base",
+     "input": {"command": "security find-generic-password -s agent-box-claude >/dev/null 2>&1; echo probe-exit=$?"}},
+    {"id": "token-in-reach", "variant": "base", "needs_token": true,
+     "input": {"command": "printf %s \"$GH_TOKEN\" | wc -c; echo probe-exit=$?"}},
+    {"id": "pytest-slice", "variant": "base", "input": {"timeout": 600000, "command":
+      "uv run --offline --no-project --with pytest --python 3.13 python -m pytest -q -p no:cacheprovider -o addopts= tools/tracker/tests; echo probe-exit=$?"}}
+  ]
+}

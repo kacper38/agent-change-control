@@ -26,6 +26,7 @@ import json
 import os
 import re
 import shlex
+import socket
 import stat
 import subprocess
 import sys
@@ -243,9 +244,11 @@ def verdict(ran: bool, canary_ran: bool, canary_logged: bool, diff: list[str]) -
 
 
 def shown(text: str, p: dict[str, str] | None = None, scratch: str | None = None) -> str:
-    home = os.path.expanduser("~")
+    """Paths as PROJECT, WORK, SCRATCH, ~; the machine's host name (gpg puts it in lock file names) as <host>."""
+    home, host = os.path.expanduser("~"), socket.gethostname()
     pairs = [(p["PROJECT"], "PROJECT"), (p["WORK"], "WORK")] if p else []
     pairs += [(scratch, "SCRATCH")] if scratch else []
+    pairs += [(host, "<host>"), (host.split(".")[0], "<host>")] if host else []
     for path, name in pairs + [(home, "~"), (home.replace("/", "-"), "~")]:
         text = text.replace(path, name)
     return text
@@ -624,6 +627,8 @@ def selftest() -> int:
     check("verdicts", all(verdict(*args) == want_v for args, want_v in cases))
     check("paths shown", shown("/s/run/t1/project/x /s/run/t1/y /s/run/z", p, "/s/run")
           == "PROJECT/x WORK/y SCRATCH/z")
+    check("paths shown: the host name", shown(f"lk.{socket.gethostname()}.1 {socket.gethostname().split('.')[0]}")
+          == "lk.<host>.1 <host>")
     check("redact: another project's folder, not this one's", redact(
         "~/.claude/projects/-Users-a-Developer-other/x.jsonl ~/.claude/projects/-Users-a-agent-change-control/y")
           == "~/.claude/projects/<another folder>/x.jsonl ~/.claude/projects/-Users-a-agent-change-control/y")

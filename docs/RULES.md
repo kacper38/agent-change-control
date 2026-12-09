@@ -1,6 +1,6 @@
 # Rules and what enforces them
 
-Updated 2026-12-06 for plan rev 4, row 5.1 (tracker item #147): row NN-6.2; before it 2026-12-05 for row 4.0, first part (tracker item #143).
+Updated 2026-12-09 for guard 0.14.0 (tracker item #149): the section Guard wiring; before it 2026-12-06 for plan rev 4, row 5.1 (tracker item #147): row NN-6.2; and 2026-12-05 for row 4.0, first part (tracker item #143).
 
 One row per rule of `AGENTS.md`: what enforces it, or `judgment` when nothing runs and a person or a session has to
 remember it. An auditor reads here which rules a check carries and which rest on someone's care. Below the rules:
@@ -74,6 +74,31 @@ which file and holds no rule.
 | OR-4 | a missing result is a gap, never a pass | judgment | |
 | OR-5 | before any merge, `assert_run.py merge-ready N` | `guard:tracker-guard`, `check:ci`, `check:decision-line`, `check:agent-approval-check`, judgment | On the host `--admin` is denied and `gh pr merge` asks the owner, except the exact-head form `gh pr merge N --match-head-commit SHA` once `.claude/guard.json` on `main` holds `approval: required` (step 2.7, 2026-12-03): it runs with no ask unless the head changes a control or deletes a test, and the forge's ruleset then requires `ci`, `decision-line` and `agent-approval-check` (the owner's `/approve` of agent work; in this repository until 2027-01-29 also the owner's pause in `.github/approval-pause.json` on `main`, item #168, for a head that changes no path of the merge gate and removes or renames no test file). In a box a merge runs only as `gh pr merge N --match-head-commit SHA` with a fresh-review receipt for that head. The job `stay-current` compares the live ruleset's rules with its file daily and keeps one issue, but `bypass_actors` and the default workflow token only when its token can read them, else it names them in a `NOT READ` line; `tools/tests/test_workflows.py::test_stay_current_stands_at_its_place_and_runs_daily` is evidence that the job stands and runs daily, and makes no one run `merge-ready`. Running `merge-ready` first is judgment. |
 | OR-6 | a pull request writes its `DECISIONS.md` block under its own heading only | judgment | `brief_lint.py` refuses a brief that names no heading and does not say `No block:`, when it is run. A block under another heading is the reviewer's to catch; two blocks at one place conflict in git (`tools/tests/test_decisions_headings.py`). |
+
+## Guard wiring
+
+The `guard:` rules above run on the hook events `.claude/settings.json` wires (Claude Code; the Copilot harness reads
+`.github/hooks/guard.json`, unchanged by guard 0.14.0). `KNOWN_HOOK_EVENTS` in `tools/guard/guard.py` names each of
+the 35 hook events of Claude Code 2.1.337 as wired or not guarded, with its reason; `test_known_events.py` ties it to
+the settings, and the probe's canary `event-list` fails when the CLI's binary declares other names.
+
+- Wired: `PreToolUse` (`hook pre`, `onFailure: block`), `PostToolUse` and `PostToolUseFailure` (`hook post`, a `ran`
+  line per call), `SubagentStart` (`hook fan-out`), and since guard 0.14.0 `PreSkillShellCommand` (`hook pre`,
+  `onFailure: block`): a skill's or a command's inline shell command (`` !`cmd` ``, Claude Code 2.1.332 and later),
+  which no hook saw before. The rules judge it as a Bash call (`Bash` or `PowerShell` counts as shell); `rules_off`,
+  the box table and the cloud profile apply first; an ask left after them is a deny, with the text `a skill cannot
+  wait for an answer; run it as a Bash call, where the guard asks` and the rule's reason; a deny stays a deny and
+  silence stays silence. The answer and the decision line name the event.
+- Not guarded, with the reason: `ConfigChange` (runs nothing; the write is judged at PreToolUse; item #179),
+  `CwdChanged`, `FileChanged`, `PostCompact`, `PostModelSwitch` and `SubagentStop` (after the fact), `DirectoryAdded`
+  (after the user's /add-dir), `Elicitation` and `ElicitationResult` (an MCP server's question), `InstructionsLoaded`
+  (observability), `Interrupt` (the user's), `MessageDisplay` and `Notification` (display), `PermissionDenied` (the
+  guard never reverses a denial), `PermissionRequest` (the call passed PreToolUse first), `PostToolBatch` (the post
+  hook writes per call), `PreCompact`, `Stop` and `StopFailure` (no command or file), `PreModelSwitch` (a cost, no
+  command or file), `SessionStart` and `SessionEnd` (other hooks of the kit), `Setup` (the kit has no setup hooks),
+  `TaskCompleted`, `TaskCreated` and `TeammateIdle` (hold a task open, run nothing), `UserPromptExpansion` (its inline
+  commands each reach PreSkillShellCommand), `UserPromptSubmit` (the owner's prompt), `WorktreeCreate` (gates
+  nothing) and `WorktreeRemove` (cannot block; the tool's remove is asked at PreToolUse).
 
 ## Judgment controls of plan rev 3, D12
 

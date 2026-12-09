@@ -232,7 +232,10 @@ On the laptop, before a tool call runs:
   GitHub tools the verdict of their shell twin; counts subagent spawns,
   a workflow's agents included; starts only a listed workflow unasked. A
   guard that times out or crashes blocks the call (`onFailure: block`, Claude
-  Code only), and `env` pins the subagent spawn depth at 2. Every rule ships with allow, ask, deny and crash fixtures
+  Code only), and `env` pins the subagent spawn depth at 2. Since guard
+  0.14.0 the same hook also judges a skill's or a command's inline shell
+  command (`PreSkillShellCommand`), which needs Claude Code 2.1.332 or later:
+  an older version opens a dialog at start over the unknown event. Every rule ships with allow, ask, deny and crash fixtures
   from both harnesses, except `workflow-launch`: Copilot has no Workflow tool, it never denies on its own (its deny
   is a row beside `cloud-launch`) and its crash cases ask.
 - `.githooks/commit-msg`: `type(scope): imperative subject`, no closing keywords.
@@ -353,6 +356,13 @@ variables (`KZ_TRACKER_REPO`, `KZ_TRACKER_AREA`, `KZ_TRACKER_ADO_MODE`,
   that is the agreed route for installs. The guard reads text and prompts; it
   is no sandbox, and `DECISIONS.md` (2026-11-16, 2026-11-17, 2026-11-18 and
   2026-11-19) lists the forms it does not see.
+- Since guard 0.14.0 (item #149, plan rev 4 row 3.2d) the guard answers the
+  hook event `PreSkillShellCommand`, a skill's or a command's inline shell
+  command (Claude Code 2.1.332 or later; an older version opens a dialog at
+  start), as it answers a Bash call, except that an ask is a deny there: a
+  skill cannot wait for an answer. `KNOWN_HOOK_EVENTS` names every hook event
+  of Claude Code 2.1.337 as wired or not guarded, with its reason
+  (`docs/RULES.md`, Guard wiring).
 - Since guard 0.13.0 (item #109, Phase 2 step 2.1b) a session works only as
   the clone's identity, with the token it was started with, and never
   approves. Denied: a commit, merge, revert, tag, cherry-pick, rebase, am,

@@ -43,7 +43,10 @@ def test_the_settings_pin_the_depth_and_block_on_a_failed_guard():
     blocking = [(event, h["command"]) for event, entries in settings["hooks"].items() for m in entries
                 for h in m["hooks"] if "onFailure" in h]
     assert blocking == [("PreToolUse", 'python3 "${CLAUDE_PROJECT_DIR:-.}"/tools/guard/guard.py hook pre '
-                                       "--wrapper claude")], blocking
+                                       "--wrapper claude"),
+                        # 0.14.0 (item #149): a skill's inline shell command, the same guard hook
+                        ("PreSkillShellCommand", 'python3 "${CLAUDE_PROJECT_DIR:-.}"/tools/guard/guard.py hook pre '
+                                                 "--wrapper claude")], blocking
     (pre,) = [h for m in settings["hooks"]["PreToolUse"] for h in m["hooks"] if "guard.py hook pre" in h["command"]]
     assert pre["onFailure"] == "block"
     assert "Workflow" in _pre_matcher()

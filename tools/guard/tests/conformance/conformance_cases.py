@@ -141,6 +141,10 @@ def _bash(command: str, harness: str = "claude", **changes) -> dict:
     return raw
 
 
+def _skill(command: str, tool: str = "Bash") -> dict:  # 0.14.0 (item #149): a skill's inline shell command
+    return _shape("claude/PreSkillShellCommand-Bash.json", tool_name=tool, tool_input={"command": command})
+
+
 def cli_cases() -> list[Case]:
     pre = ["hook", "pre", "--wrapper", "claude"]
     rm = _event(_bash("rm -rf build"))
@@ -175,6 +179,10 @@ def cli_cases() -> list[Case]:
         "copilot-through-github-wrapper": [Call(["hook", "pre", "--wrapper", "github"], copilot_rm)],
         "not-utf-8": [Call(pre, _event(_bash("echo x")).replace(b"echo x", b"rm -rf \xff\xfe"))],
         "deny-reason-on-stderr": [Call(pre, _event(_bash("git push --force origin main")))],
+        "skill-shell-ask": [Call(pre, _event(_skill("rm -rf build")))],
+        "skill-shell-deny": [Call(pre, _event(_skill("git push --force origin main")))],
+        "skill-shell-silent": [Call(pre, _event(_skill("echo x")))],
+        "skill-shell-powershell": [Call(pre, _event(_skill("Remove-Item -Recurse build", "PowerShell")))],
     }
     return [Case(f"cli:{name}", c) for name, c in calls.items()]
 
@@ -185,6 +193,7 @@ KNOB_EVENTS = {
     "commit": _bash("git commit -m x"),  # protected-branch denies on a protected branch
     "md": _shape("claude/PreToolUse-Write.json", tool_input={"file_path": "notes.md", "content": "x"}),  # scratch-md
     "openai": _bash("curl https://api.openai.com/v1/models"),  # egress-guard, by boundary
+    "skill-rm": _skill("rm -rf build"),  # delete-guard asks; on PreSkillShellCommand the ask is a deny (0.14.0)
 }
 OWN = {"boundary": "own"}
 # knob -> (events, env, guard.json, guard.local.json, branch); every case of a knob runs its events one per folder
@@ -224,6 +233,8 @@ KNOBS = {
     "local-malformed": (("rm",), {}, OWN, {"rules_off": "delete-guard"}, "feat/x"),
     "local-broken-json": (("rm",), {}, OWN, "{not json", "feat/x"),
     "config-broken-json": (("rm",), {}, "{not json", None, "feat/x"),
+    "skill-shell-rules-off": (("skill-rm",), {"KZ_RULES_OFF": "delete-guard"}, OWN, None, "feat/x"),
+    "skill-shell-cloud": (("skill-rm",), {"CLAUDE_CODE_REMOTE": "1"}, {}, None, "feat/x"),
 }
 
 

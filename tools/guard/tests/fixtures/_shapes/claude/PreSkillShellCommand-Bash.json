@@ -1,0 +1,21 @@
+{
+  "_fixture": {
+    "harness": "claude",
+    "source": "written 2026-12-09 from the Claude Code 2.1.337 binary's schema, not a capture; the host's probe run on the owner's Mac records the observed shape"
+  },
+  "agent_id": "a3c1e5f7b9d2e4f60",
+  "agent_type": "general-purpose",
+  "command_name": "release-notes",
+  "command_source": "projectSettings",
+  "cwd": "/work/repo",
+  "hook_event_name": "PreSkillShellCommand",
+  "invoked_by": "claude",
+  "permission_mode": "default",
+  "session_id": "7d0c3b52-1f4e-4a8b-9c6d-2e5f8a1b3c47",
+  "tool_input": {
+    "command": "git log --oneline -5"
+  },
+  "tool_name": "Bash",
+  "tool_use_id": "toolu_01SkLsHe11CmdXa9QpRtVwYz",
+  "transcript_path": "~/.claude/projects/<project>/7d0c3b52-1f4e-4a8b-9c6d-2e5f8a1b3c47.jsonl"
+}

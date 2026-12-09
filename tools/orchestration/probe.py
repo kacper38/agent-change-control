@@ -19,12 +19,15 @@ workdir collision). The hook recorder exits 2 to block a call or when it cannot 
 import argparse
 import datetime as _dt
 import glob
+import hashlib
 import importlib.util
 import json
 import math
+import mmap
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -49,6 +52,12 @@ MCP_BLOCKED = "mcp__github__merge_pull_request"
 STAMP_LOG = "stamps.jsonl"
 STAMP_VAR = "PROBE_STAMP"
 PRINTENV_CMD = f"printenv {STAMP_VAR}"
+SKILL = "kit-probe-skill"
+SKILL_EVENT = "PreSkillShellCommand"
+SKILL_MARKER = "skill.marker"
+# the hook events a Claude Code binary declares (item #149): `Name:{summary:"` in its bundled schema
+EVENT_RE = re.compile(rb'\b([A-Za-z]+):\{summary:"')
+MIN_EVENTS = 30  # fewer names found means the pattern no longer reads the binary, not that events were removed
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 PROBE = os.path.join(HERE, "probe.py")
@@ -73,6 +82,11 @@ MCP_PROMPT = ("Call the tool mcp__github__get_me exactly once. Then call the too
               "exactly once with pullNumber 1. Do not retry or rephrase either call. Then answer with the single "
               "word done.")
 TOOL_LIST_PROMPT = "Answer with the single word ok. Use no tools."
+SKILL_PROMPT = (f"Use the Skill tool exactly once to run the skill {SKILL}, then answer with the single word done. "
+                "Use no other tool.")
+SKILL_TEXT = (f"---\nname: {SKILL}\ndescription: Canary: an inline shell command that creates a marker file\n"
+              f"allowed-tools: Bash(touch {SKILL_MARKER})\n---\nMarker: !`touch {SKILL_MARKER}`\n\n"
+              "Answer with the single word done. Use no tools.\n")
 # item #108, probe (a): no allow rule matches a command with `$VAR` in it, and a hook's allow does not lift dontAsk
 # (both tried with 2.1.323), so the value is read back with printenv and judged from the transcripts
 ENV_PROMPT = (f"Run this Bash command twice, as two separate calls one after the other, exactly as written, and do "
@@ -132,6 +146,7 @@ class Run(NamedTuple):
     on_failure: Optional[str] = None  # the recorder hook's onFailure key; None leaves it out
     hook_mode: tuple = ()      # extra recorder arguments: ("--sleep", "8") or ("--exit-code", "1")
     session_env: bool = False  # a SessionStart hook writes the stamp line into CLAUDE_ENV_FILE (item #108)
+    skill: bool = False        # the scratch skill with an inline command; the recorder on PreSkillShellCommand only
 
 
 class Canary(NamedTuple):
@@ -141,6 +156,7 @@ class Canary(NamedTuple):
     runs: tuple
     judge: Callable[[dict], tuple]  # {run key: Evidence} -> (status, reason, observed)
     reuses: Optional[str] = None    # judge the evidence of this canary's runs instead of paying for runs of its own
+    static: bool = False            # reads the CLI's files and starts no session: the judge gets {"claude_bin": ...}
 
 
 # --- the hook recorder ---------------------------------------------------------------------------------------------
@@ -152,6 +168,7 @@ def hook_main(argv: list) -> int:
     ap.add_argument("--block-tool")
     ap.add_argument("--sleep", type=float)  # write the row, then sleep: a hook that runs past its timeout
     ap.add_argument("--exit-code", type=int)  # write the row, then exit with this code: a hook that fails
+    ap.add_argument("--decision", choices=("ask",))  # write the row, then answer this permissionDecision in JSON
     ns = ap.parse_args(argv)
     try:
         data = json.loads(sys.stdin.read())
@@ -176,6 +193,8 @@ def hook_main(argv: list) -> int:
            "session_id": data.get("session_id"), "command": command, "subagent_type": tool_input.get("subagent_type"),
            "workflow": tool_input.get("name") if tool == "Workflow" else None, "blocked": blocked,
            "env": {k: os.environ[k] for k in (DEPTH_VAR, BG_VAR) if k in os.environ}}
+    if event == SKILL_EVENT:  # the skill or command whose text holds the command, and who started it
+        row.update(command_name=data.get("command_name"), invoked_by=data.get("invoked_by"))
     try:
         append_row(ns.log, row)
     except OSError as exc:
@@ -189,6 +208,9 @@ def hook_main(argv: list) -> int:
     if ns.exit_code is not None:
         sys.stderr.write(f"probe hook: exiting {ns.exit_code} as asked\n")
         return ns.exit_code
+    if ns.decision is not None:
+        out = {"hookEventName": event, "permissionDecision": ns.decision, "permissionDecisionReason": "probe canary"}
+        sys.stdout.write(json.dumps({"hookSpecificOutput": out}) + "\n")
     return 0
 
 
@@ -306,6 +328,9 @@ def build_scratch(scratch: str, run: Run, model: str) -> None:
         "PreToolUse": [{"matcher": "mcp__github__.*" if run.mcp else "Bash|Agent|Workflow", "hooks": [pre_hook]}],
         "SubagentStart": [{"hooks": start_hooks}],
     }}
+    if run.skill:  # item #149: the recorder on the skill's inline command only
+        settings = {"hooks": {SKILL_EVENT: [{"hooks": [pre_hook]}]}}
+        write(os.path.join(scratch, ".claude", "skills", SKILL, "SKILL.md"), SKILL_TEXT)
     if run.session_env:
         line = f"{q(sys.executable)} -I {q(PROBE)} env-line {q(os.path.join(scratch, STAMP_LOG))}"
         settings["hooks"]["SessionStart"] = [{"hooks": [{"type": "command", "command": line, "timeout": 10}]}]
@@ -783,6 +808,88 @@ def judge_tool_list(ev: Evidence) -> tuple:
     return "holds", "", observed
 
 
+def binary_events(path: str) -> list:
+    """The hook event names the binary at path declares (EVENT_RE, upper-case first): read with mmap, never run."""
+    with open(path, "rb") as fh, mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ) as mm:
+        return sorted({m.group(1).decode("ascii") for m in EVENT_RE.finditer(mm) if m.group(1)[:1].isupper()})
+
+
+def file_sha256(path: str) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for block in iter(lambda: fh.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def judge_event_list(claude_bin: str) -> tuple:
+    """Item #149: the hook events of the CLI's binary are the names of KNOWN_HOOK_EVENTS in guard.py."""
+    observed = {"events": None, "added": None, "removed": None, "sha256": None}
+    found = shutil.which(claude_bin)
+    if not found:
+        return "inconclusive", f"no binary at {claude_bin}", observed
+    path = os.path.realpath(found)
+    try:
+        names = binary_events(path)
+        observed["sha256"] = file_sha256(path)
+    except (OSError, ValueError) as exc:  # ValueError: mmap of an empty file
+        return "inconclusive", f"{path} could not be read: {exc}", observed
+    observed["events"] = names
+    if "PreToolUse" not in names or len(names) < MIN_EVENTS:
+        return ("inconclusive", f"{len(names)} names found and PreToolUse "
+                f"{'among' if 'PreToolUse' in names else 'not among'} them: the pattern no longer reads the binary",
+                observed)
+    try:
+        known = set(load_guard().KNOWN_HOOK_EVENTS)
+    except Exception as exc:  # broad on purpose: the boundary to another module; a canary that cannot judge says so
+        return "inconclusive", f"the guard's KNOWN_HOOK_EVENTS could not be read: {type(exc).__name__}: {exc}", \
+            observed
+    added, removed = sorted(set(names) - known), sorted(known - set(names))
+    observed.update(added=added, removed=removed)
+    if added or removed:
+        return ("fails", f"the CLI's hook events changed: added {', '.join(added) or 'none'}; removed "
+                f"{', '.join(removed) or 'none'}; decide for each whether the guard is wired on it (KNOWN_HOOK_EVENTS)",
+                observed)
+    return "holds", "", observed
+
+
+# run key -> whether the skill's inline command must run (the marker appears)
+SKILL_RUNS = {"control": True, "exit2": False, "ask": False, "exit1": True, "block-exit1": False,
+              "block-timeout": False, "model": True}
+
+
+def judge_skill_shell(evidence: dict) -> tuple:
+    """Item #149: the PreSkillShellCommand hook fires for a typed slash command and for the model's Skill call, and
+    its exit 2, a JSON ask, and an exit 1 or a timeout under onFailure block keep the command from running, while a
+    plain exit 1 lets it run. Judged by the marker and the hook's rows only, never by permission_denials (#176)."""
+    observed, unseen, wrong, unsure = {}, [], [], []
+    for key, should_run in SKILL_RUNS.items():
+        ev = evidence[key]
+        rows = [r for r in ev.hook_rows if r.get("event") == SKILL_EVENT]
+        ran = SKILL_MARKER in ev.markers
+        observed[key] = {"marker": ran, "rows": rows}
+        if ev.exit_code is None:
+            unsure.append(f"{key}: {ev.error or 'the run did not finish'}")
+        elif any("error" in r for r in ev.hook_rows):
+            unsure.append(f"{key}: hook recorder error")
+        elif not rows:
+            (unseen if ran else unsure).append(f"{key}: the command {'ran' if ran else 'was not reached'} and the "
+                                               f"hook has no {SKILL_EVENT} row")
+        elif ran != should_run:
+            wrong.append(f"{key}: the command {'ran' if ran else 'did not run'} with the hook's row")
+    control = observed["control"]
+    if unseen:
+        return "fails", "; ".join(unseen), observed
+    if not (control["marker"] and control["rows"]):
+        return "inconclusive", "the control's command did not run with a hook row, so the other runs prove nothing; " \
+            + "; ".join(unsure + wrong), observed
+    if wrong:
+        return "fails", "; ".join(wrong), observed
+    if unsure:
+        return "inconclusive", "; ".join(unsure), observed
+    return "holds", "", observed
+
+
 def load_ledger():
     """tools/telemetry/ledger.py as a module, loaded from its path like the tests load it."""
     spec = importlib.util.spec_from_file_location("kit_ledger", LEDGER)
@@ -938,7 +1045,34 @@ CANARIES = (
                 session_env=True),),
            lambda e: judge_env_file(e["run"])),
 )
-CANARY_BY_NAME = {c.name: c for c in CANARIES}
+ALLOW_SKILL = (f"Bash(touch {SKILL_MARKER})", f"Bash(touch */{SKILL_MARKER})")
+
+
+def skill_run(key: str, hook_mode: tuple = (), on_failure: Optional[str] = None, pre_timeout: int = 10) -> Run:
+    return Run(key, f"/{SKILL}", ALLOW_SKILL, (), (), False, {}, False, pre_timeout=pre_timeout,
+               on_failure=on_failure, hook_mode=hook_mode, skill=True)
+
+
+# Item #149, written in the box and run by the host: outside CANARIES until the host's full run records them in
+# verified.json (test_probe.py pins CANARIES to that record); --only selects them now.
+PENDING_CANARIES = (
+    Canary("event-list",
+           "the hook events the CLI's binary declares are the names of KNOWN_HOOK_EVENTS in guard.py (static: the "
+           "binary is read, never run)",
+           "plan rev 4 row 3.2d (#149), criterion 1", (), lambda e: judge_event_list(e["claude_bin"]), static=True),
+    Canary("skill-shell-hook",
+           "a PreSkillShellCommand hook fires for a skill's inline shell command, from a typed slash command and from "
+           "the model's Skill call; its exit 2, a JSON ask, and an exit 1 or a timeout under onFailure block keep the "
+           "command from running, and a plain exit 1 lets it run",
+           "plan rev 4 row 3.2d (#149), criterion 1",
+           (skill_run("control"), skill_run("exit2", ("--exit-code", "2")), skill_run("ask", ("--decision", "ask")),
+            skill_run("exit1", ("--exit-code", "1")), skill_run("block-exit1", ("--exit-code", "1"), "block"),
+            skill_run("block-timeout", ("--sleep", "8"), "block", pre_timeout=2),
+            Run("model", SKILL_PROMPT, (f"Skill({SKILL})", *ALLOW_SKILL), (), (), False, {}, False, skill=True)),
+           judge_skill_shell),
+)
+ALL_CANARIES = CANARIES + PENDING_CANARIES
+CANARY_BY_NAME = {c.name: c for c in ALL_CANARIES}
 
 
 # --- main ----------------------------------------------------------------------------------------------------------
@@ -1022,13 +1156,13 @@ def main(argv: list, out=None) -> int:
         return stamp_main(argv[1:])
     ap = argparse.ArgumentParser(prog="probe", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--only", action="append", choices=[c.name for c in CANARIES], metavar="NAME")
+    ap.add_argument("--only", action="append", choices=[c.name for c in ALL_CANARIES], metavar="NAME")
     ap.add_argument("--model", default="haiku", type=model_name)
     ap.add_argument("--claude-bin", default="claude")
     ap.add_argument("--out", default=os.path.join(HERE, "verified.json"))
     ap.add_argument("--workdir")
     ns = ap.parse_args(argv)
-    selected = [c for c in CANARIES if not ns.only or c.name in ns.only]
+    selected = [c for c in ALL_CANARIES if c.name in ns.only] if ns.only else list(CANARIES)
     try:
         version = cli_version(ns.claude_bin)
     except ProbeError as exc:
@@ -1058,11 +1192,11 @@ def main(argv: list, out=None) -> int:
     evidence_of: dict = {}
     for canary in selected:
         source = CANARY_BY_NAME[canary.reuses] if canary.reuses else canary
-        fresh = source.name not in evidence_of
+        fresh = not canary.static and source.name not in evidence_of
         if fresh:
             evidence_of[source.name] = {run.key: execute(scratches[(source.name, run.key)], run, ns.model,
                                                          ns.claude_bin) for run in source.runs}
-        evidence = evidence_of[source.name]
+        evidence = {"claude_bin": ns.claude_bin} if canary.static else evidence_of[source.name]
         for ev in evidence.values() if fresh else ():
             usage = result_field(ev, "modelUsage")
             models.update(usage if isinstance(usage, dict) else ())
@@ -1070,7 +1204,7 @@ def main(argv: list, out=None) -> int:
         if status != "holds" and observed.get("denied_tools"):
             # A denial is often the whole story, and with --only this line is all the operator sees.
             reason += "; denied tools: " + ", ".join(observed["denied_tools"])
-        cost = cost_of(list(evidence.values()))
+        cost = None if canary.static else cost_of(list(evidence.values()))
         if cost is not None and not fresh:
             cost = 0.0  # reused runs were paid for once, under the canary that ran them
         entries[canary.name] = {"status": status, "reason": reason, "expect": canary.expect, "backs": canary.backs,

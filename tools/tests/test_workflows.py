@@ -183,6 +183,30 @@ def test_only_the_gate_may_grant_statuses(tmp_path):
     assert problems(tmp_path) == []
 
 
+def test_guards_scans_the_added_lines_for_secrets():
+    """Item #146: the job `guards` ends in the secret scan of the event's range, its full history fetched, with no
+    `if:` and no `continue-on-error`: it runs whenever the steps before it pass, and a failed earlier step skips it
+    (`ci` is then red). The step stands since f9ff6a9 (evidence/2026-12-05-secret-scan/ci-step.patch applied
+    unchanged)."""
+    job = (WORKFLOWS / "ci.yml").read_text().split("\n  guards:\n", 1)[1]
+    job = re.split(r"\n  \S", job, maxsplit=1)[0]
+    keys, _, body = job.partition("\n    steps:\n")
+    steps = [s.splitlines() for s in re.split(r"^      - ", body, flags=re.M)[1:]]
+    scan = [s for s in steps if any("tools/scan/secret_scan.py" in ln for ln in s)]
+    assert len(scan) == 1, "one step runs the secret scan"
+    step = scan[0]
+    assert [ln.strip() for ln in step if re.match(r"\s*run\s*:", ln)] == ["run: python3 tools/scan/secret_scan.py ci"]
+    env = step[step.index("        env:") + 1:] if "        env:" in step else []
+    env = [ln.strip() for ln in env[:next((i for i, ln in enumerate(env) if not ln.startswith(" " * 10)), len(env))]]
+    assert env == ["EVENT: ${{ github.event_name }}", "PR_BASE: ${{ github.event.pull_request.base.sha }}",
+                   "PR_HEAD: ${{ github.event.pull_request.head.sha }}", "PUSH_BEFORE: ${{ github.event.before }}",
+                   "PUSH_AFTER: ${{ github.sha }}"]
+    skips = re.compile(r"""\s*["']?(if|continue-on-error)["']?\s*:""")
+    assert not [ln for ln in keys.splitlines() + step if skips.match(ln)], "the scan never skips or passes a failure"
+    checkout = next(s for s in steps if s[0].startswith("uses: actions/checkout@"))
+    assert "          fetch-depth: 0" in checkout, "the range needs the history"
+
+
 # agent-approval-check.yml itself
 def gate() -> str:
     return (WORKFLOWS / GATE).read_text()

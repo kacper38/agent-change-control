@@ -250,7 +250,8 @@ On the server and in CI:
 
 - GitHub: a ruleset on `main` with the required check `ci`; the `ci.yml`
   workflow runs tests on Python 3.9 and 3.13, the commit-msg check over the PR
-  range and the guards (test tampering, image tags); `label-lint.yml` reports
+  range and the guards (test tampering, image tags, and the secret scan of the
+  added lines); `label-lint.yml` reports
   label mistakes on issue events and nightly, as a comment plus one tracking
   issue, and never edits.
 - GitHub, since item #107 (Phase 2 steps 2.2 and 2.6):
@@ -618,6 +619,22 @@ variables (`KZ_TRACKER_REPO`, `KZ_TRACKER_AREA`, `KZ_TRACKER_ADO_MODE`,
   Dockerfiles, compose files, workflows and `azure-pipelines*.yml` (digests,
   build stages and `scratch` pass). `hook` judges the file just written;
   `scan [PATH...]` walks the tracked tree in CI, exit 1 on findings.
+- `tools/scan/secret_scan.py`: secrets in the lines a range adds, with the
+  egress screen's table and the kit's canary (`acc-canary-` and 32 hex digits,
+  built at run time). `range A..B` reads each commit, merges included (message
+  and added lines) and the range as a whole; `ci` takes the range of the
+  pull request or of the push to `main` from the event, and the job `guards`
+  runs it as its last step, when the steps before it pass (item #146, the step
+  in `ci.yml` since `f9ff6a9`); when one fails, `ci` is red and that run reads
+  no range. The scanner and the
+  table run from the pull request's own head, so a pull request that edits
+  them is judged by its edited copy (backstops: the forge's own scanning, the
+  owner's approval of the head, the test guard). A finding is commit,
+  path, line, pattern and shape, never the value; exit 1 on a finding, 2 on a
+  range it cannot read. `plant PATH` writes a fresh canary; `forge` reads back
+  the forge's secret scanning and push protection, GAP when the token cannot
+  see them. A red scan on a pushed branch means the value is already on the
+  forge: revoke it first, then remove it.
 
 ### Review
 

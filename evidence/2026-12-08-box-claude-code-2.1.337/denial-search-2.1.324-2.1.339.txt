@@ -1,24 +1,34 @@
-Recorded 2026-12-09 on the host by session agent-change-control-c7: every entry of Claude Code 2.1.324 to 2.1.339 in the uncut CHANGELOG.md searched, with no keyword filter first, by denial-search.py beside this file (python3 -I denial-search.py CHANGELOG.md); the hits are read in DECISIONS.md.
+Recorded 2026-12-09 on the host by session agent-change-control-c7: every entry of Claude Code 2.1.324 to 2.1.339 in the uncut CHANGELOG.md searched, with no keyword filter first, by denial-search.py beside this file (python3 -I denial-search.py CHANGELOG.md); the hits are read in DECISIONS.md. Second form, after review 3 of pull request #174: the first form (this file and the script in commit f1949e8, 16 hits) did not match the plurals "subagents" and "agents" before a refusal word, nor "denies". In this range the file has no subheading, no indented bullet and no wrapped line, so both forms read the same 2,481 entries.
 source sha256 43bc2676173a403d7aad23018d7d49c31fc2ddb721c5dc29e1d556c33d770ccd, 1576483 bytes
-entries searched in 2.1.324 to 2.1.339: 2481
-pattern (the field or its words): permission[_ ]denials|denials|denied list|denial list
-pattern (a result message or its fields): result message|\bresult\b.*\b(denied|denial|refus)
-pattern (a subagent or agent call that a hook or rule refused): (subagent|sub-agent|nested|agent)\b.*\b(denied|denial|deny|refus|block)
-pattern (a hook or rule refusal inside an agent): (denied|denial|deny|refus|block)\w*\b.*\b(subagent|sub-agent|nested agent|agent's)
-hits: 16
-- 2.1.334 [a subagent or agent call that a hook or rule refused] Fixed the reason being left out when an Agent SDK `PreCompact` callback hook blocks a compaction
-- 2.1.333 [a subagent or agent call that a hook or rule refused] Fixed `cwd` on a mod's `$.agent.spawn` being ignored: the subagent now runs in that folder, or the spawn is refused with a reason
-- 2.1.332 [a subagent or agent call that a hook or rule refused] Fixed an enforced list of older models failing on Google Cloud's Agent Platform and Foundry when the first is refused: it now steps down to the next in that family, if listed newest first
-- 2.1.332 [a subagent or agent call that a hook or rule refused] Fixed `opus` failing on Bedrock, Google Cloud's Agent Platform and Foundry behind a gateway that refuses a model in its own words: it now steps down to an older model that answers
-- 2.1.331 [a subagent or agent call that a hook or rule refused] Fixed a permission rule on a subagent's model, such as `Agent(model:*)`, blocking Claude's follow-up message to a subagent started on this version with no model named
-- 2.1.330 [a subagent or agent call that a hook or rule refused] Improved self-hosted runner sessions on Amazon Bedrock or Google Cloud's Agent Platform to say so when they start on another default model because your account refused the first
+entries searched in 2.1.324 to 2.1.339 (bullets at any indent, wrapped lines joined): 2481
+test (the field or its words): every one of ['denial|denied list']
+test (an agent word and a refusal word): every one of ["sub-?agents?|nested|agents?\\b|agent's", 'deni\\w*|deny\\w*|refus\\w*|block\\w*']
+test (a result word and a refusal word): every one of ['\\bresults?\\b', 'deni\\w*|deny\\w*|refus\\w*|block\\w*']
+hits: 27
+- 2.1.337 [an agent word and a refusal word] Fixed worktree sessions and subagents refusing commands that name a path or branch such as `tests/eval` or `x/source`
+- 2.1.337 [an agent word and a refusal word] Fixed auto mode refusing actions in VS Code, the desktop app's Code tab and background agents when its safety check can't run: Claude now asks you to approve most of them
+- 2.1.334 [an agent word and a refusal word] Fixed the reason being left out when an Agent SDK `PreCompact` callback hook blocks a compaction
+- 2.1.334 [an agent word and a refusal word] Improved the account email check: it now also refuses your git email as a client's identity, and runs with an API key, Bedrock or Google Cloud's Agent Platform; disable the Privacy plugin to stop it
+- 2.1.333 [an agent word and a refusal word] Fixed subagents in Claude Desktop's Code tab being offered task list and wrap-up tools that the app refuses
+- 2.1.333 [an agent word and a refusal word] Fixed `cwd` on a mod's `$.agent.spawn` being ignored: the subagent now runs in that folder, or the spawn is refused with a reason
+- 2.1.332 [an agent word and a refusal word] Fixed an enforced list of older models failing on Google Cloud's Agent Platform and Foundry when the first is refused: it now steps down to the next in that family, if listed newest first
+- 2.1.332 [an agent word and a refusal word] Fixed `opus` failing on Bedrock, Google Cloud's Agent Platform and Foundry behind a gateway that refuses a model in its own words: it now steps down to an older model that answers
+- 2.1.331 [an agent word and a refusal word] Fixed a permission rule on a subagent's model, such as `Agent(model:*)`, blocking Claude's follow-up message to a subagent started on this version with no model named
+- 2.1.330 [an agent word and a refusal word] Improved self-hosted runner sessions on Amazon Bedrock or Google Cloud's Agent Platform to say so when they start on another default model because your account refused the first
 - 2.1.329 [the field or its words] Fixed `/auto-mode-setup` ignoring recent auto mode denials when it scans a project for rules to suggest; it may now offer allow rules from them, and you review each before it's saved
-- 2.1.328 [a subagent or agent call that a hook or rule refused] Fixed effort being turned off for a subagent's model for the session if Bedrock, Google Cloud's Agent Platform or Foundry refused its progress summary's effort setting (regression in 2.1.327)
-- 2.1.328 [a subagent or agent call that a hook or rule refused] Fixed agent hooks running past their timeout while compacting after a request was refused as too large
+- 2.1.328 [an agent word and a refusal word] Fixed effort being turned off for a subagent's model for the session if Bedrock, Google Cloud's Agent Platform or Foundry refused its progress summary's effort setting (regression in 2.1.327)
+- 2.1.328 [an agent word and a refusal word] Fixed agent hooks running past their timeout while compacting after a request was refused as too large
+- 2.1.328 [a result word and a refusal word] [VSCode] Fixed failed or blocked tool calls showing no reason or a reason cut short, and Glob and Grep counting an error as results
 - 2.1.327 [the field or its words] Fixed a running Code Mode script in auto mode getting permission prompts and denials once Claude started a second script that auto mode also allowed
-- 2.1.327 [a subagent or agent call that a hook or rule refused] Fixed a nested `claude` with its own token being refused by `forceLoginOrgUUID`: commands that don't get the session's token no longer get its `CLAUDE_CODE_OAUTH_SCOPES`; set it on any that need it
-- 2.1.327 [a subagent or agent call that a hook or rule refused] Changed a subagent resumed by a sibling's message to follow the session's permission settings; it may now ask, or be refused where nobody can answer
+- 2.1.327 [an agent word and a refusal word] Fixed a nested `claude` with its own token being refused by `forceLoginOrgUUID`: commands that don't get the session's token no longer get its `CLAUDE_CODE_OAUTH_SCOPES`; set it on any that need it
+- 2.1.327 [an agent word and a refusal word] Fixed a new artifact being refused after an app built on the Agent SDK approved it, in organizations that require approval of each new artifact
+- 2.1.327 [an agent word and a refusal word] Fixed `claude agents` and `claude rm` refusing to remove a fully pushed session ("The worktree has unpushed commits") when its worktree has a file or folder named `HEAD` at the top level
+- 2.1.327 [an agent word and a refusal word] Changed a subagent resumed by a sibling's message to follow the session's permission settings; it may now ask, or be refused where nobody can answer
 - 2.1.326 [the field or its words] Fixed PreToolUse hooks in managed settings leaving no OpenTelemetry `tool_decision` event or `permission_denials` entry when they refused a direct tool call
-- 2.1.326 [a hook or rule refusal inside an agent] Changed `ExitWorktree` to refuse removing a worktree while a background subagent or shell command may still be running in it, unless Claude passes `discard_changes`
-- 2.1.325 [a subagent or agent call that a hook or rule refused] Fixed one invalid value in an Agent SDK `applyFlagSettings()` call silently discarding all settings from earlier calls; a call that would do this is now refused with an error
-- 2.1.325 [a subagent or agent call that a hook or rule refused] Changed worktree isolation: an isolated worktree session or agent is now refused `git bisect run`, `git maintenance register|start` and `scalar`'s set-up commands, and is told what still works
+- 2.1.326 [an agent word and a refusal word] Fixed background agents being told you refused their tool call when a session ended by Ctrl+C twice at the exit dialog, or after an interface crash
+- 2.1.326 [an agent word and a refusal word] Fixed failed or refused skill and agent calls still showing "Initializing…"
+- 2.1.326 [an agent word and a refusal word] Changed subagents isolated in a worktree to refuse, in any repository, some git commands in Bash that can rewrite branches shared with your checkout; sessions are not affected
+- 2.1.326 [an agent word and a refusal word] Changed `ExitWorktree` to refuse removing a worktree while a background subagent or shell command may still be running in it, unless Claude passes `discard_changes`
+- 2.1.325 [an agent word and a refusal word] Fixed one invalid value in an Agent SDK `applyFlagSettings()` call silently discarding all settings from earlier calls; a call that would do this is now refused with an error
+- 2.1.325 [an agent word and a refusal word] Changed the sandbox to refuse sandboxed writes to `.claude` settings, skills, agents, commands and hooks in added directories, as it does in the launch folder
+- 2.1.325 [an agent word and a refusal word] Changed worktree isolation: an isolated worktree session or agent is now refused `git bisect run`, `git maintenance register|start` and `scalar`'s set-up commands, and is told what still works

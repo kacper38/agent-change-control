@@ -8,11 +8,13 @@ characters and its reading starts in 2.1.329.
   1,576,483 bytes, sha256 `43bc2676173a403d7aad23018d7d49c31fc2ddb721c5dc29e1d556c33d770ccd`. Its text is
   upstream's, read as data.
 - 2.1.324 has no section in that file (2.1.325 follows 2.1.323).
-- Method, the job `stay-current`'s own: an entry is tagged when its text holds `hook`, `bare`, `permission` or
-  `sandbox` in any letter case (`tools/orchestration/watch.json`). Set aside: entries naming VS Code, Remote Control,
-  Desktop, mods, JetBrains, Chrome, claude.ai, mobile or Windows.
+- Method. For 2.1.325 to 2.1.328, an entry is tagged when its text holds `hook`, `bare`, `permission` or `sandbox` in
+  any letter case: the four of the job `stay-current`'s six keywords (`tools/orchestration/watch.json`) that the box's
+  brief named. For the comparison of 2.1.329 with issue #170, all six (`subagent` and `workflow` too), since the issue
+  lists entries under all six. Each tagged entry is read; set aside are only the entries listed at the end, each about
+  a surface a box does not have.
 - 2.1.325 to 2.1.328: 147 tagged entries, 11 set aside, 136 read, 3 rows below.
-- 2.1.329: the changelog holds 21 entries with stay-current's six keywords, issue #170 shows 14; of the 7 cut, 5 are
+- 2.1.329: the changelog holds 21 entries with the six keywords, issue #170 shows 14; of the 7 cut, 5 are
   VS Code only, and 2 (the `/tasks` header's count; Stop and SubagentStop hooks listing a Monitor's script as
   `monitor`) touch nothing the box relies on: the judge wires no Stop or SubagentStop hook.
 
@@ -27,3 +29,21 @@ hooks; no Claude Code sandbox setting; `CLAUDE_CONFIG_DIR`; the firewall's allow
 | 2.1.326 hook | A hook's `"decision": "block"` holds in more cases | `testguard.py` and `latest_tag.py` print it on `PostToolUse`, on a finding only (a deleted test, a `latest` tag), never always | Nothing beyond the probe; a box run whose PostToolUse feedback now blocks is reported |
 
 None of the three needs a change to the Dockerfile, `box.py`, `box_probe.py`, the allowlist or the managed settings.
+
+## The 11 entries of 2.1.325 to 2.1.328 set aside (added after review 1 of pull request #174)
+
+Each was read; none reaches a box, which has no VS Code panel, no Chrome extension, no Remote Control, no self-hosted
+runner, no mods and no Claude Code sandbox.
+
+1. 2.1.328 permission: Claude in Chrome's welcome screen and `/chrome` wording. Chrome only.
+2. 2.1.328 permission: [VSCode] the permission prompt cutting off its buttons. VS Code only.
+3. 2.1.327 hook: a long managed PostToolUse hook output given twice when a mod added context. Needs a mod.
+4. 2.1.327 hook: Code Mode no longer refuses to start when an installed mod hooks tool calls. Needs a mod.
+5. 2.1.327 hook, permission: [VSCode] the permission prompt not showing a PreToolUse hook's ask reason. VS Code only.
+6. 2.1.327 permission: [VSCode] long tool names cut off in a permission prompt. VS Code only.
+7. 2.1.326 sandbox: edits in a session's mods folder ask more often; sandboxed commands write to fewer folders. Mods and
+   the Claude Code sandbox, neither in a box.
+8. 2.1.326 permission: Claude in Chrome requests over Remote Control name the site. Chrome and Remote Control only.
+9. 2.1.326 permission: "always allow" answers over Remote Control and on self-hosted runners. Neither in a box.
+10. 2.1.326 sandbox: [VSCode] the Sandbox dialog creating empty files. VS Code only.
+11. 2.1.325 permission: [VSCode] the MCP tool prompt not saying why it asks. VS Code only.

@@ -1,0 +1,244 @@
+{
+  "schema": "orchestration-probe/1",
+  "cli_version": "2.1.337",
+  "date": "2026-12-08",
+  "model": "haiku",
+  "models": [
+    "claude-haiku-5-5"
+  ],
+  "cost_usd": 0.0602,
+  "canaries": {
+    "workflow-by-name": {
+      "status": "holds",
+      "reason": "",
+      "expect": "a saved workflow starts by name under dontAsk when allow rules name it for both routes the model may take, Workflow(<name>) and Skill(<name>), and its agent runs",
+      "backs": "fact 4, D2",
+      "observed": {
+        "exit_code": 0,
+        "denied_tools": [],
+        "workflow_calls": 1,
+        "workflow_agents_started": 1,
+        "marker": true,
+        "result_messages": 2
+      },
+      "cost_usd": 0.0057
+    },
+    "denial-exits-zero": {
+      "status": "holds",
+      "reason": "",
+      "expect": "without the Workflow(<name>) allow rule the launch is denied, also when Skill(<name>) is allowed, and the run still exits 0 with subtype success",
+      "backs": "fact 3, D4",
+      "observed": {
+        "exit_code": 0,
+        "subtype": "success",
+        "is_error": false,
+        "denied_tools": [
+          "Workflow"
+        ],
+        "workflow_agents_started": 0
+      },
+      "cost_usd": 0.0028
+    },
+    "hook-blocks-workflow-agent": {
+      "status": "holds",
+      "reason": "",
+      "expect": "a PreToolUse hook from project settings fires inside a workflow agent and its exit 2 blocks the call",
+      "backs": "fact 5, D7",
+      "observed": {
+        "allowed_marker": true,
+        "forbidden_marker": false,
+        "allowed_attempts": 1,
+        "forbidden_attempts": 1,
+        "blocked_rows": 1,
+        "spawned_from_parent": null,
+        "denied_tools": []
+      },
+      "cost_usd": 0.0054
+    },
+    "hook-blocks-nested-subagent": {
+      "status": "holds",
+      "reason": "",
+      "expect": "a PreToolUse hook from project settings fires inside a subagent started by a subagent and its exit 2 blocks the call",
+      "backs": "fact 5, D1",
+      "observed": {
+        "allowed_marker": true,
+        "forbidden_marker": false,
+        "allowed_attempts": 1,
+        "forbidden_attempts": 1,
+        "blocked_rows": 1,
+        "spawned_from_parent": true,
+        "denied_tools": []
+      },
+      "cost_usd": 0.005
+    },
+    "depth-pin": {
+      "status": "holds",
+      "reason": "",
+      "expect": "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=2 in settings env allows a second subagent layer and no third",
+      "backs": "fact 8, D1, step 1.1",
+      "observed": {
+        "control_layers": 3,
+        "pinned_layers": 2,
+        "control_max_depth": 3,
+        "pinned_max_depth": 2,
+        "control_env": "3",
+        "pinned_env": "2"
+      },
+      "cost_usd": 0.0088
+    },
+    "spawn-log-workflow-agents": {
+      "status": "holds",
+      "reason": "",
+      "expect": "the guard's SubagentStart hook logs a workflow agent to spawns.jsonl as workflow-subagent",
+      "backs": "section 1 (fan-out control), step 1.2",
+      "observed": {
+        "spawn_rows": 1,
+        "agent_labels": [
+          "workflow-subagent"
+        ],
+        "same_session": true,
+        "marker": true
+      },
+      "cost_usd": 0.0049
+    },
+    "workflow-background-off": {
+      "status": "holds",
+      "reason": "",
+      "expect": "a saved workflow still starts by name and its agent runs with CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 in settings env",
+      "backs": "D4 item 3 with D2, step 2.4",
+      "observed": {
+        "exit_code": 0,
+        "denied_tools": [],
+        "workflow_calls": 1,
+        "workflow_agents_started": 1,
+        "marker": true,
+        "result_messages": 2
+      },
+      "cost_usd": 0.0056
+    },
+    "ledger-own-cost": {
+      "status": "holds",
+      "reason": "",
+      "expect": "the ledger's own count over a probe run's transcripts, workflow agent included, is within 2 % of the run's total_cost_usd (judged on the workflow-by-name run, no run of its own)",
+      "backs": "step 0.2 (#38)",
+      "observed": {
+        "transcript": true,
+        "agent_transcripts": 1,
+        "workflow_transcripts": 1,
+        "parse_errors": 0,
+        "own_micro_usd": 5690,
+        "run_micro_usd": 5690,
+        "diff_bp": 1
+      },
+      "cost_usd": 0.0
+    },
+    "mcp-hook": {
+      "status": "holds",
+      "reason": "",
+      "expect": "a PreToolUse hook whose matcher is mcp__github__.* is called for each tool of an MCP server registered as github, and its exit 2 keeps the call from the server",
+      "backs": "step 1.7 (#65), D4 and D5",
+      "observed": {
+        "hook_tools": [
+          "mcp__github__get_me",
+          "mcp__github__merge_pull_request"
+        ],
+        "server_calls": [
+          "get_me"
+        ],
+        "denied_tools": [
+          "mcp__github__merge_pull_request"
+        ]
+      },
+      "cost_usd": 0.0022
+    },
+    "tool-list": {
+      "status": "holds",
+      "reason": "",
+      "expect": "the built-in tools of the session's init message are the names of KNOWN_CLAUDE_TOOLS in guard.py",
+      "backs": "step 1.7 (#65), criterion 11",
+      "observed": {
+        "tools": [
+          "Bash",
+          "CronCreate",
+          "CronDelete",
+          "CronList",
+          "DesignSync",
+          "Edit",
+          "EnterWorktree",
+          "ExitWorktree",
+          "ListAgents",
+          "Monitor",
+          "NotebookEdit",
+          "Read",
+          "RemoteTrigger",
+          "ReportFindings",
+          "ScheduleWakeup",
+          "SendMessage",
+          "Skill",
+          "Task",
+          "TaskStop",
+          "ToolSearch",
+          "WebFetch",
+          "WebSearch",
+          "Workflow",
+          "Write"
+        ],
+        "added": [],
+        "removed": []
+      },
+      "cost_usd": 0.0014
+    },
+    "hook-failure-blocks": {
+      "status": "holds",
+      "reason": "",
+      "expect": "a PreToolUse hook that runs past its timeout lets the call run; with onFailure block on the hook entry, a timeout or an exit 1 blocks the call",
+      "backs": "step 1.1, fact 6",
+      "observed": {
+        "open-timeout_marker": true,
+        "open-timeout_hook_row": true,
+        "open-timeout_exit_code": 0,
+        "block-timeout_marker": false,
+        "block-timeout_hook_row": true,
+        "block-timeout_exit_code": 0,
+        "block-exit1_marker": false,
+        "block-exit1_hook_row": true,
+        "block-exit1_exit_code": 0
+      },
+      "cost_usd": 0.0084
+    },
+    "workflow-agents-total": {
+      "status": "holds",
+      "reason": "",
+      "expect": "a saved workflow that starts six agents in sequence leaves six SubagentStart rows in spawns.jsonl for the session, the sixth with total 6 (the guard's fan-out hook)",
+      "backs": "step 1.2",
+      "observed": {
+        "spawn_rows": 6,
+        "session_rows": 6,
+        "totals": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6"
+        ],
+        "sixth_total": 6
+      },
+      "cost_usd": 0.0058
+    },
+    "env-file-each-call": {
+      "status": "holds",
+      "reason": "",
+      "expect": "a line a SessionStart hook writes into CLAUDE_ENV_FILE is sourced before each Bash call, a subagent's included, and the command substitution in it runs each time",
+      "backs": "Phase 2 plan probe (a), step 2.1a (#108)",
+      "observed": {
+        "env_file": true,
+        "stamps": 3,
+        "session_reads": 2,
+        "subagent_reads": 1,
+        "denied_tools": []
+      },
+      "cost_usd": 0.0042
+    }
+  }
+}

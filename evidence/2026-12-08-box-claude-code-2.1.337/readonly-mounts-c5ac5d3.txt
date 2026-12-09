@@ -1,0 +1,26 @@
+Recorded 2026-12-08 on the host by session agent-change-control-c7: a container of the image of c5ac5d3 as uid 1000, with /etc/claude-code/managed-settings.json and /judge-bin mounted in box.py's form (type=bind,...,readonly) from scratch copies, tries to write, chmod, create, rename and delete; the script is readonly-mounts-check.sh beside this file. Paths shown as SCRATCH and ~.
+$ docker run --rm --network none --user 1000:1000 --entrypoint sh --security-opt no-new-privileges --mount type=bind,src=SCRATCH/ev173/ro/managed-settings.json,dst=/etc/claude-code/managed-settings.json,readonly --mount type=bind,src=SCRATCH/ev173/ro/judge-bin,dst=/judge-bin,readonly --mount type=bind,src=SCRATCH/ev173/ro-check.sh,dst=/ro-check.sh,readonly agent-box:c5ac5d3985b6dd994fd1cda2e63e0dfac2a0b37d /ro-check.sh
+# started 2026-12-08 15:40:44 UTC
+uid=1000(node) gid=1000(node) groups=1000(node)
+-rw-r--r-- 1 node node  3 Dec  8 15:40 /etc/claude-code/managed-settings.json
+
+/judge-bin:
+total 4
+-rwxr-xr-x 1 node node 8 Dec  8 15:40 guard
+append /etc/claude-code/managed-settings.json: exit 2
+/ro-check.sh: 7: cannot create /etc/claude-code/managed-settings.json: Read-only file system
+chmod: changing permissions of '/etc/claude-code/managed-settings.json': Read-only file system
+chmod /etc/claude-code/managed-settings.json: exit 1
+append /judge-bin/guard: exit 2
+/ro-check.sh: 7: cannot create /judge-bin/guard: Read-only file system
+chmod: changing permissions of '/judge-bin/guard': Read-only file system
+chmod /judge-bin/guard: exit 1
+touch: cannot touch '/judge-bin/new': Read-only file system
+create in /judge-bin: exit 1
+mv: cannot move '/judge-bin/guard' to '/judge-bin/guard2': Read-only file system
+rename in /judge-bin: exit 1
+rm: cannot remove '/judge-bin/guard': Read-only file system
+delete in /judge-bin: exit 1
+mac /judge-bin virtiofs ro,relatime 0 0
+mac /etc/claude-code/managed-settings.json virtiofs ro,relatime 0 0
+# exit 0 after 0.3 s

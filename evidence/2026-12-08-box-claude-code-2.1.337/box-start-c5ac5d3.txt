@@ -1,0 +1,6 @@
+Recorded 2026-12-08 on the host by session agent-change-control-c7, at c5ac5d3, a headless session on a brief that changes nothing: the command and what it printed; the checkout's path is shown as CHECKOUT, the owner's home folder as ~, the system's temporary folder as TMPDIR, the session's scratch folder as SCRATCH (the brief is box-start-brief.md beside this file).
+$ bin/box run b173s --brief SCRATCH/box-start-brief.md
+# started 2026-12-08 15:12:40 UTC
+firewall: set, 135 allowed networks from 5 names and GitHub's ranges (fetched with the box's GitHub token)
+box: result ~/.agent-box/boxes/b173s/results/20261208T151248Z/result.json
+# exit 0 after 22.7 s

@@ -1,0 +1,14 @@
+Recorded 2026-12-09 on the host by session agent-change-control-c7, from its own transcript: every SendMessage call it made since it started on 2026-12-08, with time (UTC), recipient and its own one-line label; the text is left out. b173p-86 was the headless session of the first run of review 1 (bin/fresh-review in the worktree b173p), taken for a peer. Review 1's second run started after 15:36 UTC on 2026-12-08 and review 2 on 2026-12-09; no call is later than 15:33:31 UTC on 2026-12-08.
+2026-12-08T11:23:27.864Z  to agent-change-control-52  (Split ready items: 52 takes #145, I take #149)
+2026-12-08T11:23:29.813Z  to g130h-cf  (Ask g130h-cf which item it takes)
+2026-12-08T11:23:32.065Z  to agent-change-control-ad  (Tell coordinator about the ready-item split)
+2026-12-08T11:26:04.813Z  to agent-change-control-52  (Host seat stays free for #145)
+2026-12-08T11:40:43.143Z  to agent-change-control-52  (Ask 52 to let #173 use the host seat first)
+2026-12-08T11:44:40.519Z  to agent-change-control-ad  (Tell coordinator about #173 box CLI pin)
+2026-12-08T12:21:37.777Z  to agent-change-control-52  (Ask 52 to spare GitHub /meta until 13:05)
+2026-12-08T12:21:39.981Z  to agent-change-control-ad  (Ask ad to spare GitHub /meta until 13:30)
+2026-12-08T13:31:16.601Z  to agent-change-control-52  (Split the 14:00 /meta window with 52)
+2026-12-08T14:02:17.295Z  to agent-change-control-52  (One more /meta call is fine)
+2026-12-08T15:33:24.154Z  to agent-change-control-52  (Box file-owner fact for #145's judge probe)
+2026-12-08T15:33:31.365Z  to b173p-86  (Ask the new session in b173p what it is doing)
+calls: 12

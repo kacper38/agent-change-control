@@ -1,4 +1,4 @@
-Recorded 2026-12-09 on the host by session agent-change-control-c7, after the suite runs of c5ac5d3, with the same command form and the same offline uv cache: the interpreter and pytest each suite run used.
+Recorded 2026-12-09 on the host by session agent-change-control-c7, after the suite runs of c5ac5d3, with the same command form and the same offline uv cache: the interpreter and pytest that form resolves to. A reconstruction, not a record made at the runs (header worded again after review 2 of pull request #174). `<print the versions>` stands for the program `import sys, pytest; print(sys.version.split()[0], sys.executable); print('pytest', pytest.__version__)`. Made at the runs: the doctor's lines on the box's own interpreters and pytest at c5ac5d3 (doctor-c5ac5d3.txt, lines 8 to 11: 3.9.25 with pytest 8.4.2, 3.13.13 with pytest 9.2.0).
 $ uv run --offline --no-project --with pytest --python 3.13 python -c '<print the versions>'
 3.13.13 ~/.cache/uv/builds-v0/.tmpz18hS7/bin/python
 pytest 9.2.0

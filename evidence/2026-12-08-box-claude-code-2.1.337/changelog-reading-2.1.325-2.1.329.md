@@ -13,7 +13,11 @@ characters and its reading starts in 2.1.329.
   brief named. For the comparison of 2.1.329 with issue #170, all six (`subagent` and `workflow` too), since the issue
   lists entries under all six. Each tagged entry is read; set aside are only the entries listed at the end, each about
   a surface a box does not have.
-- 2.1.325 to 2.1.328: 147 tagged entries, 11 set aside, 136 read, 3 rows below.
+- 2.1.325 to 2.1.328: 147 tagged entries, all read: 11 set aside after reading (listed at the end), 136 judged
+  against what the box relies on, 3 rows below. (Counts worded again after review 2 of pull request #174; the
+  earlier "136 read" meant the 136 judged.) The four keywords leave out `subagent` and `workflow`; the search
+  of every entry of 2.1.324 to 2.1.339 for the change in `permission_denials` is
+  `denial-search-2.1.324-2.1.339.txt`.
 - 2.1.329: the changelog holds 21 entries with the six keywords, issue #170 shows 14; of the 7 cut, 5 are
   VS Code only, and 2 (the `/tasks` header's count; Stop and SubagentStop hooks listing a Monitor's script as
   `monitor`) touch nothing the box relies on: the judge wires no Stop or SubagentStop hook.

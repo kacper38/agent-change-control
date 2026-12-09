@@ -1,0 +1,6 @@
+Recorded 2026-12-09 on the host by session agent-change-control-c7, at dcc1eb6: one headless box session on the brief box-mounts-brief.md beside this file, which records from inside the box how /judge, /judge-bin and the managed settings are mounted and tries three writes; its report is box-mounts-dcc1eb6-result.json. Paths shown as SCRATCH and ~.
+$ bin/box run b173m --brief SCRATCH/briefs/b173-start-2.md
+# started 2026-12-09 09:55:18 UTC
+firewall: set, 136 allowed networks from 5 names and GitHub's ranges (fetched with the box's GitHub token)
+box: result ~/.agent-box/boxes/b173m/results/20261209T095522Z/result.json
+# exit 0 after 28.6 s

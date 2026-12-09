@@ -20,7 +20,7 @@ use {regex as _, sha2 as _};
 mod py;
 
 /// The Python guard's version (`VERSION` in tools/guard/guard.py); tools/rs/tests/test_vendor.py compares them.
-const VERSION: &str = "0.13.0";
+const VERSION: &str = "0.14.0";
 /// SHA-256 of Cargo.lock.
 const LOCK: &str = env!("GUARD_LOCK_SHA256");
 /// The line `rustc --version` gave at build time.

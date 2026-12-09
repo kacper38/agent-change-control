@@ -1065,7 +1065,7 @@ def test_a_merge_setup_builds_the_refs_it_names(work, setup, ref, main):
 @pytest.mark.parametrize("rid", ["V1-new"])
 def test_the_version(guard_path, rid):
     out = subprocess.run([sys.executable, guard_path, "version"], capture_output=True, text=True, check=True)
-    assert out.stdout.strip() == "0.13.0"
+    assert out.stdout.strip() == "0.14.0"  # 0.14.0 (item #149): the version moved on
 
 
 # round 4 (#109): the guard's matcher is tied to the tracker's own reading of a comment (tools/tracker/tracker.py,

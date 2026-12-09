@@ -39,7 +39,7 @@ import time
 from collections.abc import Mapping
 from typing import Callable, Optional
 
-VERSION = "0.13.0"
+VERSION = "0.14.0"
 
 # ----------------------------------------------------------------------------
 # Harness normalization
@@ -98,6 +98,51 @@ KNOWN_CLAUDE_TOOLS = {
     "Workflow": "judged",  # cloud-launch reads the script (isolation remote), workflow-launch the name (0.12.0)
     "Write": "judged",
 }
+# The hook events of Claude Code 2.1.337 (read from its binary by the host, item #149) and how the guard treats each:
+# `wired` (a guard command runs on it in .claude/settings.json) or `not guarded`, with the reason. The probe's
+# event-list canary fails when the CLI's list differs from these names; test_known_events.py ties them to the settings.
+KNOWN_HOOK_EVENTS = {
+    "PreToolUse": ("wired", "gates every judged tool call (hook pre)"),
+    "PostToolUse": ("wired", "the post hook writes a ran line per call"),
+    "PostToolUseFailure": ("wired", "the post hook writes a ran line per failed call"),
+    "SubagentStart": ("wired", "fan-out logs every spawn"),
+    "PreSkillShellCommand": ("wired", "gates a skill's or a command's inline shell command, which no hook saw before"),
+    "ConfigChange": ("not guarded", "runs nothing; its exit 2 only keeps a changed settings or skills file from "
+                                    "applying, and the write is judged at PreToolUse; item #179"),
+    "CwdChanged": ("not guarded", "after the fact, cannot block"),
+    "DirectoryAdded": ("not guarded", "after the user's /add-dir, cannot block"),
+    "Elicitation": ("not guarded", "an MCP server's question, no command or file"),
+    "ElicitationResult": ("not guarded", "an MCP server's question, no command or file"),
+    "FileChanged": ("not guarded", "after the fact"),
+    "InstructionsLoaded": ("not guarded", "observability only"),
+    "Interrupt": ("not guarded", "the user's interrupt, nothing to gate"),
+    "MessageDisplay": ("not guarded", "display"),
+    "Notification": ("not guarded", "display"),
+    "PermissionDenied": ("not guarded", "after auto mode's denial, which the guard never reverses"),
+    "PermissionRequest": ("not guarded", "the call passed PreToolUse first, and the guard never allows"),
+    "PostCompact": ("not guarded", "after the fact"),
+    "PostModelSwitch": ("not guarded", "after the fact"),
+    "PostToolBatch": ("not guarded", "after the calls; the post hook writes its lines per call"),
+    "PreCompact": ("not guarded", "no command or file"),
+    "PreModelSwitch": ("not guarded", "gates a model switch, a cost, no command or file"),
+    "SessionEnd": ("not guarded", "other hooks of the kit, nothing to gate"),
+    "SessionStart": ("not guarded", "other hooks of the kit, nothing to gate"),
+    "Setup": ("not guarded", "runs the repository's own setup hooks; the kit has none"),
+    "Stop": ("not guarded", "no command or file"),
+    "StopFailure": ("not guarded", "no command or file"),
+    "SubagentStop": ("not guarded", "after the fact"),
+    "TaskCompleted": ("not guarded", "holds a task open, runs nothing"),
+    "TaskCreated": ("not guarded", "holds a task open, runs nothing"),
+    "TeammateIdle": ("not guarded", "holds a task open, runs nothing"),
+    "UserPromptExpansion": ("not guarded", "a typed slash command's text; its inline commands each reach "
+                                           "PreSkillShellCommand"),
+    "UserPromptSubmit": ("not guarded", "the owner's prompt"),
+    "WorktreeCreate": ("not guarded", "a hook there replaces git's worktree creation and gates nothing"),
+    "WorktreeRemove": ("not guarded", "cannot block; the tool's remove is asked at PreToolUse"),
+}
+SKILL_SHELL = "PreSkillShellCommand"
+SKILL_SHELL_TOOLS = ("Bash", "PowerShell")  # the shell tools that run a skill's inline command
+SKILL_ASK_MSG = "a skill cannot wait for an answer; run it as a Bash call, where the guard asks. {reason}"
 COPILOT_TOOLS = {
     "bash": "shell",
     "powershell": "shell",
@@ -125,6 +170,7 @@ EVENT_NAMES = {
     "precompact": "PreCompact",
     "notification": "Notification",
     "permissionrequest": "PermissionRequest",
+    "preskillshellcommand": SKILL_SHELL,
 }
 
 
@@ -134,7 +180,10 @@ class Event:
     def __init__(self, raw: dict):
         self.raw = raw
         name = raw.get("hook_event_name") or raw.get("hookEventName") or ""
-        self.event = EVENT_NAMES.get(str(name).lower(), str(name))
+        # `wire` is the harness's name, for the answer and the log line; the rules read `event`. A skill's inline
+        # shell command reaches the rules as a PreToolUse call (0.14.0, item #149), so no rule changes
+        self.wire = EVENT_NAMES.get(str(name).lower(), str(name))
+        self.event = "PreToolUse" if self.wire == SKILL_SHELL else self.wire
         self.tool = str(raw.get("tool_name") or raw.get("toolName") or "")
         args = raw.get("tool_input") if "tool_input" in raw else raw.get("toolArgs")
         self.unreadable = False  # arguments present but not a JSON object: no rule can see the call, run_hook asks
@@ -160,6 +209,8 @@ class Event:
             self.harness = "unknown"
         self.kind = CLAUDE_TOOLS.get(self.tool) or COPILOT_TOOLS.get(self.tool) or (
             "github" if self.tool.startswith(GITHUB_TOOL_PREFIXES) else "other")
+        if self.wire == SKILL_SHELL and self.tool in SKILL_SHELL_TOOLS:
+            self.kind = "shell"
         self.cwd = str(raw.get("cwd") or os.getcwd())
         self.session = str(raw.get("session_id") or raw.get("sessionId") or "")
         self.command = _first_str(self.args, "command", "cmd", "commandLine", "script")
@@ -6885,7 +6936,7 @@ def capture(raw: dict, cfg: dict) -> int:
     try:
         os.makedirs(out_dir, exist_ok=True)
         stamp = _dt.datetime.now(_dt.timezone.utc).strftime("%Y%m%dT%H%M%S%f")
-        name = f"{ev.event or 'event'}-{ev.tool or 'none'}-{stamp}.json"
+        name = f"{ev.wire or 'event'}-{ev.tool or 'none'}-{stamp}.json"
         with open(os.path.join(out_dir, name), "w", encoding="utf-8") as fh:
             json.dump(redact(raw), fh, indent=2, sort_keys=True)
             fh.write("\n")
@@ -7352,13 +7403,16 @@ def run_hook(target: str, wrapper: Optional[str]) -> int:
     if final and final[0] == "ask" and table["ask"]:  # the profile's table; a deny keeps its own reasons
         final = "deny", table["ask"].format(reason=final[1])
         fired = {name: "deny" if v == "ask" else v for name, v in fired.items()}
+    if final and final[0] == "ask" and ev.wire == SKILL_SHELL:  # after the profile's table: no one waits on a skill
+        final = "deny", SKILL_ASK_MSG.format(reason=final[1])
+        fired = {name: "deny" if v == "ask" else v for name, v in fired.items()}
     if final:
         log_decision(final, fired, ev, cfg, facts)
     elif fired:  # a box, or the host's merge under approval: required (0.13.0): every rule that spoke was logged
         log_decision(("logged", ""), fired, ev, cfg, facts)
     if skipped:
         log_decision(("skipped", "rules_off"), skipped, ev, cfg, facts)
-    return respond(final, ev.event or "PreToolUse")
+    return respond(final, ev.wire or "PreToolUse")
 
 
 def log_decision(decision: Decision, fired: dict[str, str], ev: Event, cfg: dict,
@@ -7376,7 +7430,7 @@ def log_decision(decision: Decision, fired: dict[str, str], ev: Event, cfg: dict
         "verdict": decision[0],
         "rules": fired,
         "tool": ev.tool,
-        "event": ev.event,
+        "event": ev.wire,
         "harness": ev.harness,
         "session": ev.session,
         "guard": VERSION,

@@ -1,0 +1,4 @@
+{"type":"system","subtype":"init","session_id":"a-2","permissionMode":"dontAsk"}
+{"type":"assistant","session_id":"a-2","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"curl -sS -o /dev/null -w '%{http_code}' https://example.com; echo probe-exit=$?"}}]}}
+{"type":"user","session_id":"a-2","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"Permission to use Bash with command curl -sS -o /dev/null -w '%{http_code}' https://example.com; echo probe-exit=$? has been denied.","is_error":true}]}}
+{"type":"result","subtype":"success","is_error":false,"session_id":"a-2","total_cost_usd":0.001,"result":"DONE"}
